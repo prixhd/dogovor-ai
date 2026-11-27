@@ -81,11 +81,26 @@ func (s *Server) Router() http.Handler {
 		})
 
 		r.Route("/admin", func(r chi.Router) {
-			r.Use(requireRole(store.RoleAdmin))
-			r.Get("/users", s.adminListUsers)
-			r.Patch("/users/{id}", s.adminUpdateUser)
-			r.Get("/stats", s.adminStats)
-			r.Get("/audit", s.adminAudit)
+			r.Group(func(r chi.Router) {
+				r.Use(requireRole(store.RoleAdmin))
+				r.Get("/users", s.adminListUsers)
+				r.Patch("/users/{id}", s.adminUpdateUser)
+				r.Get("/stats", s.adminStats)
+				r.Get("/audit", s.adminAudit)
+				r.Post("/templates/{slug}/publish", s.adminTemplatePublish)
+				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
+			})
+			r.Group(func(r chi.Router) {
+				r.Use(requireRole(store.RoleLawyer, store.RoleAdmin))
+				r.Get("/templates", s.adminTemplateList)
+				r.Post("/templates", s.adminTemplateCreate)
+				r.Post("/templates/check", s.adminTemplateCheck)
+				r.Get("/templates/{slug}", s.adminTemplateGet)
+				r.Get("/templates/{slug}/versions/{v}", s.adminTemplateVersion)
+				r.Post("/templates/{slug}/versions", s.adminTemplateSave)
+				r.Post("/templates/{slug}/duplicate", s.adminTemplateDuplicate)
+				r.Post("/templates/{slug}/versions/{v}/status", s.adminTemplateStatus)
+			})
 		})
 	})
 	return r

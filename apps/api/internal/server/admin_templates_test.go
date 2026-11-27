@@ -1,0 +1,185 @@
+package server
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/dogovor-ai/api/internal/store"
+)
+
+func sourceOf(t *testing.T, s *Server, slug string, v int) string {
+	t.Helper()
+	tv, err := s.Store.GetTemplateVersion(context.Background(), slug, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tv.Source
+}
+
+func deleteTemplateAfter(t *testing.T, s *Server, slug string) {
+	t.Cleanup(func() {
+		_, _ = s.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug)
+		_ = s.Templates.Reload(context.Background())
+	})
+}
+
+func TestTemplateRoutesAccess(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	routes := []struct{ method, path string }{
+		{"GET", "/admin/templates"},
+		{"GET", "/admin/templates/" + slug},
+		{"GET", "/admin/templates/" + slug + "/versions/1"},
+		{"POST", "/admin/templates/check"},
+		{"POST", "/admin/templates"},
+		{"POST", "/admin/templates/" + slug + "/versions"},
+		{"POST", "/admin/templates/" + slug + "/duplicate"},
+		{"POST", "/admin/templates/" + slug + "/versions/1/status"},
+		{"POST", "/admin/templates/" + slug + "/publish"},
+		{"POST", "/admin/templates/" + slug + "/unpublish"},
+	}
+	for _, role := range []store.Role{store.RoleUser, store.RoleEditor} {
+		c := newClient(t, ts)
+		asRole(t, s, c, role)
+		for _, rt := range routes {
+			if r := c.do(rt.method, rt.path, map[string]any{}); r.Code != 404 {
+				t.Errorf("%s %s %s: %d", role, rt.method, rt.path, r.Code)
+			}
+		}
+	}
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	for _, p := range []string{"/publish", "/unpublish"} {
+		if r := lawyer.do("POST", "/admin/templates/"+slug+p, map[string]any{"version": 1}); r.Code != 404 {
+			t.Errorf("lawyer %s: %d", p, r.Code)
+		}
+	}
+	if r := lawyer.do("GET", "/admin/templates", nil); r.Code != 200 || !strings.Contains(r.Body, slug) {
+		t.Errorf("lawyer list: %d", r.Code)
+	}
+}
+
+func TestCheckReturnsLineAndPreview(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	src := sourceOf(t, s, slug, 1)
+
+	bad := strings.Replace(src, "{{amount}}", "{{amountt}}", 1)
+	var res struct {
+		Diagnostics []struct {
+			Line    int
+			Message string
+			Warning bool
+		}
+		Document *struct{ Blocks []any }
+	}
+	lawyer.do("POST", "/admin/templates/check", map[string]any{"source": bad}).JSON(t, &res)
+	if len(res.Diagnostics) == 0 || res.Diagnostics[0].Line <= 0 || res.Diagnostics[0].Message != "поле amountt не объявлено" {
+		t.Fatalf("bad check: %+v", res.Diagnostics)
+	}
+
+	res.Diagnostics, res.Document = nil, nil
+	lawyer.do("POST", "/admin/templates/check", map[string]any{"source": src, "data": fixtureFor(t, "zaym")}).JSON(t, &res)
+	if len(res.Diagnostics) != 0 || res.Document == nil || len(res.Document.Blocks) == 0 {
+		t.Fatalf("good check: %+v", res)
+	}
+
+	cite := strings.Replace(src, "(статья 807 ГК РФ)", "(статья 999 ГК РФ)", 1)
+	res.Diagnostics = nil
+	lawyer.do("POST", "/admin/templates/check", map[string]any{"source": cite}).JSON(t, &res)
+	if len(res.Diagnostics) != 1 || !res.Diagnostics[0].Warning || !strings.Contains(res.Diagnostics[0].Message, "ст. 999 ГК РФ") {
+		t.Fatalf("citation warning: %+v", res.Diagnostics)
+	}
+}
+
+func TestSaveRejectsErrorsAndForeignSlug(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	src := sourceOf(t, s, slug, 1)
+	path := "/admin/templates/" + slug + "/versions"
+	if r := lawyer.do("POST", path, map[string]any{"source": strings.Replace(src, "{{amount}}", "{{x}}", 1)}); r.Code != 422 || !strings.Contains(r.Body, "diagnostics") {
+		t.Fatalf("errors: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("POST", path, map[string]any{"source": strings.Replace(src, "slug: "+slug, "slug: zaym", 1)}); r.Code != 422 || !strings.Contains(r.Body, "slug в тексте должен быть") {
+		t.Fatalf("foreign slug: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("POST", path, map[string]any{"source": src + "\n# " + strings.Repeat("x", 200_001)}); r.Code != 422 || !strings.Contains(r.Body, "Слишком длинный шаблон") {
+		t.Fatalf("too long: %d", r.Code)
+	}
+}
+
+func TestLawyerFlowPublishedByAdmin(t *testing.T) {
+	ts, s := newTestServer(t)
+	base := testTemplate(t, s.Templates, s.Store, "zaym")
+	lawyer, admin := newClient(t, ts), newClient(t, ts)
+	_, lawyerID := asRole(t, s, lawyer, store.RoleLawyer)
+	asRole(t, s, admin, store.RoleAdmin)
+
+	copySlug := "copy-" + uuid.NewString()[:8]
+	deleteTemplateAfter(t, s, copySlug)
+	if r := lawyer.do("POST", "/admin/templates/"+base+"/duplicate", map[string]any{"slug": copySlug}); r.Code != 201 {
+		t.Fatalf("duplicate: %d %s", r.Code, r.Body)
+	}
+	src := sourceOf(t, s, copySlug, 1)
+	edited := strings.Replace(src, `text: "ДОГОВОР ЗАЙМА" }`, `text: "ДОГОВОР ЗАЙМА (копия)" }`, 1)
+	if r := lawyer.do("POST", "/admin/templates/"+copySlug+"/versions", map[string]any{"source": edited}); r.Code != 201 || !strings.Contains(r.Body, `"version":2`) {
+		t.Fatalf("save: %d %s", r.Code, r.Body)
+	}
+	r := lawyer.do("POST", "/admin/templates/"+copySlug+"/versions/2/status", map[string]any{"status": "reviewed"})
+	if r.Code != 200 || !strings.Contains(r.Body, lawyerID) {
+		t.Fatalf("review: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("POST", "/admin/templates/"+copySlug+"/publish", map[string]any{"version": 2}); r.Code != 404 {
+		t.Fatalf("lawyer publish: %d", r.Code)
+	}
+	if r := admin.do("POST", "/admin/templates/"+copySlug+"/publish", map[string]any{"version": 2}); r.Code != 200 {
+		t.Fatalf("admin publish: %d %s", r.Code, r.Body)
+	}
+	var cat struct {
+		Templates []struct{ Slug, Status string }
+	}
+	admin.do("GET", "/templates", nil).JSON(t, &cat)
+	found := false
+	for _, tp := range cat.Templates {
+		found = found || (tp.Slug == copySlug && tp.Status == "reviewed")
+	}
+	if !found {
+		t.Fatalf("published copy not in catalog as reviewed: %+v", cat)
+	}
+	audit := admin.do("GET", "/admin/audit", nil).Body
+	for _, a := range []string{"template.duplicate", "template.save", "template.status", "template.publish"} {
+		if !strings.Contains(audit, a) {
+			t.Errorf("audit misses %s", a)
+		}
+	}
+}
+
+func TestStatusChangeOnPublishedVersionShowsAtOnce(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	if r := lawyer.do("POST", "/admin/templates/"+slug+"/versions/1/status", map[string]any{"status": "reviewed"}); r.Code != 200 {
+		t.Fatalf("status: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("GET", "/templates/"+slug, nil); !strings.Contains(r.Body, `"status":"reviewed"`) {
+		t.Fatalf("catalog status not updated: %s", r.Body[:200])
+	}
+}
+
+func TestCreateConflict(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	if r := admin.do("POST", "/admin/templates", map[string]any{"source": sourceOf(t, s, slug, 1)}); r.Code != 409 {
+		t.Fatalf("conflict: %d %s", r.Code, r.Body)
+	}
+}
