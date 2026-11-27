@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Bot, FileText, IdCard, Users } from "lucide-react";
+import { AdminPageHead } from "@/components/admin/AdminPageHead";
+import { SectionGuard } from "@/components/admin/AdminShell";
+import { Skeleton } from "@/components/ui/Card";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+
+type Stats = {
+  totals: { users: number; documents: number; parties: number; aiToday: number };
+  days: { day: string; registrations: number; documents: number; aiRequests: number }[];
+};
+type Metric = "registrations" | "documents" | "aiRequests";
+
+const metrics: { id: Metric; label: string }[] = [
+  { id: "registrations", label: "Регистрации" },
+  { id: "documents", label: "Документы" },
+  { id: "aiRequests", label: "ИИ-запросы" },
+];
+const dayFmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" });
+
+export default function AdminOverview() {
+  return (
+    <SectionGuard section="overview">
+      <Overview />
+    </SectionGuard>
+  );
+}
+
+function Overview() {
+  const [days, setDays] = useState(30);
+  const [metric, setMetric] = useState<Metric>("registrations");
+  const [st, setSt] = useState<Stats | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setSt(null);
+    api<Stats>(`/admin/stats?days=${days}`).then(setSt).catch((e) => setError(e instanceof Error ? e.message : "Ошибка"));
+  }, [days]);
+
+  const cards = st && [
+    { label: "Пользователи", value: st.totals.users, icon: Users },
+    { label: "Документы", value: st.totals.documents, icon: FileText },
+    { label: "Карточки", value: st.totals.parties, icon: IdCard },
+    { label: "ИИ сегодня", value: st.totals.aiToday, icon: Bot },
+  ];
+  const max = Math.max(1, ...(st?.days.map((d) => d[metric]) ?? [1]));
+  const sum = st?.days.reduce((a, d) => a + d[metric], 0) ?? 0;
+
+  return (
+    <>
+      <AdminPageHead
+        title="Обзор"
+        crumb="Обзор"
+        actions={
+          <div className="flex items-center gap-1 rounded-xl bg-surface-2/70 p-1" role="group" aria-label="Период">
+            {[7, 30, 90].map((d) => (
+              <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={cn("h-9 rounded-lg px-3 text-sm font-medium", days === d ? "bg-surface shadow-soft" : "text-text-2 hover:text-text")}>{d} дн.</button>
+            ))}
+          </div>
+        }
+      />
+      <div className="flex flex-col gap-6 px-5 py-6 sm:px-8">
+        {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f]">{error}</p>}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="admin-totals">
+          {cards
+            ? cards.map((c) => (
+                <div key={c.label} className="flex items-center gap-4 rounded-2xl border border-line p-5">
+                  <span className="grid size-11 place-items-center rounded-xl bg-surface-2"><c.icon className="size-5" /></span>
+                  <div>
+                    <p className="text-sm text-text-2">{c.label}</p>
+                    <p className="font-display text-2xl font-bold tabular-nums">{c.value.toLocaleString("ru-RU")}</p>
+                  </div>
+                </div>
+              ))
+            : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[86px] rounded-2xl" />)}
+        </div>
+        <section aria-labelledby="chart-title" className="rounded-2xl border border-line p-5">
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <h2 id="chart-title" className="font-semibold">Активность по дням</h2>
+            <span className="text-sm text-text-2">всего за период: <b className="text-text">{sum}</b></span>
+            <div className="ml-auto flex gap-1.5" role="group" aria-label="Показатель">
+              {metrics.map((m) => (
+                <button key={m.id} onClick={() => setMetric(m.id)} aria-pressed={metric === m.id} className={cn("h-8 rounded-full border px-3 text-[13px]", metric === m.id ? "border-text bg-text text-bg" : "border-line text-text-2 hover:text-text")}>{m.label}</button>
+              ))}
+            </div>
+          </div>
+          {st ? (
+            <div className="flex h-48 items-end gap-[3px]" role="img" aria-label={`График: ${metrics.find((m) => m.id === metric)?.label}, ${sum} за ${days} дн.`}>
+              {st.days.map((d) => (
+                <div key={d.day} className="group relative flex h-full flex-1 items-end">
+                  <div className="w-full rounded-t bg-accent/80 transition-colors group-hover:bg-accent" style={{ height: `${Math.max(2, (d[metric] / max) * 100)}%` }} />
+                  <span className="pointer-events-none absolute -top-8 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-text px-2 py-1 text-xs text-bg group-hover:block">
+                    {dayFmt.format(new Date(d.day))}: {d[metric]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Skeleton className="h-48" />
+          )}
+          {st && (
+            <div className="mt-2 flex justify-between text-xs text-text-2">
+              <span>{dayFmt.format(new Date(st.days[0].day))}</span>
+              <span>{dayFmt.format(new Date(st.days[st.days.length - 1].day))}</span>
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

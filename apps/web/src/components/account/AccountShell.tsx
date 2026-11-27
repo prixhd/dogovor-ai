@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FileText, IdCard, LogOut, MessageSquare, PanelLeft, Plus, Settings, X } from "lucide-react";
+import { FileText, IdCard, LogOut, MessageSquare, PanelLeft, Plus, Settings, Shield, X } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { isStaff } from "@/lib/roles";
 
 const nav = [
   { href: "/account", label: "Документы", icon: FileText },
@@ -48,6 +49,12 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
+        {isStaff(user?.role) && (
+          <Link href="/admin" className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-text-2 transition-colors hover:bg-surface/60 hover:text-text">
+            <Shield className="size-[18px]" />
+            Админка
+          </Link>
+        )}
       </nav>
       <div className="mt-auto flex flex-col gap-3">
         <div className="flex items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft">

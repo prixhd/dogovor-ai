@@ -1,0 +1,90 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ArrowLeft, BarChart3, FileText, Newspaper, PanelLeft, ScrollText, Users, X } from "lucide-react";
+import { Logo } from "@/components/layout/Logo";
+import { NotFoundView } from "@/components/layout/NotFoundView";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { Skeleton } from "@/components/ui/Card";
+import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/cn";
+import { canSee, isStaff, roleLabels, type AdminSection } from "@/lib/roles";
+
+const nav: { href: string; label: string; icon: typeof Users; section: AdminSection; ready: boolean }[] = [
+  { href: "/admin", label: "Обзор", icon: BarChart3, section: "overview", ready: true },
+  { href: "/admin/users", label: "Пользователи", icon: Users, section: "users", ready: true },
+  { href: "/admin/audit", label: "Журнал", icon: ScrollText, section: "audit", ready: true },
+  // Templates (P9) and articles (P10) appear once their pages exist.
+  { href: "/admin/templates", label: "Шаблоны", icon: FileText, section: "templates", ready: false },
+  { href: "/admin/articles", label: "Статьи", icon: Newspaper, section: "articles", ready: false },
+];
+
+/** Admin layout: same visual language as the cabinet, guarded by role. */
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+
+  if (loading) {
+    return <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
+  }
+  if (!user || !isStaff(user.role)) return <NotFoundView />;
+
+  const items = nav.filter((n) => n.ready && canSee(user.role, n.section));
+  const sidebar = (
+    <div className="flex h-full flex-col gap-8 p-5">
+      <div className="flex items-center justify-between">
+        <Logo />
+        <button className="grid size-9 place-items-center rounded-full hover:bg-surface-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Закрыть меню"><X className="size-5" /></button>
+      </div>
+      <div className="rounded-2xl bg-ink-block px-4 py-3 text-[#eceef2]">
+        <p className="text-xs text-white/50">Админка</p>
+        <p className="font-display font-bold">{roleLabels[user.role]}</p>
+      </div>
+      <nav aria-label="Админка" className="flex flex-col gap-1">
+        {items.map((n) => {
+          const active = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
+          return (
+            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors", active ? "bg-surface font-semibold shadow-soft" : "text-text-2 hover:bg-surface/60 hover:text-text")}>
+              <n.icon className="size-[18px]" />
+              {n.label}
+            </Link>
+          );
+        })}
+        {items.length === 0 && <p className="px-3 text-sm text-text-2">Разделы для вашей роли появятся скоро.</p>}
+      </nav>
+      <div className="mt-auto flex items-center justify-between">
+        <Link href="/account" className="flex items-center gap-2 rounded-full px-3 py-2 text-sm text-text-2 hover:bg-surface hover:text-text"><ArrowLeft className="size-4" />В кабинет</Link>
+        <ThemeToggle />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-dvh bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] lg:p-3">
+      <aside className="fixed inset-y-3 left-3 hidden w-[272px] rounded-3xl bg-[color-mix(in_srgb,var(--surface-2)_60%,transparent)] lg:block">{sidebar}</aside>
+      {open && (
+        <div className="fixed inset-0 z-50 bg-black/30 lg:hidden" onClick={() => setOpen(false)}>
+          <aside className="h-full w-[290px] animate-rise bg-bg" onClick={(e) => e.stopPropagation()}>{sidebar}</aside>
+        </div>
+      )}
+      <div className="flex min-h-dvh flex-col bg-surface lg:ml-[284px] lg:min-h-[calc(100dvh-24px)] lg:rounded-3xl lg:border lg:border-line lg:shadow-soft">
+        <div className="flex h-16 items-center gap-3 border-b border-line px-4 lg:hidden">
+          <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>
+          <Logo />
+        </div>
+        <main id="main" className="min-w-0 flex-1">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+/** Guard for a single admin page: renders 404 when the role lacks the section. */
+export function SectionGuard({ section, children }: { section: AdminSection; children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (!user || !canSee(user.role, section)) return <NotFoundView />;
+  return <>{children}</>;
+}

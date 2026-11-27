@@ -2,8 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
+import type { Role } from "./roles";
 
-export type User = { id: string; email: string; name: string };
+export type User = { id: string; email: string; name: string; role: Role };
 
 type AuthState = { user: User | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 
