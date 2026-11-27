@@ -66,17 +66,15 @@ export function useDocument(t: Template, docId: string | null) {
     };
   }, [t, docId]);
 
-  // Autosave the draft locally (debounced).
+  // Autosave the draft locally on every change. Not debounced: leaving the
+  // page right after typing (e.g. to sign in) must not lose the last edits.
   useEffect(() => {
     if (!ready) return;
-    const h = setTimeout(() => {
-      try {
-        localStorage.setItem(draftKey(t.slug), JSON.stringify({ data, edits, docId: savedId ?? undefined, title }));
-      } catch {
-        /* quota or blocked */
-      }
-    }, 400);
-    return () => clearTimeout(h);
+    try {
+      localStorage.setItem(draftKey(t.slug), JSON.stringify({ data, edits, docId: savedId ?? undefined, title }));
+    } catch {
+      /* quota or blocked */
+    }
   }, [data, edits, savedId, title, ready, t.slug]);
 
   // Live preview (debounced, latest response wins).
