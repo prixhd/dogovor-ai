@@ -82,36 +82,16 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "self_block", "Нельзя заблокировать себя")
 		return
 	}
-	cur, err := s.Store.UserByID(r.Context(), id)
+	var role *store.Role
+	if req.Role != nil {
+		rv := store.Role(*req.Role)
+		role = &rv
+	}
+	cur, err := s.Store.AdminUpdateUser(r.Context(), actor.ID, id, role, req.Blocked)
 	if s.storeErr(w, err, "Пользователь не найден") {
 		return
 	}
-	ctx := r.Context()
-	if req.Role != nil && store.Role(*req.Role) != cur.Role {
-		from := cur.Role
-		if cur, err = s.Store.SetRole(ctx, id, store.Role(*req.Role)); s.storeErr(w, err, "Пользователь не найден") {
-			return
-		}
-		s.audit(r, "user.role", id.String(), map[string]any{"from": string(from), "to": *req.Role})
-	}
-	if req.Blocked != nil && *req.Blocked != (cur.BlockedAt != nil) {
-		if cur, err = s.Store.SetBlocked(ctx, id, *req.Blocked); s.storeErr(w, err, "Пользователь не найден") {
-			return
-		}
-		action := "user.unblock"
-		if *req.Blocked {
-			action = "user.block"
-		}
-		s.audit(r, action, id.String(), nil)
-	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"user": cur})
-}
-
-// audit records an admin action; failures are logged, never shown.
-func (s *Server) audit(r *http.Request, action, target string, details map[string]any) {
-	if err := s.Store.AddAudit(r.Context(), sessionFrom(r).User.ID, action, target, details); err != nil {
-		s.Log.Error("audit", "err", err, "action", action)
-	}
 }
 
 func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {

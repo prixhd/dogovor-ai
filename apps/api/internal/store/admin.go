@@ -184,3 +184,52 @@ func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry,
 func (s *Store) SetRoleByEmail(ctx context.Context, email string, role Role) (User, error) {
 	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE email = $1 RETURNING `+userCols, NormalizeEmail(email), role))
 }
+
+// AdminUpdateUser applies a role and/or block change and writes the audit
+// entries in one transaction: either everything is saved, or nothing.
+// The row is locked so concurrent changes record the correct "from".
+func (s *Store) AdminUpdateUser(ctx context.Context, actor, id uuid.UUID, role *Role, blocked *bool) (User, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1 FOR UPDATE`, id))
+	if err != nil {
+		return User{}, err
+	}
+	audit := func(action string, details map[string]any) error {
+		if details == nil {
+			details = map[string]any{}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, $3, $4, $5)`,
+			newID(), actor, action, id.String(), details)
+		return err
+	}
+	if role != nil && *role != cur.Role {
+		from := cur.Role
+		if cur, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, *role)); err != nil {
+			return User{}, err
+		}
+		if err := audit("user.role", map[string]any{"from": string(from), "to": string(*role)}); err != nil {
+			return User{}, err
+		}
+	}
+	if blocked != nil && *blocked != (cur.BlockedAt != nil) {
+		if cur, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN now() ELSE NULL END
+			WHERE id = $1 RETURNING `+userCols, id, *blocked)); err != nil {
+			return User{}, err
+		}
+		action := "user.unblock"
+		if *blocked {
+			action = "user.block"
+			if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id); err != nil {
+				return User{}, err
+			}
+		}
+		if err := audit(action, nil); err != nil {
+			return User{}, err
+		}
+	}
+	return cur, tx.Commit(ctx)
+}

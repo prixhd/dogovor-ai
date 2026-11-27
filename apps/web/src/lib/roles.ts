@@ -24,3 +24,21 @@ export function isStaff(role?: Role): boolean {
 export function canSee(role: Role, section: AdminSection): boolean {
   return access[role]?.includes(section) ?? false;
 }
+
+export const sectionPaths: Record<AdminSection, string> = {
+  overview: "/admin",
+  users: "/admin/users",
+  audit: "/admin/audit",
+  templates: "/admin/templates",
+  articles: "/admin/articles",
+};
+
+/** Sections whose pages exist. Templates (P9) and articles (P10) come later. */
+export const readySections: AdminSection[] = ["overview", "users", "audit"];
+
+/** Where the "Админка" entry leads for this role, or null to hide it. */
+export function adminHome(role?: Role): string | null {
+  if (!role) return null;
+  const s = readySections.find((x) => canSee(role, x));
+  return s ? sectionPaths[s] : null;
+}

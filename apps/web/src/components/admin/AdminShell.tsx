@@ -10,15 +10,14 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Skeleton } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { canSee, isStaff, roleLabels, type AdminSection } from "@/lib/roles";
+import { canSee, isStaff, readySections, roleLabels, sectionPaths, type AdminSection } from "@/lib/roles";
 
-const nav: { href: string; label: string; icon: typeof Users; section: AdminSection; ready: boolean }[] = [
-  { href: "/admin", label: "Обзор", icon: BarChart3, section: "overview", ready: true },
-  { href: "/admin/users", label: "Пользователи", icon: Users, section: "users", ready: true },
-  { href: "/admin/audit", label: "Журнал", icon: ScrollText, section: "audit", ready: true },
-  // Templates (P9) and articles (P10) appear once their pages exist.
-  { href: "/admin/templates", label: "Шаблоны", icon: FileText, section: "templates", ready: false },
-  { href: "/admin/articles", label: "Статьи", icon: Newspaper, section: "articles", ready: false },
+const nav: { label: string; icon: typeof Users; section: AdminSection }[] = [
+  { label: "Обзор", icon: BarChart3, section: "overview" },
+  { label: "Пользователи", icon: Users, section: "users" },
+  { label: "Журнал", icon: ScrollText, section: "audit" },
+  { label: "Шаблоны", icon: FileText, section: "templates" },
+  { label: "Статьи", icon: Newspaper, section: "articles" },
 ];
 
 /** Admin layout: same visual language as the cabinet, guarded by role. */
@@ -33,7 +32,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
   if (!user || !isStaff(user.role)) return <NotFoundView />;
 
-  const items = nav.filter((n) => n.ready && canSee(user.role, n.section));
+  const items = nav
+    .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section))
+    .map((n) => ({ ...n, href: sectionPaths[n.section] }));
   const sidebar = (
     <div className="flex h-full flex-col gap-8 p-5">
       <div className="flex items-center justify-between">

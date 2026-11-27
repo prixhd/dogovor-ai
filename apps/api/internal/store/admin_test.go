@@ -122,3 +122,40 @@ func TestSetRoleByEmail(t *testing.T) {
 		t.Fatalf("unknown email: %v", err)
 	}
 }
+
+func TestAdminUpdateUserIsAtomicWithAudit(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	admin, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	u, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	tok, _, _ := s.CreateSession(ctx, u.ID)
+	lawyer, blocked := RoleLawyer, true
+
+	// The audit insert fails (unknown actor violates the FK): nothing may change.
+	if _, err := s.AdminUpdateUser(ctx, uuid.New(), u.ID, &lawyer, &blocked); err == nil {
+		t.Fatal("expected error when the audit entry cannot be written")
+	}
+	cur, _ := s.UserByID(ctx, u.ID)
+	if cur.Role != RoleUser || cur.BlockedAt != nil {
+		t.Fatalf("change applied without audit: %+v", cur)
+	}
+	if _, err := s.SessionByToken(ctx, tok); err != nil {
+		t.Fatal("session deleted although the change was rolled back")
+	}
+
+	// Real actor: role and block applied together, two audit entries, sessions gone.
+	got, err := s.AdminUpdateUser(ctx, admin.ID, u.ID, &lawyer, &blocked)
+	if err != nil || got.Role != RoleLawyer || got.BlockedAt == nil {
+		t.Fatalf("update: %v %+v", err, got)
+	}
+	if _, err := s.SessionByToken(ctx, tok); !errors.Is(err, ErrNotFound) {
+		t.Fatal("blocked user's session survived")
+	}
+	list, _ := s.ListAudit(ctx, 2, 0)
+	if len(list) != 2 || list[0].Action != "user.block" || list[1].Action != "user.role" || list[1].Details["from"] != "user" {
+		t.Fatalf("audit: %+v", list)
+	}
+	if _, err := s.AdminUpdateUser(ctx, admin.ID, uuid.New(), &lawyer, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown user: %v", err)
+	}
+}

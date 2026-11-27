@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSee, isStaff, type AdminSection, type Role } from "./roles";
+import { adminHome, canSee, isStaff, type AdminSection, type Role } from "./roles";
 
 const sections: AdminSection[] = ["overview", "users", "audit", "templates", "articles"];
 const expected: Record<Role, AdminSection[]> = {
@@ -25,5 +25,15 @@ describe("isStaff", () => {
   });
   it("is true for editor, lawyer, admin", () => {
     expect(isStaff("editor") && isStaff("lawyer") && isStaff("admin")).toBe(true);
+  });
+});
+
+describe("adminHome", () => {
+  it("leads admins to the overview", () => expect(adminHome("admin")).toBe("/admin"));
+  it("hides the admin entry while a role has no finished section", () => {
+    expect(adminHome("lawyer")).toBeNull();
+    expect(adminHome("editor")).toBeNull();
+    expect(adminHome("user")).toBeNull();
+    expect(adminHome(undefined)).toBeNull();
   });
 });
