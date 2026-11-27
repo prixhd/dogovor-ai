@@ -79,6 +79,14 @@ func (s *Server) Router() http.Handler {
 			r.Patch("/documents/{id}", s.updateDocument)
 			r.Get("/documents/{id}/export", s.exportDocument)
 		})
+
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(requireRole(store.RoleAdmin))
+			r.Get("/users", s.adminListUsers)
+			r.Patch("/users/{id}", s.adminUpdateUser)
+			r.Get("/stats", s.adminStats)
+			r.Get("/audit", s.adminAudit)
+		})
 	})
 	return r
 }
