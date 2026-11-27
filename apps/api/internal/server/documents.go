@@ -102,7 +102,7 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	t, ok := s.Templates.Get(req.TemplateSlug)
+	t, ok := s.Templates.Published().Get(req.TemplateSlug)
 	if !ok {
 		httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
 		return
@@ -159,8 +159,8 @@ func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	t, ok := s.Templates.Get(cur.TemplateSlug)
-	if !ok {
+	t, err := s.Templates.Version(r.Context(), cur.TemplateSlug, cur.TemplateVersion)
+	if err != nil {
 		httpx.Error(w, http.StatusConflict, "unknown_template", "Шаблон документа больше не доступен")
 		return
 	}
@@ -205,8 +205,8 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, err, "Документ не найден") {
 		return
 	}
-	t, ok := s.Templates.Get(doc.TemplateSlug)
-	if !ok {
+	t, err := s.Templates.Version(r.Context(), doc.TemplateSlug, doc.TemplateVersion)
+	if err != nil {
 		httpx.Error(w, http.StatusConflict, "unknown_template", "Шаблон документа больше не доступен")
 		return
 	}

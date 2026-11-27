@@ -23,7 +23,7 @@ type Server struct {
 	DB        *pgxpool.Pool
 	Store     *store.Store
 	Log       *slog.Logger
-	Templates *tmpl.Registry
+	Templates *TemplateService
 	Yandex    YandexEndpoints
 	AI        AI
 }
@@ -93,12 +93,18 @@ func (s *Server) Router() http.Handler {
 
 // New constructs a Server.
 func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, error) {
-	reg, err := tmpl.LoadDir(cfg.TemplatesDir)
+	st := store.New(pool)
+	ts := NewTemplateService(st, log)
+	ctx := context.Background()
+	seeded, err := ts.Seed(ctx, cfg.TemplatesDir)
 	if err != nil {
 		return nil, err
 	}
-	log.Info("templates loaded", "count", len(reg.List()), "pdf", tmpl.PDFAvailable())
-	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool), Log: log, Templates: reg, Yandex: defaultYandex}
+	if err := ts.Reload(ctx); err != nil {
+		return nil, err
+	}
+	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
+	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex}
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}

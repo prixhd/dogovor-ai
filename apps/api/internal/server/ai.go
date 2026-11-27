@@ -138,14 +138,19 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 // ---------- document context ----------
 
 type docContext struct {
-	TemplateSlug string     `json:"templateSlug"`
-	Data         tmpl.Data  `json:"data"`
-	Edits        tmpl.Edits `json:"edits"`
+	TemplateSlug    string     `json:"templateSlug"`
+	TemplateVersion int        `json:"templateVersion"`
+	Data            tmpl.Data  `json:"data"`
+	Edits           tmpl.Edits `json:"edits"`
 }
 
 // renderForAI renders the document with sensitive fields hidden and PII masked.
-func (s *Server) renderForAI(dc docContext) (*tmpl.Template, tmpl.Document, bool) {
-	t, ok := s.Templates.Get(dc.TemplateSlug)
+func (s *Server) renderForAI(ctx context.Context, dc docContext) (*tmpl.Template, tmpl.Document, bool) {
+	t, ok := s.Templates.Published().Get(dc.TemplateSlug)
+	if dc.TemplateVersion > 0 {
+		v, err := s.Templates.PublicVersion(ctx, dc.TemplateSlug, dc.TemplateVersion)
+		t, ok = v, err == nil
+	}
 	if !ok {
 		return nil, tmpl.Document{}, false
 	}
@@ -224,7 +229,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var sys strings.Builder
 	sys.WriteString(baseRules)
 	if req.Document != nil {
-		if t, doc, ok := s.renderForAI(*req.Document); ok {
+		if t, doc, ok := s.renderForAI(r.Context(), *req.Document); ok {
 			docTitle = t.Title
 			text := []rune(doc.Text())
 			if len(text) > 6000 {
@@ -299,7 +304,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instr := ai.MaskPII(ai.SanitizeUserText(req.Instruction, 500))
-	t, doc, ok := s.renderForAI(req.docContext)
+	t, doc, ok := s.renderForAI(r.Context(), req.docContext)
 	if !ok || instr == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите документ и что изменить")
 		return
@@ -385,7 +390,7 @@ func (s *Server) aiExtract(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	t, ok := s.Templates.Get(req.TemplateSlug)
+	t, ok := s.Templates.Published().Get(req.TemplateSlug)
 	if !ok {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Шаблон не найден")
 		return

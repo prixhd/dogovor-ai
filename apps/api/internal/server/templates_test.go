@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,11 +14,8 @@ import (
 
 func templatesServer(t *testing.T) *Server {
 	t.Helper()
-	reg, err := tmpl.LoadDir(filepath.Join("..", "..", "..", "..", "templates"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Templates: reg}
+	ts, _ := newTplService(t)
+	return &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Templates: ts}
 }
 
 func TestTemplatesListAndPreview(t *testing.T) {

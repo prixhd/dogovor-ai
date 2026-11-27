@@ -177,7 +177,7 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
 	out := make([]item, 0, len(list))
 	for _, d := range list {
 		it := item{ID: d.ID.String(), Title: d.Title, TemplateSlug: d.TemplateSlug, CreatedAt: d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")}
-		if t, ok := s.Templates.Get(d.TemplateSlug); ok {
+		if t, err := s.Templates.Version(r.Context(), d.TemplateSlug, d.TemplateVersion); err == nil {
 			it.TemplateTitle, it.Category = t.Title, t.Category
 		}
 		out = append(out, it)

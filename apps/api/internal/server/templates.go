@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -25,16 +26,33 @@ func summarize(t *tmpl.Template) templateSummary {
 }
 
 func (s *Server) listTemplates(w http.ResponseWriter, _ *http.Request) {
-	out := make([]templateSummary, 0, len(s.Templates.List()))
-	for _, t := range s.Templates.List() {
+	list := s.Templates.Published().List()
+	out := make([]templateSummary, 0, len(list))
+	for _, t := range list {
 		out = append(out, summarize(t))
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	httpx.JSON(w, http.StatusOK, map[string]any{"templates": out})
 }
 
+// publicTemplate resolves {slug} with an optional ?version=N: without it the
+// published version, with it any version that has ever been published.
+func (s *Server) publicTemplate(r *http.Request) (*tmpl.Template, bool) {
+	slug := chi.URLParam(r, "slug")
+	v := r.URL.Query().Get("version")
+	if v == "" {
+		return s.Templates.Published().Get(slug)
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return nil, false
+	}
+	t, err := s.Templates.PublicVersion(r.Context(), slug, n)
+	return t, err == nil
+}
+
 func (s *Server) getTemplate(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.Templates.Get(chi.URLParam(r, "slug"))
+	t, ok := s.publicTemplate(r)
 	if !ok {
 		httpx.Error(w, http.StatusNotFound, "not_found", "Шаблон не найден")
 		return
@@ -51,7 +69,7 @@ type previewReq struct {
 // previewTemplate renders the document for the live sheet (no auth needed:
 // nothing is stored).
 func (s *Server) previewTemplate(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.Templates.Get(chi.URLParam(r, "slug"))
+	t, ok := s.publicTemplate(r)
 	if !ok {
 		httpx.Error(w, http.StatusNotFound, "not_found", "Шаблон не найден")
 		return
