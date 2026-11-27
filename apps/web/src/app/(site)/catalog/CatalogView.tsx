@@ -34,6 +34,9 @@ export function CatalogView({ templates }: { templates: T[] }) {
     const sp = new URLSearchParams();
     if (q) sp.set("q", q);
     if (cat) sp.set("cat", cat);
+    // Only sync when the URL really differs: a no-op replace right after
+    // mount can cancel a navigation the user has just started.
+    if (sp.toString() === new URLSearchParams(window.location.search).toString()) return;
     router.replace(`/catalog${sp.size ? `?${sp}` : ""}`, { scroll: false });
   }, [q, cat, router]);
 
