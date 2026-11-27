@@ -90,6 +90,7 @@ make up
 | `make lint` | gofmt, go vet, golangci-lint, ESLint, tsc |
 | `make e2e` | Playwright: сценарий демо целиком (нужен запущенный `make dev`) |
 | `make up` / `make down` | весь стек в Docker (сайт :3000, API :8080) |
+| `make admin EMAIL=... [ROLE=admin]` | выдать роль зарегистрированному пользователю (`admin`, `lawyer`, `editor`, `user`) |
 | `make stop` | остановить локальные dev-серверы на 3000/8080 |
 | `make clean` | удалить кеши Next.js (`.next`, `.next-dev`) |
 

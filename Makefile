@@ -4,7 +4,7 @@ export
 
 COMPOSE := docker compose -f infra/docker-compose.yml
 
-.PHONY: dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -54,6 +54,15 @@ up:
 
 down:
 	$(COMPOSE) --profile full down
+
+## admin: grant a role to a registered user (make admin EMAIL=you@example.ru [ROLE=admin])
+admin:
+	@if [ -z "$(EMAIL)" ]; then echo "Укажите почту: make admin EMAIL=you@example.ru [ROLE=admin|lawyer|editor|user]"; exit 1; fi
+	@if $(STACK_UP); then \
+	  $(COMPOSE) --profile full exec -T api /app/admin -email "$(EMAIL)" -role "$(or $(ROLE),admin)"; \
+	else \
+	  cd apps/api && go run ./cmd/admin -email "$(EMAIL)" -role "$(or $(ROLE),admin)"; \
+	fi
 
 test: test-api test-web
 

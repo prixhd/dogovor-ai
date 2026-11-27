@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,5 +106,19 @@ func TestSetRoleUnknownUser(t *testing.T) {
 	s := New(testutil.DB(t))
 	if _, err := s.SetRole(context.Background(), uuid.New(), RoleAdmin); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
+
+func TestSetRoleByEmail(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	email := "upper" + uuid.NewString()[:6] + "@test.ru"
+	_, _ = s.CreateUser(ctx, email, "", "h")
+	u, err := s.SetRoleByEmail(ctx, "  "+strings.ToUpper(email)+" ", RoleAdmin)
+	if err != nil || u.Role != RoleAdmin {
+		t.Fatalf("by email: %v %q", err, u.Role)
+	}
+	if _, err := s.SetRoleByEmail(ctx, "nobody-"+uuid.NewString()+"@test.ru", RoleAdmin); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown email: %v", err)
 	}
 }

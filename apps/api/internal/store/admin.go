@@ -179,3 +179,8 @@ func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry,
 		return e, err
 	})
 }
+
+// SetRoleByEmail changes the role of the user with this email (console use).
+func (s *Store) SetRoleByEmail(ctx context.Context, email string, role Role) (User, error) {
+	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE email = $1 RETURNING `+userCols, NormalizeEmail(email), role))
+}
