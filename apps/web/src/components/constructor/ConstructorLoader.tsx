@@ -8,13 +8,14 @@ import { api } from "@/lib/api";
 import { needsVersion, type Template } from "@/lib/template";
 import { Constructor, type Mode } from "./Constructor";
 
-type Props = { template: Template; docId: string | null; initialMode?: Mode };
+/** `template` is the published version, or null when the template is unpublished. */
+type Props = { template: Template | null; slug: string; docId: string | null; initialMode?: Mode };
 
 /**
  * Opens a saved document in the template version it was created with; new
  * documents use the published version passed from the server.
  */
-export function ConstructorLoader({ template, docId, initialMode }: Props) {
+export function ConstructorLoader({ template, slug, docId, initialMode }: Props) {
   const [tpl, setTpl] = useState<Template | null>(docId ? null : template);
   const [error, setError] = useState("");
 
@@ -25,26 +26,29 @@ export function ConstructorLoader({ template, docId, initialMode }: Props) {
       try {
         const { document } = await api<{ document: { templateVersion: number } }>(`/documents/${docId}`);
         const v = needsVersion(template, document);
-        if (v === null) {
+        if (v === null && template) {
           if (!cancelled) setTpl(template);
           return;
         }
-        const r = await api<{ template: Template }>(`/templates/${template.slug}?version=${v}`);
+        if (v === null) throw new Error("Шаблон документа больше не доступен");
+        const r = await api<{ template: Template }>(`/templates/${slug}?version=${v}`);
         if (!cancelled) setTpl(r.template);
       } catch (e) {
         if (cancelled) return;
         // Missing or foreign documents are reported by the constructor itself.
-        if (e instanceof Error && "status" in e && (e as { status: number }).status === 404 && e.message.includes("Шаблон")) {
+        if (e instanceof Error && e.message.includes("Шаблон")) {
           setError("Шаблон документа больше не доступен");
-        } else {
+        } else if (template) {
           setTpl(template);
+        } else {
+          setError(e instanceof Error ? e.message : "Документ не найден");
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [docId, template]);
+  }, [docId, template, slug]);
 
   if (error) {
     return (
@@ -52,7 +56,7 @@ export function ConstructorLoader({ template, docId, initialMode }: Props) {
         <AlertTriangle className="size-10 text-danger" />
         <h1 className="font-display text-2xl font-bold">Документ не открылся</h1>
         <p className="text-text-2">{error}</p>
-        <LinkButton href={`/c/${template.slug}`}>Начать новый</LinkButton>
+        <LinkButton href={template ? `/c/${slug}` : "/catalog"}>{template ? "Начать новый" : "В каталог"}</LinkButton>
       </div>
     );
   }
@@ -64,5 +68,5 @@ export function ConstructorLoader({ template, docId, initialMode }: Props) {
       </div>
     );
   }
-  return <Constructor template={tpl} publishedVersion={template.version} docId={docId} initialMode={initialMode} />;
+  return <Constructor template={tpl} publishedVersion={template?.version} docId={docId} initialMode={initialMode} />;
 }

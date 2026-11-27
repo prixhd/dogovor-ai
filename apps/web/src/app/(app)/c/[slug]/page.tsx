@@ -19,7 +19,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ doc?: 
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await fetchTemplate((await params).slug);
-  if (!t) return { title: "Документ не найден" };
+  if (!t) return { title: "Документ", robots: { index: false } };
   return {
     title: `${t.title}: заполнить онлайн`,
     description: t.description,
@@ -32,8 +32,10 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const sp = await searchParams;
   const t = await fetchTemplate(slug);
-  if (!t) notFound();
   const docId = sp.doc && /^[0-9a-f-]{36}$/.test(sp.doc) ? sp.doc : null;
+  // A saved document can still open after its template was unpublished:
+  // the loader fetches the document's own version.
+  if (!t && !docId) notFound();
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
-  return <ConstructorLoader key={docId ?? "new"} template={t} docId={docId} initialMode={mode} />;
+  return <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} />;
 }

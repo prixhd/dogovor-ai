@@ -62,17 +62,48 @@ func TestGoldenFromDatabase(t *testing.T) {
 	}
 }
 
-// publishCopy saves a modified copy of a repo template as a new version of
-// slug, publishes it and returns a func restoring the previous publication.
-func publishCopy(t *testing.T, ts *TemplateService, st *store.Store, slug, from, to string) (int, func()) {
+// testTemplate seeds a copy of a repo template under a unique slug and
+// deletes it with all its versions when the test ends, so tests never touch
+// the real templates in the shared database.
+func testTemplate(t *testing.T, ts *TemplateService, st *store.Store, base string) string {
+	t.Helper()
+	ctx := context.Background()
+	slug := base + "-" + uuid.NewString()[:8]
+	raw, err := os.ReadFile(filepath.Join(repoTemplates, base+".yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.Replace(string(raw), "slug: "+base, "slug: "+slug, 1)
+	if _, err := st.SeedTemplate(ctx, slug, src, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = st.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug)
+		_ = ts.Reload(context.Background())
+	})
+	if err := ts.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return slug
+}
+
+// publishCopy saves an edited copy of slug's published source as a new
+// version, publishes it and reloads; returns the new version number.
+func publishCopy(t *testing.T, ts *TemplateService, st *store.Store, slug, from, to string) int {
 	t.Helper()
 	ctx := context.Background()
 	prev, ok := ts.Published().Get(slug)
 	if !ok {
 		t.Fatalf("%s not published", slug)
 	}
-	raw, _ := os.ReadFile(filepath.Join(repoTemplates, slug+".yaml"))
-	v, err := st.SaveTemplateVersion(ctx, slug, strings.Replace(string(raw), from, to, 1), uuid.Nil)
+	cur, err := st.GetTemplateVersion(ctx, slug, prev.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(cur.Source, from) {
+		t.Fatalf("%q not found in %s", from, slug)
+	}
+	v, err := st.SaveTemplateVersion(ctx, slug, strings.Replace(cur.Source, from, to, 1), uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,22 +113,19 @@ func publishCopy(t *testing.T, ts *TemplateService, st *store.Store, slug, from,
 	if err := ts.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	return v.Version, func() {
-		_ = st.PublishTemplateVersion(ctx, slug, prev.Version)
-		_ = ts.Reload(ctx)
-	}
+	return v.Version
 }
 
 func TestReloadPicksNewPublishedVersion(t *testing.T) {
 	ts, st := newTplService(t)
-	old, _ := ts.Published().Get("zaym")
-	v, restore := publishCopy(t, ts, st, "zaym", "title: Договор займа с распиской", "title: Заём (новая редакция)")
-	defer restore()
-	cur, _ := ts.Published().Get("zaym")
+	slug := testTemplate(t, ts, st, "zaym")
+	old, _ := ts.Published().Get(slug)
+	v := publishCopy(t, ts, st, slug, "title: Договор займа с распиской", "title: Заём (новая редакция)")
+	cur, _ := ts.Published().Get(slug)
 	if cur.Title != "Заём (новая редакция)" || cur.Version != v {
 		t.Fatalf("published after reload: %q v%d", cur.Title, cur.Version)
 	}
-	prev, err := ts.Version(context.Background(), "zaym", old.Version)
+	prev, err := ts.Version(context.Background(), slug, old.Version)
 	if err != nil || prev.Title != "Договор займа с распиской" {
 		t.Fatalf("old version: %v %q", err, prev.Title)
 	}
@@ -109,7 +137,7 @@ func TestBrokenVersionIsSkipped(t *testing.T) {
 	if _, err := st.SeedTemplate(context.Background(), slug, "slug: [oops", false); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.UnpublishTemplate(context.Background(), slug) })
+	t.Cleanup(func() { _, _ = st.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug) })
 	if err := ts.Reload(context.Background()); err != nil {
 		t.Fatalf("reload must not fail on a broken version: %v", err)
 	}
@@ -123,15 +151,16 @@ func TestBrokenVersionIsSkipped(t *testing.T) {
 
 func TestPublicVersionHidesDrafts(t *testing.T) {
 	ts, st := newTplService(t)
-	raw, _ := os.ReadFile(filepath.Join(repoTemplates, "zaym.yaml"))
-	v, err := st.SaveTemplateVersion(context.Background(), "zaym", string(raw), uuid.Nil)
+	slug := testTemplate(t, ts, st, "zaym")
+	cur, _ := st.GetTemplateVersion(context.Background(), slug, 1)
+	v, err := st.SaveTemplateVersion(context.Background(), slug, cur.Source, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ts.PublicVersion(context.Background(), "zaym", v.Version); !errors.Is(err, store.ErrNotFound) {
+	if _, err := ts.PublicVersion(context.Background(), slug, v.Version); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("draft must not be public: %v", err)
 	}
-	if _, err := ts.Version(context.Background(), "zaym", v.Version); err != nil {
+	if _, err := ts.Version(context.Background(), slug, v.Version); err != nil {
 		t.Fatalf("draft must be readable internally: %v", err)
 	}
 }

@@ -91,7 +91,7 @@ export function stepOfField(t: Template, fieldId: string): number {
 }
 
 /** Template version to load for a saved document, or null if `t` fits. */
-export function needsVersion(t: Pick<Template, "version">, doc?: { templateVersion: number }): number | null {
-  if (!doc || !doc.templateVersion || doc.templateVersion === t.version) return null;
+export function needsVersion(t: Pick<Template, "version"> | null, doc?: { templateVersion: number }): number | null {
+  if (!doc || !doc.templateVersion || doc.templateVersion === t?.version) return null;
   return doc.templateVersion;
 }

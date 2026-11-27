@@ -43,3 +43,8 @@ describe("needsVersion", () => {
   it("keeps the given template when versions match", () => expect(needsVersion(t, { templateVersion: 2 })).toBeNull());
   it("keeps the given template without a document", () => expect(needsVersion(t, undefined)).toBeNull());
 });
+
+describe("needsVersion without a published template", () => {
+  it("loads the document's own version when the template is unpublished", () =>
+    expect(needsVersion(null, { templateVersion: 3 })).toBe(3));
+});

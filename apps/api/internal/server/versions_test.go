@@ -63,9 +63,9 @@ func TestOldDocumentKeepsItsVersion(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
 	c.register()
-	id, v1 := createDoc(t, c, "zaym", fixtureFor(t, "zaym"))
-	v2, restore := publishCopy(t, s.Templates, s.Store, "zaym", `text: "ДОГОВОР ЗАЙМА" }`, `text: "ДОГОВОР ЗАЙМА (ред. 2)" }`)
-	defer restore()
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	id, v1 := createDoc(t, c, slug, fixtureFor(t, "zaym"))
+	v2 := publishCopy(t, s.Templates, s.Store, slug, `text: "ДОГОВОР ЗАЙМА" }`, `text: "ДОГОВОР ЗАЙМА (ред. 2)" }`)
 	var got struct{ Document struct{ TemplateVersion int } }
 	c.do("GET", "/documents/"+id, nil).JSON(t, &got)
 	if got.Document.TemplateVersion != v1 {
@@ -78,7 +78,7 @@ func TestOldDocumentKeepsItsVersion(t *testing.T) {
 	if text := docxText(t, r.Body); !strings.Contains(text, "ДОГОВОР ЗАЙМА") || strings.Contains(text, "ред. 2") {
 		t.Fatal("old document must render in its own version")
 	}
-	if _, nv := createDoc(t, c, "zaym", fixtureFor(t, "zaym")); nv != v2 {
+	if _, nv := createDoc(t, c, slug, fixtureFor(t, "zaym")); nv != v2 {
 		t.Fatalf("new document must use the published version %d, got %d", v2, nv)
 	}
 }
@@ -86,19 +86,20 @@ func TestOldDocumentKeepsItsVersion(t *testing.T) {
 func TestDraftVersionNotPublic(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
-	raw, _ := os.ReadFile(filepath.Join(repoTemplates, "zaym.yaml"))
-	v, err := s.Store.SaveTemplateVersion(context.Background(), "zaym", string(raw), uuid.Nil)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	cur, _ := s.Store.GetTemplateVersion(context.Background(), slug, 1)
+	v, err := s.Store.SaveTemplateVersion(context.Background(), slug, cur.Source, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	q := "?version=" + itoa(v.Version)
-	if r := c.do("GET", "/templates/zaym"+q, nil); r.Code != 404 {
+	if r := c.do("GET", "/templates/"+slug+q, nil); r.Code != 404 {
 		t.Fatalf("draft via GET: %d", r.Code)
 	}
-	if r := c.do("POST", "/templates/zaym/preview"+q, map[string]any{"data": map[string]any{}, "edits": map[string]any{}}); r.Code != 404 {
+	if r := c.do("POST", "/templates/"+slug+"/preview"+q, map[string]any{"data": map[string]any{}, "edits": map[string]any{}}); r.Code != 404 {
 		t.Fatalf("draft via preview: %d", r.Code)
 	}
-	if r := c.do("GET", "/templates/zaym?version=1", nil); r.Code != 200 {
+	if r := c.do("GET", "/templates/"+slug+"?version=1", nil); r.Code != 200 {
 		t.Fatalf("published v1: %d", r.Code)
 	}
 }
@@ -106,12 +107,7 @@ func TestDraftVersionNotPublic(t *testing.T) {
 func TestUnpublishedHiddenButDocumentsWork(t *testing.T) {
 	ts, s := newTestServer(t)
 	ctx := context.Background()
-	slug := "dov-" + uuid.NewString()[:8]
-	raw, _ := os.ReadFile(filepath.Join(repoTemplates, "doverennost.yaml"))
-	if _, err := s.Store.SeedTemplate(ctx, slug, strings.Replace(string(raw), "slug: doverennost", "slug: "+slug, 1), false); err != nil {
-		t.Fatal(err)
-	}
-	_ = s.Templates.Reload(ctx)
+	slug := testTemplate(t, s.Templates, s.Store, "doverennost")
 	c := newClient(t, ts)
 	c.register()
 	id, _ := createDoc(t, c, slug, fixtureFor(t, "doverennost"))

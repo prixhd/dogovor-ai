@@ -10,7 +10,12 @@ import (
 	"github.com/dogovor-ai/api/internal/testutil"
 )
 
-func tplSlug() string { return "t-" + uuid.NewString()[:8] }
+// tplSlug returns a unique test slug deleted (with its versions) after the test.
+func tplSlug(t *testing.T, s *Store) string {
+	slug := "t-" + uuid.NewString()[:8]
+	t.Cleanup(func() { _, _ = s.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug) })
+	return slug
+}
 
 func publishedOf(t *testing.T, s *Store, slug string) *TemplateVersion {
 	t.Helper()
@@ -29,7 +34,7 @@ func publishedOf(t *testing.T, s *Store, slug string) *TemplateVersion {
 func TestSeedTemplateOnce(t *testing.T) {
 	s := New(testutil.DB(t))
 	ctx := context.Background()
-	slug := tplSlug()
+	slug := tplSlug(t, s)
 	created, err := s.SeedTemplate(ctx, slug, "v1 source", false)
 	if err != nil || !created {
 		t.Fatalf("first seed: %v %v", created, err)
@@ -53,7 +58,7 @@ func TestSeedTemplateOnce(t *testing.T) {
 func TestSaveVersionIncrementsAndKeepsPublished(t *testing.T) {
 	s := New(testutil.DB(t))
 	ctx := context.Background()
-	slug := tplSlug()
+	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
 	v, err := s.SaveTemplateVersion(ctx, slug, "v2", uuid.Nil)
 	if err != nil || v.Version != 2 || v.Status != TplDraft {
@@ -62,7 +67,7 @@ func TestSaveVersionIncrementsAndKeepsPublished(t *testing.T) {
 	if p := publishedOf(t, s, slug); p == nil || p.Version != 1 {
 		t.Fatalf("published must stay v1: %+v", p)
 	}
-	fresh := tplSlug()
+	fresh := tplSlug(t, s)
 	nv, err := s.SaveTemplateVersion(ctx, fresh, "new", uuid.Nil)
 	if err != nil || nv.Version != 1 || publishedOf(t, s, fresh) != nil {
 		t.Fatalf("new slug must be an unpublished v1: %v %+v", err, nv)
@@ -72,7 +77,7 @@ func TestSaveVersionIncrementsAndKeepsPublished(t *testing.T) {
 func TestStatusReviewSetsWhoAndWhen(t *testing.T) {
 	s := New(testutil.DB(t))
 	ctx := context.Background()
-	slug := tplSlug()
+	slug := tplSlug(t, s)
 	actor, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
 	v, err := s.SetTemplateVersionStatus(ctx, slug, 1, TplReviewed, actor.ID)
@@ -91,7 +96,7 @@ func TestStatusReviewSetsWhoAndWhen(t *testing.T) {
 func TestPublishAndUnpublish(t *testing.T) {
 	s := New(testutil.DB(t))
 	ctx := context.Background()
-	slug := tplSlug()
+	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
 	_, _ = s.SaveTemplateVersion(ctx, slug, "v2", uuid.Nil)
 	if err := s.PublishTemplateVersion(ctx, slug, 2); err != nil {
