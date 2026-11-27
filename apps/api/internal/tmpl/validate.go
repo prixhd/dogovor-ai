@@ -17,102 +17,116 @@ var (
 	filters       = map[string]bool{"date": true, "money": true, "upper": true, "lower": true, "num": true}
 )
 
-// Validate checks template structure and cross references.
+// ValidationError is one template problem; Ref is the id of the field,
+// block, role or step it is about (used to find the line in the source).
+type ValidationError struct {
+	Ref     string
+	Message string
+}
+
+func (e *ValidationError) Error() string { return e.Message }
+
+// Validate checks template structure and cross references. Messages are in
+// Russian: lawyers read them in the admin editor.
 func Validate(t *Template) error {
 	var errs []error
-	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	add := func(ref, format string, a ...any) {
+		errs = append(errs, &ValidationError{Ref: ref, Message: fmt.Sprintf(format, a...)})
+	}
 
 	if !slugRe.MatchString(t.Slug) {
-		add("slug %q: lowercase latin, digits and dashes only", t.Slug)
+		add("", "slug %q: только латиница в нижнем регистре, цифры и дефис", t.Slug)
 	}
 	if t.Version < 1 {
-		add("version must be >= 1")
+		add("", "version должна быть не меньше 1")
 	}
 	if t.Title == "" || t.Category == "" {
-		add("title and category are required")
+		add("", "нужны название (title) и категория (category)")
 	}
 	switch t.Status {
 	case "draft":
 	case "reviewed":
 		if _, err := time.Parse("2006-01-02", t.ReviewedAt); err != nil {
-			add("reviewed template needs reviewed_at date")
+			add("", "у проверенного шаблона нужна дата reviewed_at")
 		}
 	default:
-		add("status %q: must be draft or reviewed", t.Status)
+		add("", "статус %q: допустимы draft или reviewed", t.Status)
 	}
 
 	roles := map[string]bool{}
 	for _, r := range t.Roles {
 		if roles[r.ID] {
-			add("duplicate role %q", r.ID)
+			add(r.ID, "повторяется роль %s", r.ID)
 		}
 		roles[r.ID] = true
 	}
 
 	fields := map[string]Field{}
+	var order []Field
 	for _, s := range t.Steps {
 		if s.Role != "" && !roles[s.Role] {
-			add("step %q: unknown role %q", s.ID, s.Role)
+			add(s.ID, "шаг %s: неизвестная роль %s", s.ID, s.Role)
 		}
 		for _, f := range s.Fields {
 			if _, dup := fields[f.ID]; dup {
-				add("duplicate field id %q", f.ID)
+				add(f.ID, "повторяется id поля %s", f.ID)
 			}
 			fields[f.ID] = f
+			order = append(order, f)
 			if !fieldTypes[f.Type] {
-				add("field %q: unknown type %q", f.ID, f.Type)
+				add(f.ID, "поле %s: неизвестный тип %q", f.ID, f.Type)
 			}
 			if f.Label == "" {
-				add("field %q: label required", f.ID)
+				add(f.ID, "у поля %s нет подписи (label)", f.ID)
 			}
 			if f.Role != "" && !roles[f.Role] {
-				add("field %q: unknown role %q", f.ID, f.Role)
+				add(f.ID, "поле %s: неизвестная роль %s", f.ID, f.Role)
 			}
 			if f.Type == TypeSelect && len(f.Options) == 0 {
-				add("field %q: select needs options", f.ID)
+				add(f.ID, "у списка %s нет вариантов (options)", f.ID)
 			}
 		}
 	}
-	checkCond := func(where, expr string) {
+	checkCond := func(ref, expr string) {
 		ids, err := condFields(expr)
 		if err != nil {
-			add("%s: %v", where, err)
+			add(ref, "%s: ошибка в условии %q", ref, expr)
 		}
 		for _, id := range ids {
 			if _, ok := fields[id]; !ok {
-				add("%s: unknown field %q in condition", where, id)
+				add(ref, "поле %s не объявлено", id)
 			}
 		}
 	}
-	for id, f := range fields {
-		checkCond("field "+id, f.ShowIf)
+	for _, f := range order {
+		checkCond(f.ID, f.ShowIf)
 	}
 
 	blocks := map[string]bool{}
 	for _, b := range t.Body {
 		if b.ID == "" || blocks[b.ID] {
-			add("block id %q empty or duplicate", b.ID)
+			add(b.ID, "повторяется или пустой id пункта %q", b.ID)
 		}
 		blocks[b.ID] = true
 		if !blockStyles[b.Style] {
-			add("block %q: unknown style %q", b.ID, b.Style)
+			add(b.ID, "пункт %s: неизвестный стиль %q", b.ID, b.Style)
 		}
-		checkCond("block "+b.ID, b.If)
+		checkCond(b.ID, b.If)
 		texts := append([]string{b.Text}, b.Cols...)
 		for _, txt := range texts {
 			for _, m := range inlineIfRe.FindAllStringSubmatch(txt, -1) {
-				checkCond("block "+b.ID+" inline if", m[1])
+				checkCond(b.ID, m[1])
 			}
 			for _, m := range placeholderRe.FindAllStringSubmatch(txt, -1) {
 				if _, ok := fields[m[1]]; !ok {
-					add("block %q: unknown field %q", b.ID, m[1])
+					add(b.ID, "поле %s не объявлено", m[1])
 				}
 				if m[2] != "" && !filters[m[2]] {
-					add("block %q: unknown filter %q", b.ID, m[2])
+					add(b.ID, "пункт %s: неизвестный фильтр %q", b.ID, m[2])
 				}
 			}
 			if strings.Contains(placeholderRe.ReplaceAllString(inlineIfRe.ReplaceAllString(txt, ""), ""), "{{") {
-				add("block %q: malformed placeholder", b.ID)
+				add(b.ID, "пункт %s: ошибка в {{…}}", b.ID)
 			}
 		}
 	}
