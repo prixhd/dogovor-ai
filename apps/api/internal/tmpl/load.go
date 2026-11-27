@@ -36,7 +36,8 @@ func LoadDir(dir string) (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Registry{bySlug: map[string]*Template{}}
+	var list []*Template
+	seen := map[string]bool{}
 	for _, p := range paths {
 		raw, err := os.ReadFile(p)
 		if err != nil {
@@ -46,14 +47,23 @@ func LoadDir(dir string) (*Registry, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
 		}
-		if _, dup := r.bySlug[t.Slug]; dup {
+		if seen[t.Slug] {
 			return nil, fmt.Errorf("duplicate slug %q", t.Slug)
 		}
-		r.bySlug[t.Slug] = t
-		r.list = append(r.list, t)
+		seen[t.Slug] = true
+		list = append(list, t)
 	}
+	return NewRegistry(list), nil
+}
+
+// NewRegistry builds a registry sorted in catalog order.
+func NewRegistry(ts []*Template) *Registry {
+	r := &Registry{bySlug: map[string]*Template{}, list: append([]*Template(nil), ts...)}
 	sort.SliceStable(r.list, func(i, j int) bool { return r.list[i].Order < r.list[j].Order })
-	return r, nil
+	for _, t := range r.list {
+		r.bySlug[t.Slug] = t
+	}
+	return r
 }
 
 // Get returns a template by slug.
