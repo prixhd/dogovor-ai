@@ -25,9 +25,14 @@ type publicUser struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	Role  string `json:"role"`
 }
 
-func toPublic(u store.User) publicUser { return publicUser{u.ID.String(), u.Email, u.Name} }
+func toPublic(u store.User) publicUser {
+	return publicUser{u.ID.String(), u.Email, u.Name, string(u.Role)}
+}
+
+const blockedMsg = "Аккаунт заблокирован. Напишите в поддержку"
 
 // limit applies a fixed-window rate limit; it writes 429 and returns false
 // when exceeded. Fails open on DB errors (logged) to keep login available.
@@ -103,6 +108,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.VerifyPassword(*u.PasswordHash, c.Password) {
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Неверная почта или пароль")
+		return
+	}
+	if u.BlockedAt != nil {
+		httpx.Error(w, http.StatusForbidden, "blocked", blockedMsg)
 		return
 	}
 	s.startSession(w, r, u)
@@ -220,6 +229,10 @@ func (s *Server) yandexCallback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.Log.Error("yandex upsert", "err", err)
 		fail()
+		return
+	}
+	if u.BlockedAt != nil {
+		http.Redirect(w, r, s.Cfg.AppURL+"/login?error=blocked", http.StatusFound)
 		return
 	}
 	token, csrf, err := s.Store.CreateSession(r.Context(), u.ID)

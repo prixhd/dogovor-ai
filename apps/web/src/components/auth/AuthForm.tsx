@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 const oauthErrors: Record<string, string> = {
   yandex_not_configured: "Вход через Яндекс пока не подключён. Войдите по почте и паролю.",
   yandex_failed: "Не удалось войти через Яндекс. Попробуйте ещё раз или войдите по почте.",
+  blocked: "Аккаунт заблокирован. Напишите в поддержку",
 };
 
 function safeNext(p: string | null) {

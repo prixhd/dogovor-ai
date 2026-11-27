@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -158,5 +159,28 @@ func TestSafeNext(t *testing.T) {
 		if got := safeNext(in); got != want {
 			t.Errorf("safeNext(%q)=%q", in, got)
 		}
+	}
+}
+
+func TestMeReturnsRole(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	c.register()
+	if r := c.do("GET", "/auth/me", nil); !strings.Contains(r.Body, `"role":"user"`) {
+		t.Fatalf("me: %s", r.Body)
+	}
+}
+
+func TestBlockedUserCannotLogin(t *testing.T) {
+	ts, s := newTestServer(t)
+	c := newClient(t, ts)
+	email := c.register()
+	u, _ := s.Store.UserByEmail(context.Background(), email)
+	if _, err := s.Store.SetBlocked(context.Background(), u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	r := c.do("POST", "/auth/login", map[string]string{"email": email, "password": "надёжный-пароль"})
+	if r.Code != 403 || !strings.Contains(r.Body, `"error":"blocked"`) || !strings.Contains(r.Body, "Аккаунт заблокирован. Напишите в поддержку") {
+		t.Fatalf("blocked login: %d %s", r.Code, r.Body)
 	}
 }
