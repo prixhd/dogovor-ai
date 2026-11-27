@@ -20,11 +20,11 @@ export type TemplateSummary = {
   minutes: number;
 };
 
-/** Server-side fetch of the catalog from the Go API (cached for a minute). */
+/** Server-side fetch of the catalog from the Go API (uncached: publishing shows at once; the API serves it from memory). */
 export async function fetchCatalog(): Promise<TemplateSummary[]> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   try {
-    const res = await fetch(`${base}/templates`, { next: { revalidate: 60 } });
+    const res = await fetch(`${base}/templates`, { cache: "no-store" });
     if (!res.ok) return [];
     const body = (await res.json()) as { templates: TemplateSummary[] };
     return body.templates;

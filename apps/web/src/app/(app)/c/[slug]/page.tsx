@@ -7,7 +7,7 @@ import type { Template } from "@/lib/template";
 async function fetchTemplate(slug: string): Promise<Template | null> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   try {
-    const res = await fetch(`${base}/templates/${encodeURIComponent(slug)}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${base}/templates/${encodeURIComponent(slug)}`, { cache: "no-store" });
     if (!res.ok) return null;
     return ((await res.json()) as { template: Template }).template;
   } catch {

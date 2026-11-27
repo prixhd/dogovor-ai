@@ -118,3 +118,42 @@ func TestPublishAndUnpublish(t *testing.T) {
 		t.Fatalf("publish missing version: %v", err)
 	}
 }
+
+func TestListTemplatesAdmin(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	slug := tplSlug(t, s)
+	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
+	_, _ = s.SaveTemplateVersion(ctx, slug, "v2", uuid.Nil)
+	rows, err := s.ListTemplatesAdmin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Slug == slug {
+			if r.LatestVersion != 2 || r.LatestStatus != TplDraft || r.PublishedVersion == nil || *r.PublishedVersion != 1 || r.LatestSource != "v2" {
+				t.Fatalf("row: %+v", r)
+			}
+			return
+		}
+	}
+	t.Fatal("template not listed")
+}
+
+func TestListTemplateVersions(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	slug := tplSlug(t, s)
+	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
+	_, _ = s.SaveTemplateVersion(ctx, slug, "v2", uuid.Nil)
+	vs, err := s.ListTemplateVersions(ctx, slug)
+	if err != nil || len(vs) != 2 || vs[0].Version != 2 || vs[1].Version != 1 || vs[0].Source != "" {
+		t.Fatalf("versions: %v %+v", err, vs)
+	}
+	if ok, _ := s.TemplateExists(ctx, slug); !ok {
+		t.Fatal("exists")
+	}
+	if ok, _ := s.TemplateExists(ctx, "nope-"+uuid.NewString()[:6]); ok {
+		t.Fatal("not exists")
+	}
+}

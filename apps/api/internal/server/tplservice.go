@@ -20,7 +20,8 @@ type TemplateService struct {
 	st        *store.Store
 	log       *slog.Logger
 	published atomic.Pointer[tmpl.Registry]
-	versions  sync.Map // "slug@version" -> *tmpl.Template
+	versions  sync.Map   // "slug@version" -> cachedVersion
+	reloadMu  sync.Mutex // one Reload at a time, so a stale list never wins
 }
 
 // NewTemplateService creates a service with an empty registry.
@@ -82,6 +83,8 @@ func parseVersion(v store.TemplateVersion) (*tmpl.Template, error) {
 // Reload rebuilds the registry of published templates. A version that does
 // not parse is skipped and logged; the rest keep working.
 func (ts *TemplateService) Reload(ctx context.Context) error {
+	ts.reloadMu.Lock()
+	defer ts.reloadMu.Unlock()
 	rows, err := ts.st.PublishedTemplateVersions(ctx)
 	if err != nil {
 		return err
@@ -97,6 +100,11 @@ func (ts *TemplateService) Reload(ctx context.Context) error {
 	}
 	ts.published.Store(tmpl.NewRegistry(list))
 	return nil
+}
+
+// Invalidate drops a cached version (call after changing its status).
+func (ts *TemplateService) Invalidate(slug string, version int) {
+	ts.versions.Delete(fmt.Sprintf("%s@%d", slug, version))
 }
 
 // Published returns the current registry of published templates.

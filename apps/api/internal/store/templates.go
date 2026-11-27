@@ -149,3 +149,47 @@ func (s *Store) UnpublishTemplate(ctx context.Context, slug string) error {
 	}
 	return err
 }
+
+// TemplateRow is a template in the admin list.
+type TemplateRow struct {
+	Slug             string    `json:"slug"`
+	Title            string    `json:"title"`
+	PublishedVersion *int      `json:"publishedVersion"`
+	LatestVersion    int       `json:"latestVersion"`
+	LatestStatus     string    `json:"latestStatus"`
+	LatestSource     string    `json:"-"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+}
+
+// ListTemplatesAdmin returns every template with its latest version.
+func (s *Store) ListTemplatesAdmin(ctx context.Context) ([]TemplateRow, error) {
+	rows, err := s.DB.Query(ctx, `SELECT t.slug, t.published_version, v.version, v.status, v.source, v.created_at
+		FROM templates t JOIN LATERAL (
+			SELECT version, status, source, created_at FROM template_versions WHERE slug = t.slug ORDER BY version DESC LIMIT 1
+		) v ON true ORDER BY t.slug`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TemplateRow, error) {
+		var t TemplateRow
+		err := r.Scan(&t.Slug, &t.PublishedVersion, &t.LatestVersion, &t.LatestStatus, &t.LatestSource, &t.UpdatedAt)
+		return t, err
+	})
+}
+
+// ListTemplateVersions returns a template's versions, newest first, without source.
+func (s *Store) ListTemplateVersions(ctx context.Context, slug string) ([]TemplateVersion, error) {
+	rows, err := s.DB.Query(ctx, `SELECT v.slug, v.version, '', v.status, v.reviewed_by, v.reviewed_at, v.created_by, v.created_at, v.published_at
+		FROM template_versions v WHERE v.slug = $1 ORDER BY v.version DESC`, slug)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TemplateVersion, error) { return scanTV(r) })
+}
+
+// TemplateExists reports whether a template with this slug exists.
+func (s *Store) TemplateExists(ctx context.Context, slug string) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM templates WHERE slug = $1)`, slug).Scan(&ok)
+	return ok, err
+}

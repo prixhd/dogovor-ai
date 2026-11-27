@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -162,5 +163,37 @@ func TestPublicVersionHidesDrafts(t *testing.T) {
 	}
 	if _, err := ts.Version(context.Background(), slug, v.Version); err != nil {
 		t.Fatalf("draft must be readable internally: %v", err)
+	}
+}
+
+func TestInvalidateDropsCachedVersion(t *testing.T) {
+	ts, st := newTplService(t)
+	slug := testTemplate(t, ts, st, "zaym")
+	ctx := context.Background()
+	if v, err := ts.Version(ctx, slug, 1); err != nil || v.Status != "draft" {
+		t.Fatalf("cached: %v", err)
+	}
+	if _, err := st.SetTemplateVersionStatus(ctx, slug, 1, store.TplReviewed, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	ts.Invalidate(slug, 1)
+	if v, _ := ts.Version(ctx, slug, 1); v.Status != "reviewed" {
+		t.Fatalf("status after invalidate: %q", v.Status)
+	}
+}
+
+func TestReloadConcurrent(t *testing.T) {
+	ts, _ := newTplService(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = ts.Reload(context.Background())
+		}()
+	}
+	wg.Wait()
+	if len(ts.Published().List()) == 0 {
+		t.Fatal("registry empty after concurrent reloads")
 	}
 }
