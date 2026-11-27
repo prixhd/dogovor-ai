@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, splitSource } from "./templateSource";
+import { BODY_LINE_OFFSET, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, splitSource, toEditorLine } from "./templateSource";
 
 const dir = path.resolve(__dirname, "../../../../templates");
 const read = (slug: string) => readFileSync(path.join(dir, `${slug}.yaml`), "utf8");
@@ -44,5 +44,15 @@ describe("helpers", () => {
     expect(f).toContain("lender.name");
     expect(f).toContain("amount");
     expect(f).not.toContain("title");
+  });
+});
+
+describe("BODY_LINE_OFFSET", () => {
+  it("is the number of lines joinSource puts before the template text", () => {
+    const { meta, body } = splitSource(read("zaym"));
+    const joined = joinSource(meta, body).split("\n");
+    expect(joined[BODY_LINE_OFFSET]).toBe(body.split("\n")[0]);
+    expect(toEditorLine(BODY_LINE_OFFSET + 3)).toBe(3);
+    expect(toEditorLine(2)).toBe(0);
   });
 });

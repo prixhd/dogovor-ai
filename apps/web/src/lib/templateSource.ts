@@ -88,3 +88,11 @@ export function declaredFields(body: string): string[] {
   }
   return [...new Set(out)];
 }
+
+/** Lines joinSource writes before the template text (description + blank). */
+export const BODY_LINE_OFFSET = 10;
+
+/** Converts a line of the joined source to a line of the text editor (0 = description). */
+export function toEditorLine(sourceLine: number): number {
+  return sourceLine > BODY_LINE_OFFSET ? sourceLine - BODY_LINE_OFFSET : 0;
+}
