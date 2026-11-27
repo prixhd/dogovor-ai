@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Constructor, type Mode } from "@/components/constructor/Constructor";
+import type { Mode } from "@/components/constructor/Constructor";
+import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
 import type { Template } from "@/lib/template";
 
 async function fetchTemplate(slug: string): Promise<Template | null> {
@@ -34,5 +35,5 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   if (!t) notFound();
   const docId = sp.doc && /^[0-9a-f-]{36}$/.test(sp.doc) ? sp.doc : null;
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
-  return <Constructor key={docId ?? "new"} template={t} docId={docId} initialMode={mode} />;
+  return <ConstructorLoader key={docId ?? "new"} template={t} docId={docId} initialMode={mode} />;
 }

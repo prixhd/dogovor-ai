@@ -26,7 +26,7 @@ const modes: { id: Mode; label: string; short: string; icon: typeof ClipboardLis
   { id: "ai", label: "С ИИ", short: "ИИ", icon: Sparkles },
 ];
 
-export function Constructor({ template: t, docId, initialMode = "form" }: { template: Template; docId: string | null; initialMode?: Mode }) {
+export function Constructor({ template: t, docId, initialMode = "form", publishedVersion }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number }) {
   const d = useDocument(t, docId);
   const { user } = useAuth();
   const toast = useToast();
@@ -235,6 +235,11 @@ export function Constructor({ template: t, docId, initialMode = "form" }: { temp
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
             <p>Шаблон-черновик: составлен по тексту закона, но не проверен юристом. Сервис помогает составить документ и не заменяет консультацию.</p>
           </div>
+          {publishedVersion !== undefined && t.version < publishedVersion && (
+            <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] text-text-2" data-testid="old-version">
+              Документ составлен по предыдущей редакции шаблона (версия {t.version}).
+            </p>
+          )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} />
           </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evalCond, stepProgress, type Step } from "./template";
+import { evalCond, needsVersion, stepProgress, type Step, type Template } from "./template";
 
 describe("evalCond mirrors the Go grammar", () => {
   const d = { probation: true, kind: "remote", empty: "", n: 3, off: false };
@@ -35,4 +35,11 @@ describe("stepProgress", () => {
     expect(stepProgress(step, { a: "x" })).toBe(1);
     expect(stepProgress(step, { a: "x", flag: true })).toBe(0.5);
   });
+});
+
+describe("needsVersion", () => {
+  const t = { version: 2 } as Template;
+  it("asks for the document's older version", () => expect(needsVersion(t, { templateVersion: 1 })).toBe(1));
+  it("keeps the given template when versions match", () => expect(needsVersion(t, { templateVersion: 2 })).toBeNull());
+  it("keeps the given template without a document", () => expect(needsVersion(t, undefined)).toBeNull());
 });

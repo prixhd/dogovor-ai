@@ -89,3 +89,9 @@ export function stepProgress(step: Step, d: Data): number {
 export function stepOfField(t: Template, fieldId: string): number {
   return t.steps.findIndex((s) => s.fields.some((f) => f.id === fieldId));
 }
+
+/** Template version to load for a saved document, or null if `t` fits. */
+export function needsVersion(t: Pick<Template, "version">, doc?: { templateVersion: number }): number | null {
+  if (!doc || !doc.templateVersion || doc.templateVersion === t.version) return null;
+  return doc.templateVersion;
+}

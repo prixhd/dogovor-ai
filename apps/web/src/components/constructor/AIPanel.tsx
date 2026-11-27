@@ -48,7 +48,7 @@ export function AIPanel({ template: t, doc, data, edits, setEdits, setHighlight,
   }, []);
 
   const blocks = useMemo(() => new Map((doc?.blocks ?? []).map((b) => [b.id, b])), [doc]);
-  const docContext = { templateSlug: t.slug, data, edits };
+  const docContext = { templateSlug: t.slug, templateVersion: t.version, data, edits };
 
   useEffect(() => {
     const h: Record<string, "add" | "change" | "remove"> = {};

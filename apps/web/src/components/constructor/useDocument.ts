@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
 
-export type SavedDoc = { id: string; title: string; templateSlug: string; data: Data; edits: Edits; updatedAt: string };
+export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string };
 
 type Draft = { data: Data; edits: Edits; docId?: string; title?: string };
 
@@ -85,7 +85,7 @@ export function useDocument(t: Template, docId: string | null) {
     const my = ++seq.current;
     const h = setTimeout(async () => {
       try {
-        const r = await api<{ document: RenderedDoc; errors: Record<string, string> }>(`/templates/${t.slug}/preview`, {
+        const r = await api<{ document: RenderedDoc; errors: Record<string, string> }>(`/templates/${t.slug}/preview?version=${t.version}`, {
           method: "POST",
           json: { data, edits },
         });
