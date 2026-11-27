@@ -42,18 +42,20 @@ func notFound(err error) error {
 
 // User is an account.
 type User struct {
-	ID           uuid.UUID `json:"id"`
-	Email        string    `json:"email"`
-	Name         string    `json:"name"`
-	PasswordHash *string   `json:"-"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID           uuid.UUID  `json:"id"`
+	Email        string     `json:"email"`
+	Name         string     `json:"name"`
+	PasswordHash *string    `json:"-"`
+	Role         Role       `json:"role"`
+	BlockedAt    *time.Time `json:"blockedAt,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
 }
 
-const userCols = "id, email, name, password_hash, created_at"
+const userCols = "id, email, name, password_hash, role, blocked_at, created_at"
 
 func scanUser(r pgx.Row) (User, error) {
 	var u User
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.CreatedAt)
+	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt)
 	return u, notFound(err)
 }
 
@@ -121,10 +123,10 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 // SessionByToken resolves a raw token to its user.
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.created_at, s.csrf_token
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now()`, auth.HashToken(token)).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.CreatedAt, &sess.CSRF)
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
+		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF)
 	return sess, notFound(err)
 }
 

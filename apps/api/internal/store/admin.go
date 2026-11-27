@@ -1,0 +1,181 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Role is an account role.
+type Role string
+
+// Roles.
+const (
+	RoleUser   Role = "user"
+	RoleEditor Role = "editor" // articles
+	RoleLawyer Role = "lawyer" // templates and their review
+	RoleAdmin  Role = "admin"  // everything
+)
+
+// ValidRole reports whether r is one of the known roles.
+func ValidRole(r string) bool {
+	switch Role(r) {
+	case RoleUser, RoleEditor, RoleLawyer, RoleAdmin:
+		return true
+	}
+	return false
+}
+
+// ErrBlocked is returned for blocked accounts.
+var ErrBlocked = errors.New("blocked")
+
+// UserRow is a user in the admin list.
+type UserRow struct {
+	User
+	Documents int `json:"documents"`
+}
+
+// likePattern escapes LIKE wildcards so the search is literal.
+func likePattern(q string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return "%" + r.Replace(strings.TrimSpace(q)) + "%"
+}
+
+// ListUsers searches users by email or name; returns a page and the total.
+func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]UserRow, int, error) {
+	limit = min(max(limit, 1), 100)
+	offset = max(offset, 0)
+	pat := likePattern(q)
+	var total int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'`, pat).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at,
+		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id)
+		FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'
+		ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, pat, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UserRow, error) {
+		var u UserRow
+		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.Documents)
+		return u, err
+	})
+	return out, total, err
+}
+
+// UserByID returns a user.
+func (s *Store) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
+	return scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1`, id))
+}
+
+// SetRole changes a user's role.
+func (s *Store) SetRole(ctx context.Context, id uuid.UUID, role Role) (User, error) {
+	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
+}
+
+// SetBlocked blocks or unblocks a user; blocking ends all their sessions.
+func (s *Store) SetBlocked(ctx context.Context, id uuid.UUID, blocked bool) (User, error) {
+	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) ELSE NULL END
+		WHERE id = $1 RETURNING `+userCols, id, blocked))
+	if err == nil && blocked {
+		_, err = s.DB.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id)
+	}
+	return u, err
+}
+
+// StatTotals are overall counters for the admin overview.
+type StatTotals struct {
+	Users     int `json:"users"`
+	Documents int `json:"documents"`
+	Parties   int `json:"parties"`
+	AIToday   int `json:"aiToday"`
+}
+
+// StatDay is one day of activity (UTC).
+type StatDay struct {
+	Day           string `json:"day"`
+	Registrations int    `json:"registrations"`
+	Documents     int    `json:"documents"`
+	AIRequests    int    `json:"aiRequests"`
+}
+
+// Stats is the admin overview.
+type Stats struct {
+	Totals StatTotals `json:"totals"`
+	Days   []StatDay  `json:"days"`
+}
+
+// Stats returns totals and per-day activity for the last `days` days
+// including today; days without events are present with zeros.
+func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
+	var st Stats
+	err := s.DB.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM users), (SELECT count(*) FROM documents), (SELECT count(*) FROM parties),
+		COALESCE((SELECT count FROM usage_counters WHERE subject = 'global' AND kind = 'ai' AND day = (now() AT TIME ZONE 'utc')::date), 0)`).
+		Scan(&st.Totals.Users, &st.Totals.Documents, &st.Totals.Parties, &st.Totals.AIToday)
+	if err != nil {
+		return st, err
+	}
+	rows, err := s.DB.Query(ctx, `WITH d AS (
+		SELECT generate_series((now() AT TIME ZONE 'utc')::date - ($1::int - 1), (now() AT TIME ZONE 'utc')::date, '1 day')::date AS day)
+		SELECT to_char(d.day, 'YYYY-MM-DD'),
+			(SELECT count(*) FROM users u WHERE (u.created_at AT TIME ZONE 'utc')::date = d.day),
+			(SELECT count(*) FROM documents x WHERE (x.created_at AT TIME ZONE 'utc')::date = d.day),
+			COALESCE((SELECT c.count FROM usage_counters c WHERE c.subject = 'global' AND c.kind = 'ai' AND c.day = d.day), 0)
+		FROM d ORDER BY d.day`, days)
+	if err != nil {
+		return st, err
+	}
+	st.Days, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (StatDay, error) {
+		var d StatDay
+		err := r.Scan(&d.Day, &d.Registrations, &d.Documents, &d.AIRequests)
+		return d, err
+	})
+	return st, err
+}
+
+// AuditEntry is one admin action.
+type AuditEntry struct {
+	ID         uuid.UUID      `json:"id"`
+	ActorEmail string         `json:"actorEmail"`
+	Action     string         `json:"action"`
+	Target     string         `json:"target"`
+	Details    map[string]any `json:"details"`
+	CreatedAt  time.Time      `json:"createdAt"`
+}
+
+// AddAudit records an admin action. actor may be uuid.Nil (console).
+func (s *Store) AddAudit(ctx context.Context, actor uuid.UUID, action, target string, details map[string]any) error {
+	var actorID any
+	if actor != uuid.Nil {
+		actorID = actor
+	}
+	if details == nil {
+		details = map[string]any{}
+	}
+	_, err := s.DB.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, $3, $4, $5)`,
+		newID(), actorID, action, target, details)
+	return err
+}
+
+// ListAudit returns admin actions, newest first.
+func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry, error) {
+	limit = min(max(limit, 1), 200)
+	rows, err := s.DB.Query(ctx, `SELECT a.id, COALESCE(u.email, ''), a.action, a.target, a.details, a.created_at
+		FROM admin_audit a LEFT JOIN users u ON u.id = a.actor_id
+		ORDER BY a.created_at DESC, a.id DESC LIMIT $1 OFFSET $2`, limit, max(offset, 0))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (AuditEntry, error) {
+		var e AuditEntry
+		err := r.Scan(&e.ID, &e.ActorEmail, &e.Action, &e.Target, &e.Details, &e.CreatedAt)
+		return e, err
+	})
+}

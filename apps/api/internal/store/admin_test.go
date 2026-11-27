@@ -1,0 +1,109 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/dogovor-ai/api/internal/testutil"
+)
+
+func TestRoleDefaultsToUser(t *testing.T) {
+	s := New(testutil.DB(t))
+	u, err := s.CreateUser(context.Background(), uniqueEmail(), "R", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != RoleUser || u.BlockedAt != nil {
+		t.Fatalf("role=%q blocked=%v", u.Role, u.BlockedAt)
+	}
+}
+
+func TestSetRoleAndBlock(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	u, _ := s.CreateUser(ctx, uniqueEmail(), "B", "h")
+	u2, err := s.SetRole(ctx, u.ID, RoleAdmin)
+	if err != nil || u2.Role != RoleAdmin {
+		t.Fatalf("set role: %v %q", err, u2.Role)
+	}
+	tok, _, _ := s.CreateSession(ctx, u.ID)
+	b, err := s.SetBlocked(ctx, u.ID, true)
+	if err != nil || b.BlockedAt == nil {
+		t.Fatalf("block: %v", err)
+	}
+	if _, err := s.SessionByToken(ctx, tok); !errors.Is(err, ErrNotFound) {
+		t.Fatal("blocked user's session must be gone")
+	}
+	ub, err := s.SetBlocked(ctx, u.ID, false)
+	if err != nil || ub.BlockedAt != nil {
+		t.Fatalf("unblock: %v", err)
+	}
+}
+
+func TestListUsersSearchIsLiteral(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	tag := uuid.NewString()[:6]
+	_, _ = s.CreateUser(ctx, "a%b"+tag+"@test.ru", "", "h")
+	_, _ = s.CreateUser(ctx, "axb"+tag+"@test.ru", "", "h")
+	rows, total, err := s.ListUsers(ctx, "a%b"+tag, 50, 0)
+	if err != nil || len(rows) != 1 || total != 1 {
+		t.Fatalf("literal search: %v rows=%d total=%d", err, len(rows), total)
+	}
+	if _, _, err := s.ListUsers(ctx, "'", 50, 0); err != nil {
+		t.Fatalf("quote search: %v", err)
+	}
+}
+
+func TestListUsersCountsDocuments(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	email := uniqueEmail()
+	u, _ := s.CreateUser(ctx, email, "", "h")
+	for i := 0; i < 2; i++ {
+		_, _ = s.CreateDocument(ctx, u.ID, "zaym", 1, "Д", json.RawMessage(`{}`), json.RawMessage(`{}`))
+	}
+	rows, total, err := s.ListUsers(ctx, email, 50, 0)
+	if err != nil || total < 1 || len(rows) != 1 || rows[0].Documents != 2 {
+		t.Fatalf("documents count: %v %+v", err, rows)
+	}
+}
+
+func TestStatsHasEveryDay(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	_, _ = s.CreateUser(ctx, uniqueEmail(), "", "h")
+	st, err := s.Stats(ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Days) != 7 || st.Days[6].Day != time.Now().UTC().Format("2006-01-02") || st.Totals.Users < 1 {
+		t.Fatalf("stats: %+v", st)
+	}
+}
+
+func TestAuditRoundTrip(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	actor, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	target := uuid.NewString()
+	if err := s.AddAudit(ctx, actor.ID, "user.role", target, map[string]any{"role": "editor"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAudit(ctx, 10, 0)
+	if err != nil || len(list) == 0 || list[0].Target != target || list[0].ActorEmail != actor.Email || list[0].Details["role"] != "editor" {
+		t.Fatalf("audit: %v %+v", err, list)
+	}
+}
+
+func TestSetRoleUnknownUser(t *testing.T) {
+	s := New(testutil.DB(t))
+	if _, err := s.SetRole(context.Background(), uuid.New(), RoleAdmin); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
