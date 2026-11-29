@@ -30,12 +30,14 @@ export function wrapSelection(text: string, start: number, end: number, kind: Fo
       return put(insert, label.length + 3, insert.length - 1);
     }
     case "image": {
+      // Insert after the selection: the selected text stays.
       const insert = `![описание](${url})`;
-      return put(insert, 2, 10);
+      return { text: text.slice(0, end) + insert + text.slice(end), start: end + 2, end: end + 10 };
     }
   }
   // Block actions work on whole lines.
-  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  // lastIndexOf with -1 searches from 0, so the very first line is special.
+  const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
   const nl = text.indexOf("\n", Math.max(end, start));
   const lineEnd = end > start && text[end - 1] === "\n" ? end - 1 : nl === -1 ? text.length : nl;
   const lines = text.slice(lineStart, lineEnd).split("\n");

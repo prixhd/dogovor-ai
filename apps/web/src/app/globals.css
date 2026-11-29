@@ -149,7 +149,9 @@ body {
 }
 
 /* Article text rendered from Markdown on the server. */
-.article-body { font-size: 17px; line-height: 1.7; }
+.article-body { font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; }
+.article-body pre { overflow-x: auto; background: var(--surface-2); padding: 1em; border-radius: 12px; font-size: 0.9em; }
+.article-body pre code { background: none; padding: 0; }
 .article-body > * + * { margin-top: 1em; }
 .article-body h2 { margin-top: 1.8em; font-family: var(--font-manrope), sans-serif; font-size: 1.5em; font-weight: 800; line-height: 1.25; scroll-margin-top: 96px; }
 .article-body h3 { margin-top: 1.4em; font-family: var(--font-manrope), sans-serif; font-size: 1.2em; font-weight: 700; scroll-margin-top: 96px; }

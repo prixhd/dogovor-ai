@@ -12,6 +12,12 @@ describe("wrapSelection", () => {
     expect(wrapSelection(t, 0, t.length, "ol").text).toBe("1. Первая строка\n2. Вторая строка");
     expect(wrapSelection(t, 0, 3, "quote").text).toBe("> Первая строка\nВторая строка");
   });
+  it("works at the very start of text that begins with a newline", () => {
+    expect(wrapSelection("\nтекст", 0, 0, "h2").text).toBe("## \nтекст");
+  });
+  it("keeps the selected text when inserting an image", () => {
+    expect(wrapSelection("до после", 0, 2, "image", "/u.png").text).toBe("до![описание](/u.png) после");
+  });
   it("inserts a link and an image", () => {
     expect(wrapSelection("см. тут", 4, 7, "link").text).toBe("см. [тут](https://)");
     expect(wrapSelection("", 0, 0, "image", "/api/uploads/a.png").text).toBe("![описание](/api/uploads/a.png)");
@@ -25,6 +31,11 @@ describe("slugify", () => {
     expect(slugify("!!!")).toBe("");
   });
   it("is at most 80 characters", () => expect(slugify("слово ".repeat(40)).length).toBeLessThanOrEqual(80));
+  it("cuts one long word instead of returning nothing", () => {
+    const s = slugify("а".repeat(100));
+    expect(s.length).toBe(80);
+    expect(s).toMatch(/^a+$/);
+  });
 });
 
 describe("articleJsonLd", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ArrowRight, FileText } from "lucide-react";
 import { articleJsonLd, type Heading } from "@/lib/articles";
 
@@ -9,15 +10,18 @@ type Data = { article: Article; description: string; html: string; toc: Heading[
 
 export const dynamic = "force-dynamic";
 
-async function fetchArticle(slug: string): Promise<Data | null> {
+/**
+ * One request per page render (metadata and page share it). Only a real 404
+ * means «no such article»; an API error or timeout is thrown, so a published
+ * article never turns into a cached «not found».
+ */
+const fetchArticle = cache(async (slug: string): Promise<Data | null> => {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
-  try {
-    const res = await fetch(`${base}/articles/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(3000) });
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-}
+  const res = await fetch(`${base}/articles/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`articles API: ${res.status}`);
+  return (await res.json()) as Data;
+});
 
 type Props = { params: Promise<{ slug: string }> };
 

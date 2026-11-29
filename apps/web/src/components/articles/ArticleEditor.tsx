@@ -31,6 +31,10 @@ export function ArticleEditor({ id }: { id: string }) {
   const [busy, setBusy] = useState("");
   const [dirty, setDirty] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // The address the article is published under (the field may hold an unsaved one).
+  const [savedSlug, setSavedSlug] = useState("");
+  const previewSeq = useRef(0);
   const body = useRef<HTMLTextAreaElement>(null);
   const cover = useRef<HTMLInputElement>(null);
 
@@ -44,25 +48,39 @@ export function ArticleEditor({ id }: { id: string }) {
       .then(({ article }) => {
         if (cancelled) return;
         setA(article);
+        setSavedSlug(article.slug);
         setTags(article.tags.join(", "));
       })
-      .catch(() => !cancelled && toastRef.current("Статья не найдена", "error"));
+      .catch(() => !cancelled && setFailed(true));
     api<{ templates: Tpl[] }>("/templates").then((r) => !cancelled && setTemplates(r.templates)).catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [id]);
 
+  // Preview of the current text; a late response never overwrites a newer one.
+  const bodyText = a?.body;
   useEffect(() => {
-    if (tab !== "preview" || !a) return;
-    api<{ html: string }>("/admin/articles/preview", { method: "POST", json: { body: a.body } })
-      .then((r) => setPreview(r.html))
-      .catch(() => setPreview("<p>Предпросмотр не загрузился</p>"));
-  }, [tab, a]);
+    if (tab !== "preview" || bodyText === undefined) return;
+    const seq = ++previewSeq.current;
+    api<{ html: string }>("/admin/articles/preview", { method: "POST", json: { body: bodyText } })
+      .then((r) => seq === previewSeq.current && setPreview(r.html))
+      .catch(() => seq === previewSeq.current && setPreview("<p>Предпросмотр не загрузился</p>"));
+  }, [tab, bodyText]);
 
+  // Warn before leaving with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  if (failed) return <div className="p-8 text-text-2" role="alert">Статья не загрузилась. <Link href="/admin/articles" className="text-ai-strong underline">К списку статей</Link></div>;
   if (!a) return <div className="p-8"><Skeleton className="h-96" /></div>;
+  // Functional update: an async upload must not revert edits made meanwhile.
   const set = (patch: Partial<Article>) => {
-    setA({ ...a, ...patch });
+    setA((cur) => (cur ? { ...cur, ...patch } : cur));
     setDirty(true);
   };
 
@@ -73,6 +91,7 @@ export function ArticleEditor({ id }: { id: string }) {
       const fields = { title: a.title, slug: a.slug, body: a.body, cover: a.cover, seoTitle: a.seoTitle, seoDescription: a.seoDescription, templates: a.templates, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) };
       const r = await api<{ article: Article }>(`/admin/articles/${id}`, { method: "PUT", json: fields });
       setA(r.article);
+      setSavedSlug(r.article.slug);
       setTags(r.article.tags.join(", "));
       setDirty(false);
       toast("Сохранено", "success");
@@ -98,11 +117,14 @@ export function ArticleEditor({ id }: { id: string }) {
     }
   };
   const remove = async () => {
+    setBusy("delete");
     try {
       await api(`/admin/articles/${id}`, { method: "DELETE" });
+      setDirty(false);
       router.push("/admin/articles");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Не удалось удалить", "error");
+      setBusy("");
     }
   };
   const setCover = async (f: File | undefined) => {
@@ -124,7 +146,7 @@ export function ArticleEditor({ id }: { id: string }) {
         actions={
           <>
             <Tag tone={a.status === "published" ? "green" : "gray"}>{a.status === "published" ? "Опубликована" : "Черновик"}</Tag>
-            {a.status === "published" && <Link href={`/articles/${a.slug}`} target="_blank" className="flex items-center gap-1 text-sm text-ai-strong hover:underline"><ExternalLink className="size-4" />На сайте</Link>}
+            {a.status === "published" && <Link href={`/articles/${savedSlug}`} target="_blank" className="flex items-center gap-1 text-sm text-ai-strong hover:underline"><ExternalLink className="size-4" />На сайте</Link>}
             <Button size="sm" variant="secondary" onClick={save} loading={busy === "save"}>Сохранить{dirty ? " *" : ""}</Button>
             {a.status === "published" ? (
               <Button size="sm" variant="secondary" onClick={() => status("unpublish")} loading={busy === "unpublish"}>Снять с публикации</Button>
@@ -190,7 +212,7 @@ export function ArticleEditor({ id }: { id: string }) {
           </fieldset>
         </aside>
       </div>
-      <Modal open={confirm} onClose={() => setConfirm(false)} title="Удалить статью?" footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Отмена</Button><Button variant="danger" onClick={remove}>Удалить</Button></>}>
+      <Modal open={confirm} onClose={() => setConfirm(false)} title="Удалить статью?" footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Отмена</Button><Button variant="danger" onClick={remove} loading={busy === "delete"}>Удалить</Button></>}>
         <p className="text-text-2">Статья «{a.title}» будет удалена без возможности восстановления.</p>
       </Modal>
     </>
