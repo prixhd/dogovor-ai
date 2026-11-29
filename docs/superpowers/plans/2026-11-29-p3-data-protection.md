@@ -9,7 +9,7 @@
 4. **Ключ:** обязателен, как `MFA_KEY`; в Makefile — значение только для разработки, на https оно запрещено; потеря ключа = потеря данных (в README и runbook-заметке).
 5. **CSP сайта:** nonce на каждый запрос через `middleware.ts` (`script-src 'self' 'nonce-…' 'strict-dynamic'`), стили `'self' 'unsafe-inline'`, картинки `'self' data: blob: https:`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`; в dev добавляется `'unsafe-eval'`. HSTS — на сервере (Caddy, P4).
 6. **CI:** `govulncheck`, `npm audit --audit-level=high` (уязвимый `postcss` из `next` поднимаем через `overrides`), gitleaks по истории, Trivy по файловой системе (зависимости и Dockerfile).
-7. **EXIF:** при загрузке картинки удаляются метаданные: JPEG — сегменты APP1–APP15 и COM, PNG — `tEXt`/`iTXt`/`zTXt`/`eXIf`/`tIME`, WebP — чанки `EXIF`/`XMP `. GIF без изменений.
+7. **EXIF:** при загрузке картинки удаляются метаданные: JPEG — разбор через все сканы до конца изображения (хвост отрезается), удаляются APP1, APP3–APP15 (кроме Adobe APP14), APP2 кроме ICC-профиля и COM, PNG — `tEXt`/`iTXt`/`zTXt`/`eXIf`/`tIME`, WebP — чанки `EXIF`/`XMP `. GIF без изменений.
 8. **Черновики:** при выходе из аккаунта удаляются черновики анкет (`localStorage`).
 
 ## Задачи
