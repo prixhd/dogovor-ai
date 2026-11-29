@@ -2,6 +2,10 @@ package server
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
+	"image"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -33,7 +37,17 @@ func (c *client) uploadImage(name string, data []byte) resp {
 	return resp{res.StatusCode, string(b), res.Header}
 }
 
-var pngBytes = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 64)...)
+// pngBytes is a real 4×4 PNG with a text chunk carrying a location.
+var pngBytes = func() []byte {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4)))
+	p := b.Bytes()
+	text := []byte("tEXtGPS\x0055.75N 37.61E")
+	chunk := binary.BigEndian.AppendUint32(nil, uint32(len(text)-4))
+	chunk = append(chunk, text...)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(text))
+	return append(append(append([]byte{}, p[:33]...), chunk...), p[33:]...)
+}()
 
 type articleResp struct {
 	Article   struct{ ID, Slug, Status, Title string }
@@ -75,6 +89,12 @@ func TestArticlesFlow(t *testing.T) {
 	up.JSON(t, &u)
 	if up.Code != 201 || !strings.HasPrefix(u.URL, "/api/uploads/") {
 		t.Fatalf("upload: %d %s", up.Code, up.Body)
+	}
+	if served := ed.do("GET", strings.TrimPrefix(u.URL, "/api"), nil); served.Code != 200 || strings.Contains(served.Body, "GPS") || !strings.HasPrefix(served.Body, "\x89PNG") {
+		t.Fatalf("served image keeps metadata or is broken: %d", served.Code)
+	}
+	if r := ed.uploadImage("broken.png", append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{1}, 64)...)); r.Code != 415 {
+		t.Fatalf("broken png: %d", r.Code)
 	}
 	if r := ed.uploadImage("fake.png", []byte("<svg onload=alert(1)>")); r.Code != 415 {
 		t.Fatalf("fake image: %d", r.Code)

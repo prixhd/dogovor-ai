@@ -322,6 +322,15 @@ func (s *Server) adminUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Не удалось прочитать файл")
 		return
 	}
+	// Location, camera and author metadata never reach the public site.
+	if len(data) <= uploads.MaxSize {
+		if clean, err := uploads.StripMetadata(data); err == nil {
+			data = clean
+		} else if errors.Is(err, uploads.ErrBroken) {
+			httpx.Error(w, http.StatusUnsupportedMediaType, "unsupported_file", "Файл повреждён: сохраните картинку заново и загрузите ещё раз")
+			return
+		}
+	}
 	name, err := s.storage().Save(r.Context(), data)
 	switch {
 	case errors.Is(err, uploads.ErrTooBig):

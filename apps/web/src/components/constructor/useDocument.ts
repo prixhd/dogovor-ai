@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
+import { draftKey } from "@/lib/drafts";
 
 export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string };
 
 type Draft = { data: Data; edits: Edits; docId?: string; title?: string };
 
-const draftKey = (slug: string) => `draft:${slug}`;
 
 function loadDraft(slug: string): Draft | null {
   try {

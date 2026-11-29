@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { Role } from "./roles";
+import { clearDrafts } from "@/lib/drafts";
 
 export type User = { id: string; email: string; name: string; role: Role };
 
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
+    clearDrafts();
     setUser(null);
   }, []);
   useEffect(() => {
