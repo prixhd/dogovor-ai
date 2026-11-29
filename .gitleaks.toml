@@ -1,0 +1,18 @@
+# Secret scanning (gitleaks): default rules plus a short allowlist of values
+# that are public on purpose. Add here only after checking a finding by hand.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Development and test keys published on purpose; the API refuses the development keys over https"
+regexes = [
+  # MFA_KEY and DATA_KEY development defaults (Makefile, mfa.DevKey, seal.DevDataKey)
+  '''ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE=''',
+  '''ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=''',
+  # Fixed keys of the Go tests
+  '''dGVzdC1vbmx5LWtleS1mb3ItMmZhLXRlc3RzLTMyYiE=''',
+  '''dGVzdC1vbmx5LWRhdGEta2V5LWZvci10ZXN0cy0zMiE=''',
+]
+# Initial documentation commit: an empty YANDEX_CLIENT_SECRET= placeholder
+# was read together with the next line.
+commits = ["c7dc92f35db3927cc46f5ab6863f0562cd911429"]
