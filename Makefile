@@ -3,6 +3,8 @@ SHELL := /bin/bash
 export
 
 COMPOSE := docker compose -f infra/docker-compose.yml
+# Integration tests use their own database (never the app's): see testutil.
+TEST_DATABASE_URL ?= postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslmode=disable
 
 .PHONY: admin dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
@@ -66,8 +68,13 @@ admin:
 
 test: test-api test-web
 
-test-api: db
-	cd apps/api && TEST_DATABASE_URL=$(DATABASE_URL) go test ./... -count=1
+## test-db: create the separate test database (idempotent)
+test-db: db
+	@$(COMPOSE) exec -T postgres psql -U dogovor -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = 'dogovor_test'" | grep -q 1 || \
+	  $(COMPOSE) exec -T postgres psql -U dogovor -d postgres -c "CREATE DATABASE dogovor_test"
+
+test-api: test-db
+	cd apps/api && TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./... -count=1
 
 test-web:
 	cd apps/web && npm test --silent

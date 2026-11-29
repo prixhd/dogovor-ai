@@ -32,8 +32,23 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all embedded goose migrations.
+// migrateLock is the advisory lock key that serialises migrations.
+const migrateLock = 7310195
+
+// Migrate applies all embedded goose migrations. A Postgres advisory lock
+// makes concurrent starters (several API instances, parallel test packages)
+// run them one after another instead of racing on CREATE TABLE.
 func Migrate(pool *pgxpool.Pool) error {
+	ctx := context.Background()
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate lock: %w", err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrateLock); err != nil {
+		return fmt.Errorf("migrate lock: %w", err)
+	}
+	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, migrateLock) }()
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func(d *sql.DB) { _ = d.Close() }(sqlDB)
 	goose.SetBaseFS(migrations)
