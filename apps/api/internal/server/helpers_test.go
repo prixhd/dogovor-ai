@@ -29,7 +29,7 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	pool := testutil.DB(t)
 	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10,
 		KnowledgeDir: filepath.Join("..", "..", "..", "..", "knowledge")}
-	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t)}
+	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool).WithCipher(testutil.DataBox(t)), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t)}
 	s.Templates = NewTemplateService(s.Store, s.Log)
 	if _, err := s.Templates.Seed(context.Background(), repoTemplates); err != nil {
 		t.Fatal(err)

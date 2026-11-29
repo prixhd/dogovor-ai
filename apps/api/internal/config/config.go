@@ -26,7 +26,9 @@ type Config struct {
 	YandexClientID     string
 	YandexClientSecret string
 	// MFAKey encrypts staff TOTP secrets: 32 bytes, base64.
-	MFAKey          string
+	MFAKey string
+	// DataKey encrypts documents and cards at rest: 32 bytes, base64.
+	DataKey         string
 	AIGuestLimit    int
 	AIUserLimit     int
 	AIGlobalLimit   int
@@ -54,6 +56,7 @@ func Load() Config {
 		YandexClientID:     os.Getenv("YANDEX_CLIENT_ID"),
 		YandexClientSecret: os.Getenv("YANDEX_CLIENT_SECRET"),
 		MFAKey:             os.Getenv("MFA_KEY"),
+		DataKey:            os.Getenv("DATA_KEY"),
 		AIGuestLimit:       envInt("AI_DAILY_GUEST_LIMIT", 5),
 		AIUserLimit:        envInt("AI_DAILY_USER_LIMIT", 30),
 		AIGlobalLimit:      envInt("AI_DAILY_GLOBAL_LIMIT", 500),

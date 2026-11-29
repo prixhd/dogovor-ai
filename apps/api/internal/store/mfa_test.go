@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/dogovor-ai/api/internal/auth"
-	"github.com/dogovor-ai/api/internal/testutil"
 )
 
 func newUser(t *testing.T, s *Store) User {
@@ -21,7 +20,7 @@ func newUser(t *testing.T, s *Store) User {
 }
 
 func TestMFALifecycle(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	if _, err := s.MFAByUser(ctx, u.ID); !errors.Is(err, ErrNotFound) {
@@ -63,7 +62,7 @@ func TestMFALifecycle(t *testing.T) {
 }
 
 func TestBackupCodeSingleUse(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	_ = s.StartMFA(ctx, u.ID, []byte("x"))
@@ -97,7 +96,7 @@ func TestBackupCodeSingleUse(t *testing.T) {
 }
 
 func TestResetMFADeletesSessions(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	_ = s.StartMFA(ctx, u.ID, []byte("x"))
@@ -118,7 +117,7 @@ func TestResetMFADeletesSessions(t *testing.T) {
 }
 
 func TestConfirmSessionMFARotatesToken(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	tok, _, _ := s.CreateSession(ctx, u.ID)
@@ -145,7 +144,7 @@ func TestConfirmSessionMFARotatesToken(t *testing.T) {
 }
 
 func TestRoleChangeClearsConfirmation(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	changes := []struct {
@@ -173,7 +172,7 @@ func TestRoleChangeClearsConfirmation(t *testing.T) {
 }
 
 func TestDropMFAKeepsSessions(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u := newUser(t, s)
 	_ = s.StartMFA(ctx, u.ID, []byte("x"))

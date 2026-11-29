@@ -6,12 +6,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
-	"github.com/dogovor-ai/api/internal/testutil"
 )
 
 func TestArticles(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u, _ := s.CreateUser(ctx, uniqueEmail(), "Автор", "h")
 	slug := "test-" + uuid.NewString()[:8]

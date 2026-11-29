@@ -9,12 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/dogovor-ai/api/internal/testutil"
 )
 
 func TestRoleDefaultsToUser(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	u, err := s.CreateUser(context.Background(), uniqueEmail(), "R", "h")
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +23,7 @@ func TestRoleDefaultsToUser(t *testing.T) {
 }
 
 func TestSetRoleAndBlock(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u, _ := s.CreateUser(ctx, uniqueEmail(), "B", "h")
 	u2, err := s.SetRole(ctx, u.ID, RoleAdmin)
@@ -47,7 +45,7 @@ func TestSetRoleAndBlock(t *testing.T) {
 }
 
 func TestListUsersSearchIsLiteral(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	tag := uuid.NewString()[:6]
 	_, _ = s.CreateUser(ctx, "a%b"+tag+"@test.ru", "", "h")
@@ -62,7 +60,7 @@ func TestListUsersSearchIsLiteral(t *testing.T) {
 }
 
 func TestListUsersCountsDocuments(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	email := uniqueEmail()
 	u, _ := s.CreateUser(ctx, email, "", "h")
@@ -76,7 +74,7 @@ func TestListUsersCountsDocuments(t *testing.T) {
 }
 
 func TestStatsHasEveryDay(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	_, _ = s.CreateUser(ctx, uniqueEmail(), "", "h")
 	st, err := s.Stats(ctx, 7)
@@ -89,7 +87,7 @@ func TestStatsHasEveryDay(t *testing.T) {
 }
 
 func TestAuditRoundTrip(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	actor, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
 	target := uuid.NewString()
@@ -103,14 +101,14 @@ func TestAuditRoundTrip(t *testing.T) {
 }
 
 func TestSetRoleUnknownUser(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	if _, err := s.SetRole(context.Background(), uuid.New(), RoleAdmin); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
 
 func TestSetRoleByEmail(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	email := "upper" + uuid.NewString()[:6] + "@test.ru"
 	_, _ = s.CreateUser(ctx, email, "", "h")
@@ -124,7 +122,7 @@ func TestSetRoleByEmail(t *testing.T) {
 }
 
 func TestAdminUpdateUserIsAtomicWithAudit(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	admin, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
 	u, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")

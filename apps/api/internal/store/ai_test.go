@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-
-	"github.com/dogovor-ai/api/internal/testutil"
 )
 
 func TestAIDocumentsAndConversations(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
 	other, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
@@ -70,7 +68,7 @@ func TestAIDocumentsAndConversations(t *testing.T) {
 }
 
 func TestSaveAITurn(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	u, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
 	other, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")

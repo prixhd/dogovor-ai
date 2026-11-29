@@ -12,10 +12,13 @@ import (
 	"github.com/dogovor-ai/api/internal/testutil"
 )
 
+// newStore is a store on the test database with the test data cipher.
+func newStore(t *testing.T) *Store { return New(testutil.DB(t)).WithCipher(testutil.DataBox(t)) }
+
 func uniqueEmail() string { return uuid.NewString()[:8] + "@test.ru" }
 
 func TestUsersAndSessions(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	email := uniqueEmail()
 	u, err := s.CreateUser(ctx, "  "+email+" ", "Анна", "hash")
@@ -42,7 +45,7 @@ func TestUsersAndSessions(t *testing.T) {
 // TestDocumentOwnership: a user must never read, change or delete another
 // user's document (IDOR).
 func TestDocumentOwnership(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	alice, _ := s.CreateUser(ctx, uniqueEmail(), "A", "h")
 	bob, _ := s.CreateUser(ctx, uniqueEmail(), "B", "h")
@@ -69,7 +72,7 @@ func TestDocumentOwnership(t *testing.T) {
 	}
 	newTitle := "Договор 2"
 	upd, err := s.UpdateDocument(ctx, alice.ID, doc.ID, &newTitle, nil, json.RawMessage(`{"deleted":["x"]}`))
-	if err != nil || upd.Title != newTitle || string(upd.Data) != `{"a": 1}` {
+	if err != nil || upd.Title != newTitle || string(upd.Data) != `{"a":1}` {
 		t.Fatalf("alice update: %v %s %s", err, upd.Title, upd.Data)
 	}
 	dup, err := s.DuplicateDocument(ctx, alice.ID, doc.ID)
@@ -79,7 +82,7 @@ func TestDocumentOwnership(t *testing.T) {
 }
 
 func TestPartyOwnership(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	alice, _ := s.CreateUser(ctx, uniqueEmail(), "A", "h")
 	bob, _ := s.CreateUser(ctx, uniqueEmail(), "B", "h")
@@ -99,7 +102,7 @@ func TestPartyOwnership(t *testing.T) {
 }
 
 func TestTakeDailyAndHit(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	subj := "test:" + uuid.NewString()
 	for i := 1; i <= 3; i++ {
@@ -128,7 +131,7 @@ func TestTakeDailyAndHit(t *testing.T) {
 }
 
 func TestTakeDailyN(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	subj := "test:" + uniqueEmail()
 	if n, ok, err := s.TakeDailyN(ctx, subj, "ai", 5, 5); err != nil || !ok || n != 5 {
@@ -147,7 +150,7 @@ func TestTakeDailyN(t *testing.T) {
 }
 
 func TestSeedKeyRatesOnce(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	// The shared test DB is seeded by server tests; the flag must make any
 	// later seed a no-op, even after the table is emptied by an admin.
@@ -167,7 +170,7 @@ func TestSeedKeyRatesOnce(t *testing.T) {
 // Regression (checkpoint F1): cleanup triggered by a short window must not
 // erase the counters of longer windows (login, register limits).
 func TestHitCleanupKeepsLongerWindows(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	orig := now
 	defer func() { now = orig }()

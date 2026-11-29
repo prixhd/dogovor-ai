@@ -7,8 +7,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-
-	"github.com/dogovor-ai/api/internal/testutil"
 )
 
 // tplSlug returns a unique test slug deleted (with its versions) after the test.
@@ -33,7 +31,7 @@ func publishedOf(t *testing.T, s *Store, slug string) *TemplateVersion {
 }
 
 func TestSeedTemplateOnce(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	created, err := s.SeedTemplate(ctx, slug, "v1 source", false)
@@ -57,7 +55,7 @@ func TestSeedTemplateOnce(t *testing.T) {
 }
 
 func TestSaveVersionIncrementsAndKeepsPublished(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
@@ -76,7 +74,7 @@ func TestSaveVersionIncrementsAndKeepsPublished(t *testing.T) {
 }
 
 func TestStatusReviewSetsWhoAndWhen(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	actor, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
@@ -95,7 +93,7 @@ func TestStatusReviewSetsWhoAndWhen(t *testing.T) {
 }
 
 func TestPublishAndUnpublish(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
@@ -121,7 +119,7 @@ func TestPublishAndUnpublish(t *testing.T) {
 }
 
 func TestListTemplatesAdmin(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
@@ -142,7 +140,7 @@ func TestListTemplatesAdmin(t *testing.T) {
 }
 
 func TestListTemplateVersions(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	_, _ = s.SeedTemplate(ctx, slug, "v1", false)
@@ -160,7 +158,7 @@ func TestListTemplateVersions(t *testing.T) {
 }
 
 func TestCreateTemplateOnlyOnce(t *testing.T) {
-	s := New(testutil.DB(t))
+	s := newStore(t)
 	ctx := context.Background()
 	slug := tplSlug(t, s)
 	var wg sync.WaitGroup

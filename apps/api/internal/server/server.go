@@ -16,6 +16,7 @@ import (
 	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/mfa"
+	"github.com/dogovor-ai/api/internal/seal"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
 	"github.com/dogovor-ai/api/internal/uploads"
@@ -155,6 +156,18 @@ func (s *Server) Router() http.Handler {
 	return r
 }
 
+// dataCipher builds the cipher for documents and cards from DATA_KEY.
+func dataCipher(cfg config.Config) (*seal.Box, error) {
+	master, err := seal.MasterKey("DATA_KEY", cfg.DataKey)
+	if err != nil {
+		return nil, fmt.Errorf("%w (generate one: openssl rand -base64 32; keep it safe: without it documents cannot be read)", err)
+	}
+	if cfg.CookieSecure && cfg.DataKey == seal.DevDataKey {
+		return nil, errors.New("DATA_KEY is the development key from the Makefile; set your own (openssl rand -base64 32)")
+	}
+	return seal.New(master, seal.PurposeUserData)
+}
+
 // New constructs a Server.
 func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, error) {
 	st := store.New(pool)
@@ -166,6 +179,11 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if cfg.CookieSecure && cfg.MFAKey == mfa.DevKey {
 		return nil, errors.New("MFA_KEY is the development key from the Makefile; set your own (openssl rand -base64 32)")
 	}
+	box, err := dataCipher(cfg)
+	if err != nil {
+		return nil, err
+	}
+	st.WithCipher(box)
 	ctx := context.Background()
 	seeded, err := ts.Seed(ctx, cfg.TemplatesDir)
 	if err != nil {
@@ -173,6 +191,13 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	if err := ts.Reload(ctx); err != nil {
 		return nil, err
+	}
+	moved, err := st.EncryptLegacy(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt existing documents and cards: %w", err)
+	}
+	if moved > 0 {
+		log.Info("existing documents and cards encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
 	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer}

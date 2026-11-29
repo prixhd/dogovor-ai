@@ -9,6 +9,10 @@ TEST_DATABASE_URL ?= postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslm
 ifeq ($(strip $(MFA_KEY)),)
 MFA_KEY := ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE=
 endif
+# Development-only key for documents and cards at rest. Servers set their own DATA_KEY.
+ifeq ($(strip $(DATA_KEY)),)
+DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
+endif
 
 .PHONY: admin admin-mfa-reset dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
@@ -55,6 +59,7 @@ db:
 ## up: run the whole stack in containers
 up:
 	@grep -Eq '^MFA_KEY=[^[:space:]#]+' .env 2>/dev/null || { echo "Задайте MFA_KEY в .env (ключ для 2FA): openssl rand -base64 32"; exit 1; }
+	@grep -Eq '^DATA_KEY=[^[:space:]#]+' .env 2>/dev/null || { echo "Задайте DATA_KEY в .env (ключ шифрования документов): openssl rand -base64 32"; exit 1; }
 	@$(MAKE) --no-print-directory ports-free ALLOW_STACK=1
 	$(COMPOSE) --profile full up -d --build --wait
 	@echo "Готово: сайт http://localhost:3000, API http://localhost:8080/healthz"

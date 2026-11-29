@@ -1,69 +1,45 @@
 package mfa
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
-	"errors"
+
+	"github.com/dogovor-ai/api/internal/seal"
 )
 
 // DevKey is the development-only MFA_KEY from the Makefile. The server
 // refuses it when cookies are Secure (a real deployment).
 const DevKey = "ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE="
 
-// Sealer encrypts TOTP secrets at rest with AES-256-GCM and keys the
-// backup-code hashes; both derive from MFA_KEY.
+// Sealer encrypts TOTP secrets at rest and keys the backup-code hashes;
+// both derive from MFA_KEY.
 type Sealer struct {
-	aead    cipher.AEAD
+	box     *seal.Box
 	codeKey []byte
 }
 
 // NewSealer takes a base64-encoded 32-byte key.
 func NewSealer(keyB64 string) (*Sealer, error) {
-	key, err := base64.StdEncoding.DecodeString(keyB64)
-	if err != nil || len(key) != 32 {
-		return nil, errors.New("MFA_KEY must be 32 bytes encoded as base64")
-	}
-	encKey, err := hkdf.Key(sha256.New, key, nil, "dogovor-ai totp secret", 32)
+	master, err := seal.MasterKey("MFA_KEY", keyB64)
 	if err != nil {
 		return nil, err
 	}
-	codeKey, err := hkdf.Key(sha256.New, key, nil, "dogovor-ai backup codes", 32)
+	box, err := seal.New(master, "dogovor-ai totp secret")
 	if err != nil {
 		return nil, err
 	}
-	block, err := aes.NewCipher(encKey)
+	codeKey, err := seal.Derive(master, "dogovor-ai backup codes")
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	return &Sealer{aead: aead, codeKey: codeKey}, nil
+	return &Sealer{box: box, codeKey: codeKey}, nil
 }
 
-// Seal returns nonce || ciphertext; aad (the user id) binds it to its owner.
-func (s *Sealer) Seal(p, aad []byte) ([]byte, error) {
-	nonce := make([]byte, s.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	return s.aead.Seal(nonce, nonce, p, aad), nil
-}
+// Seal encrypts a secret; aad (the user id) binds it to its owner.
+func (s *Sealer) Seal(p, aad []byte) ([]byte, error) { return s.box.Seal(p, aad) }
 
 // Open reverses Seal; it fails on a wrong key, wrong owner or tampered data.
-func (s *Sealer) Open(c, aad []byte) ([]byte, error) {
-	n := s.aead.NonceSize()
-	if len(c) < n+s.aead.Overhead() {
-		return nil, errors.New("ciphertext too short")
-	}
-	return s.aead.Open(nil, c[:n], c[n:], aad)
-}
+func (s *Sealer) Open(c, aad []byte) ([]byte, error) { return s.box.Open(c, aad) }
 
 // BackupHash is the stored form of a backup code: HMAC-SHA256 under a key
 // derived from MFA_KEY, over the user id and the normalised code. A database

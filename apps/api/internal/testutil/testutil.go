@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dogovor-ai/api/internal/db"
+	"github.com/dogovor-ai/api/internal/seal"
 )
 
 // checkTestURL refuses any database that is not clearly a test one: the
@@ -47,4 +48,21 @@ func DB(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// testDataKey is a fixed DATA_KEY for tests only.
+const testDataKey = "dGVzdC1vbmx5LWRhdGEta2V5LWZvci10ZXN0cy0zMiE="
+
+// DataBox is the cipher for user data in tests.
+func DataBox(t *testing.T) *seal.Box {
+	t.Helper()
+	m, err := seal.MasterKey("DATA_KEY", testDataKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := seal.New(m, seal.PurposeUserData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
