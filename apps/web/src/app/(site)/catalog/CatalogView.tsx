@@ -63,7 +63,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
     <div className="mt-8 flex flex-col gap-6">
       <DraftWithAIBanner query={list.length === 0 ? q : ""} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-        <div className="flex h-12 flex-1 items-center gap-3 rounded-full border border-line bg-surface px-5 shadow-soft focus-within:border-ai focus-within:ring-4 focus-within:ring-ai/15">
+        <div className="flex h-12 shrink-0 items-center gap-3 rounded-full border border-line bg-surface px-5 lg:flex-1 shadow-soft focus-within:border-ai focus-within:ring-4 focus-within:ring-ai/15">
           <Search className="size-5 text-text-2" aria-hidden />
           <label htmlFor="catalog-q" className="sr-only">Поиск документа</label>
           <input id="catalog-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск: аренда, займ, работник…" className="h-full flex-1 bg-transparent outline-none placeholder:text-text-2/80" />

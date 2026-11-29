@@ -10,7 +10,11 @@ import { cn } from "@/lib/cn";
 const examples = ["Какой максимальный испытательный срок?", "Нужно ли заверять доверенность у нотариуса?", "Можно ли не указывать срок в договоре займа?"];
 
 /** Public AI chat (the /ai section) with a visible daily quota counter. */
-export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string; tall?: boolean } = {}) {
+/**
+ * initialQuestion is sent once (home page link); initialDraft is only put into
+ * the input field, so a guest does not spend the daily quota on a prefill.
+ */
+export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQuestion?: string; initialDraft?: string; tall?: boolean } = {}) {
   const [items, setItems] = useState<ThreadItem[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,6 +22,15 @@ export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  // Grow the input with its text (capped by max-h-32), e.g. for a prefilled question.
+  useEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
   useEffect(() => {
     api<{ remaining: number; limit: number }>("/ai/quota").then(setQuota).catch(() => {});
@@ -62,6 +75,16 @@ export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
 
+  // Draft mode prefill (catalog «Не нашли нужный документ?»): fill and focus, never send.
+  useEffect(() => {
+    if (!initialDraft?.trim() || initialQuestion?.trim()) return;
+    setInput(initialDraft);
+    window.history.replaceState(null, "", window.location.pathname);
+    // preventScroll keeps the draft-mode note above the chat in view.
+    field.current?.focus({ preventScroll: true });
+    field.current?.setSelectionRange(initialDraft.length, initialDraft.length);
+  }, [initialDraft, initialQuestion]);
+
   const out = quota?.remaining === 0;
   return (
     <div className={cn("flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#16181d] text-[#eceef2] shadow-[0_30px_80px_rgba(79,107,255,.18)]", tall ? "h-[calc(100dvh-220px)] min-h-[480px]" : "h-[520px]")}>
@@ -103,6 +126,7 @@ export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string
       >
         <label htmlFor="ai-chat-input" className="sr-only">Вопрос ИИ-помощнику</label>
         <textarea
+          ref={field}
           id="ai-chat-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -117,7 +141,7 @@ export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string
           maxLength={1000}
           disabled={out}
           placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Задайте вопрос по ТК или ГК РФ"}
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl bg-white/5 px-4 py-2.5 text-[15px] text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-[#8fa2ff]/50"
+          className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-white/5 px-4 py-2.5 text-[15px] text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-[#8fa2ff]/50"
         />
         <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#4f6bff] text-white transition hover:brightness-110 disabled:opacity-40">
           <ArrowUp className="size-5" />
