@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BarChart3, FileText, Newspaper, PanelLeft, ScrollText, Users, X, Percent } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { NotFoundView } from "@/components/layout/NotFoundView";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Skeleton } from "@/components/ui/Card";
 import { MfaGate } from "@/components/admin/MfaGate";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { MFA_REQUIRED_EVENT, type MfaStatus } from "@/lib/mfa";
 import { cn } from "@/lib/cn";
@@ -31,37 +31,62 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
   const staff = !!user && isStaff(user.role);
-  const [mfa, setMfa] = useState<MfaStatus | null>(null);
-  const [mfaError, setMfaError] = useState(false);
+  // Second-factor state for the signed-in staff member. `unlocked` remembers
+  // that the pages were already shown: when the 12-hour confirmation runs out
+  // mid-work, the code screen covers the page instead of unmounting it, so
+  // unsaved edits survive.
+  const [mfa, setMfa] = useState<{ userId: string; status: MfaStatus } | null>(null);
+  const [mfaState, setMfaState] = useState<"ok" | "notfound" | "error">("ok");
+  const [unlocked, setUnlocked] = useState(false);
+  const userId = user?.id ?? "";
+
+  const refresh = useCallback(async () => {
+    try {
+      const status = await api<MfaStatus>("/auth/mfa");
+      setMfa({ userId, status });
+      setMfaState("ok");
+    } catch (e) {
+      setMfaState(e instanceof ApiError && e.status === 404 ? "notfound" : "error");
+    }
+  }, [userId]);
+
   useEffect(() => {
+    setUnlocked(false);
+    setMfaState("ok");
     if (!staff) return;
-    let live = true;
-    api<MfaStatus>("/auth/mfa").then(
-      (s) => live && setMfa(s),
-      () => live && setMfaError(true),
-    );
-    // An admin call can also learn that the confirmation expired (12 hours).
+    refresh();
+    // An admin call can also learn that the confirmation expired.
     const onRequired = (e: Event) => {
       const enrolled = !!(e as CustomEvent<{ enrolled: boolean }>).detail?.enrolled;
-      setMfa((m) => ({ enrolled, verified: false, backupLeft: m?.backupLeft ?? 0 }));
+      setMfa((m) => ({ userId, status: { enrolled, verified: false, backupLeft: m?.status.backupLeft ?? 0 } }));
     };
     window.addEventListener(MFA_REQUIRED_EVENT, onRequired);
-    return () => {
-      live = false;
-      window.removeEventListener(MFA_REQUIRED_EVENT, onRequired);
-    };
-  }, [staff, user?.id]);
+    return () => window.removeEventListener(MFA_REQUIRED_EVENT, onRequired);
+  }, [staff, userId, refresh]);
 
-  if (loading || (staff && !mfa && !mfaError)) {
+  // State left over from another account is never used.
+  const status = mfa?.userId === userId ? mfa.status : null;
+  useEffect(() => {
+    if (status?.verified) setUnlocked(true);
+  }, [status?.verified]);
+
+  if (loading || (staff && !status && mfaState === "ok")) {
     return <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
   }
-  if (!user || !isStaff(user.role)) return <NotFoundView />;
-  if (mfaError) {
-    return <p className="p-8 text-text-2">Не удалось проверить двухфакторный вход. Обновите страницу.</p>;
+  if (!user || !isStaff(user.role) || mfaState === "notfound") return <NotFoundView />;
+  if (mfaState === "error") {
+    return <p role="alert" className="p-8 text-text-2">Не удалось проверить двухфакторный вход. Обновите страницу.</p>;
   }
-  if (mfa && !mfa.verified) {
-    return <MfaGate enrolled={mfa.enrolled} email={user.email} onDone={() => setMfa({ ...mfa, enrolled: true, verified: true })} />;
-  }
+  const gate = status && !status.verified && (
+    <MfaGate
+      enrolled={status.enrolled}
+      email={user.email}
+      overlay={unlocked}
+      onDone={() => setMfa({ userId, status: { ...status, enrolled: true, verified: true } })}
+      onStale={refresh}
+    />
+  );
+  if (gate && !unlocked) return gate;
 
   const items = nav
     .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section))
@@ -108,8 +133,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>
           <Logo />
         </div>
-        <main id="main" className="min-w-0 flex-1">{children}</main>
+        <main id="main" className="min-w-0 flex-1" inert={!!gate || undefined}>{children}</main>
       </div>
+      {gate}
     </div>
   );
 }

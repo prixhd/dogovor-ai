@@ -162,7 +162,7 @@ function Users() {
         title="Сбросить двухфакторный вход?"
         footer={<><Button variant="ghost" onClick={() => setResetting(null)}>Отмена</Button><Button variant="danger" onClick={() => { if (resetting) resetMfa(resetting); setResetting(null); }}>Сбросить 2FA</Button></>}
       >
-        <p className="text-text-2">Делайте это, только если сотрудник потерял телефон и резервные коды и вы убедились, что это он. {resetting?.email} выйдет из всех сессий и при следующем входе в админку подключит приложение заново.</p>
+        <p className="text-text-2">Делайте это, только если у сотрудника нет ни телефона с приложением, ни резервных кодов и вы убедились, что просьба исходит от владельца аккаунта. {resetting?.email} выйдет из всех сессий и при следующем входе в админку подключит приложение заново.</p>
       </Modal>
     </>
   );

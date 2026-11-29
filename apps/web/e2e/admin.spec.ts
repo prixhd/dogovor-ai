@@ -26,6 +26,12 @@ function grantAdmin(email: string, role = "admin") {
   });
 }
 
+/** Ages the admin's 2FA confirmation past 12 hours, straight in the dev database. */
+function expireMfa(email: string) {
+  const sql = `UPDATE sessions SET mfa_at = now() - interval '13 hours' WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`;
+  execFileSync("docker", ["compose", "-f", path.resolve(__dirname, "../../../infra/docker-compose.yml"), "exec", "-T", "postgres", "psql", "-U", "dogovor", "-d", "dogovor", "-c", sql], { stdio: "pipe" });
+}
+
 test("admin: roles, 404 for users, role change with audit, blocking", async ({ browser }) => {
   // A regular user sees no admin entry and gets 404 on /admin.
   const user = await register(browser, userEmail);
@@ -53,6 +59,23 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await admin.getByLabel("Коды сохранены в надёжном месте").check();
   await proceed.click();
   await expect(admin.getByTestId("admin-totals").locator(":scope > div")).toHaveCount(4);
+
+  // The 12-hour confirmation runs out mid-work: the code screen covers the
+  // page, and what was typed there survives.
+  await admin.getByRole("link", { name: "Пользователи" }).click();
+  const search = admin.getByLabel("Поиск по почте или имени");
+  await search.fill("набранный текст");
+  expireMfa(adminEmail);
+  await search.fill(userEmail);
+  const overlay = admin.getByRole("dialog", { name: "Подтверждение входа" });
+  await expect(overlay.getByText("Подтверждение входа истекло")).toBeVisible();
+  await overlay.getByLabel("Код из приложения").fill(totp(secret, 1));
+  await overlay.getByRole("button", { name: "Войти в админку" }).click();
+  await expect(overlay).toHaveCount(0);
+  await expect(search).toHaveValue(userEmail);
+  // The failed search is repeated by changing it: the list loads again.
+  await search.fill("");
+  await expect(admin.getByRole("row", { name: new RegExp(adminEmail) })).toHaveCount(1);
 
   // Find the first user and make them a lawyer; the audit log records it.
   await admin.getByRole("link", { name: "Пользователи" }).click();

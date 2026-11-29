@@ -6,34 +6,53 @@ import { Copy, Download, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input } from "@/components/ui/Field";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { backupCodesText, formatBackupCode, type MfaSetup } from "@/lib/mfa";
 
-type Props = { enrolled: boolean; email: string; onDone: () => void };
+type Props = {
+  enrolled: boolean;
+  email: string;
+  onDone: () => void;
+  /** Re-reads the status when the server state differs from what we show. */
+  onStale: () => void;
+  /** Cover the open page (the confirmation expired mid-work) instead of replacing it. */
+  overlay?: boolean;
+};
 
 /**
- * Shown instead of an admin page until the second factor is confirmed in
- * this session: first enrolment (QR, code, backup codes) or a code check.
+ * Shown until the second factor is confirmed in this session: first
+ * enrolment (QR, code, backup codes) or a code check.
  */
-export function MfaGate({ enrolled, email, onDone }: Props) {
+export function MfaGate({ enrolled, email, onDone, onStale, overlay }: Props) {
   return (
-    <div className="grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10">
+    <div
+      role={overlay ? "dialog" : undefined}
+      aria-modal={overlay || undefined}
+      aria-label={overlay ? "Подтверждение входа" : undefined}
+      className={overlay ? "fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/45 px-4 py-10" : "grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10"}
+    >
       <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-soft sm:p-8">
         <div className="mb-6 flex items-center justify-between">
           <Logo />
           <ShieldCheck className="size-6 text-ai" aria-hidden />
         </div>
-        {enrolled ? <Verify onDone={onDone} /> : <Enrol email={email} onDone={onDone} />}
+        {overlay && <p className="mb-5 rounded-xl bg-surface-2 px-4 py-3 text-sm text-text-2">Подтверждение входа истекло. Введите код: страница под этим окном и несохранённые изменения останутся на месте.</p>}
+        {enrolled ? <Verify onDone={onDone} onStale={onStale} /> : <Enrol email={email} onDone={onDone} onStale={onStale} />}
       </div>
     </div>
   );
+}
+
+/** Announces errors to screen readers (the visible text sits under the field). */
+function Announce({ text }: { text: string }) {
+  return <p className="sr-only" role="alert">{text}</p>;
 }
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Что-то пошло не так. Попробуйте ещё раз.";
 }
 
-function Verify({ onDone }: { onDone: () => void }) {
+function Verify({ onDone, onStale }: { onDone: () => void; onStale: () => void }) {
   const [backup, setBackup] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -44,9 +63,11 @@ function Verify({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await api("/auth/mfa/verify", { method: "POST", json: { code: code.trim() } });
+      await api("/auth/mfa/verify", { method: "POST", json: { code: backup ? code.trim() : code.replace(/\s/g, "") } });
       onDone();
     } catch (err) {
+      // The enrolment is gone (reset, or the server key changed): enrol again.
+      if (err instanceof ApiError && err.code === "mfa_not_enabled") return onStale();
       setError(errorText(err));
     } finally {
       setBusy(false);
@@ -68,11 +89,12 @@ function Verify({ onDone }: { onDone: () => void }) {
         onChange={(e) => setCode(e.target.value)}
         inputMode={backup ? "text" : "numeric"}
         autoComplete="one-time-code"
-        maxLength={backup ? 16 : 6}
+        maxLength={backup ? 16 : 7}
         error={error}
         autoFocus
         required
       />
+      <Announce text={error} />
       <Button type="submit" loading={busy}>Войти в админку</Button>
       <button type="button" className="text-sm text-text-2 underline-offset-4 hover:text-text hover:underline" onClick={() => { setBackup(!backup); setCode(""); setError(""); }}>
         {backup ? "Ввести код из приложения" : "Нет телефона? Ввести резервный код"}
@@ -81,7 +103,7 @@ function Verify({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
+function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; onStale: () => void }) {
   const [setup, setSetup] = useState<MfaSetup | null>(null);
   const [qr, setQr] = useState("");
   const [code, setCode] = useState("");
@@ -104,6 +126,8 @@ function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
     try {
       setSetup(await api<MfaSetup>("/auth/mfa/setup", { method: "POST" }));
     } catch (err) {
+      // Enrolled meanwhile (another tab): switch to the code check.
+      if (err instanceof ApiError && err.code === "mfa_enabled") return onStale();
       setError(errorText(err));
     } finally {
       setBusy(false);
@@ -115,7 +139,7 @@ function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const res = await api<{ backupCodes: string[] }>("/auth/mfa/enable", { method: "POST", json: { code: code.trim() } });
+      const res = await api<{ backupCodes: string[] }>("/auth/mfa/enable", { method: "POST", json: { code: code.replace(/\s/g, "") } });
       setCodes(res.backupCodes);
     } catch (err) {
       setError(errorText(err));
@@ -136,7 +160,7 @@ function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
             Это защищает админку, даже если пароль украдут.
           </p>
         </div>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <Button onClick={start} loading={busy}>Подключить</Button>
       </div>
     );
@@ -156,7 +180,8 @@ function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
         Не сканируется? Введите ключ вручную:
         <code data-testid="mfa-secret" className="mt-1 block break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-text">{setup.secret}</code>
       </div>
-      <Input label="Код из приложения" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} error={error} required />
+      <Input label="Код из приложения" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={7} error={error} required />
+      <Announce text={error} />
       <Button type="submit" loading={busy}>Подтвердить</Button>
     </form>
   );
@@ -197,6 +222,7 @@ function BackupCodes({ codes, email, onDone }: { codes: string[]; email: string;
         <Button type="button" variant="secondary" size="sm" onClick={download}><Download className="size-4" />Скачать</Button>
         <Button type="button" variant="secondary" size="sm" onClick={copy}><Copy className="size-4" />{copied ? "Скопировано" : "Скопировать"}</Button>
       </div>
+      <p className="sr-only" role="status">{copied ? "Коды скопированы" : ""}</p>
       <label className="flex items-center gap-3 text-sm">
         <Checkbox checked={saved} onChange={(e) => setSaved(e.target.checked)} />
         Коды сохранены в надёжном месте
