@@ -53,8 +53,8 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The file is only parsed in memory; it is never written anywhere.
 	text, err := extract.Text(r.Context(), data)
-	data = nil // the file itself is never kept
 	if err != nil {
 		writeExtractError(w, err)
 		return
