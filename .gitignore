@@ -20,4 +20,4 @@ private/
 .superpowers/
 
 # Uploaded article images (local storage)
-uploads/
+/uploads/
