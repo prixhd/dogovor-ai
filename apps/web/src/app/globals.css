@@ -15,6 +15,8 @@
   --accent-ink: #ffffff;
   --ai: #4f6bff;
   --ai-soft: #e8ecff;
+  /* AI color for text and filled buttons: 5.7:1 on white (WCAG AA for small text). */
+  --ai-strong: #3a56e8;
   --success: #2fa67a;
   --danger: #d94b4b;
   --shadow: 0 8px 30px rgba(20, 21, 26, 0.06);
@@ -35,6 +37,7 @@
   --accent-ink: #14151a;
   --ai: #8fa2ff;
   --ai-soft: #1d2340;
+  --ai-strong: #8fa2ff;
   --success: #5fd3a0;
   --danger: #ff6b6b;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
@@ -55,6 +58,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-ai: var(--ai);
   --color-ai-soft: var(--ai-soft);
+  --color-ai-strong: var(--ai-strong);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-ink-block: var(--ink-block);

@@ -1,7 +1,8 @@
 "use client";
 
 import { ArrowUp, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatThread, type ThreadItem } from "./ChatThread";
 import { streamChat } from "@/lib/ai";
 import { api } from "@/lib/api";
@@ -14,7 +15,7 @@ const examples = ["Какой максимальный испытательны�
  * initialQuestion is sent once (home page link); initialDraft is only put into
  * the input field, so a guest does not spend the daily quota on a prefill.
  */
-export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQuestion?: string; initialDraft?: string; tall?: boolean } = {}) {
+export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, tall }: { initialQuestion?: string; initialDraft?: string; inputDescribedBy?: string; tall?: boolean } = {}) {
   const [items, setItems] = useState<ThreadItem[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,15 +23,22 @@ export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQue
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
+  const router = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
 
-  // Grow the input with its text (capped by max-h-32), e.g. for a prefilled question.
-  useEffect(() => {
+  // Grow the input with its text (capped by max-h-32), e.g. for a prefilled
+  // question; also after a resize or when the placeholder changes.
+  const fitField = useCallback(() => {
     const el = field.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [input]);
+  }, []);
+  useEffect(fitField, [input, quota, fitField]);
+  useEffect(() => {
+    window.addEventListener("resize", fitField);
+    return () => window.removeEventListener("resize", fitField);
+  }, [fitField]);
 
   useEffect(() => {
     api<{ remaining: number; limit: number }>("/ai/quota").then(setQuota).catch(() => {});
@@ -69,8 +77,10 @@ export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQue
   useEffect(() => {
     if (!initialQuestion?.trim() || asked.current) return;
     asked.current = true;
-    // Drop ?q= so a reload or a shared link does not spend quota again.
-    window.history.replaceState(null, "", window.location.pathname);
+    // Drop ?q= so a reload, Back or a shared link does not spend quota again.
+    // router.replace (not history.replaceState) also updates the Next router
+    // state: otherwise Back restores the page with the old ?q= and resends.
+    router.replace(window.location.pathname, { scroll: false });
     send(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
@@ -79,6 +89,8 @@ export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQue
   useEffect(() => {
     if (!initialDraft?.trim() || initialQuestion?.trim()) return;
     setInput(initialDraft);
+    // history.replaceState keeps the draft-mode note on screen (router.replace
+    // would re-render the page without ?mode); Back may prefill again, which is harmless.
     window.history.replaceState(null, "", window.location.pathname);
     // preventScroll keeps the draft-mode note above the chat in view.
     field.current?.focus({ preventScroll: true });
@@ -128,6 +140,7 @@ export function PublicChat({ initialQuestion, initialDraft, tall }: { initialQue
         <textarea
           ref={field}
           id="ai-chat-input"
+          aria-describedby={inputDescribedBy}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onInput={(e) => setInput((e.target as HTMLTextAreaElement).value)}

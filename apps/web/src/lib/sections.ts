@@ -23,11 +23,17 @@ export function aiDraftHref(q: string): string {
   return text ? `/ai?mode=draft&q=${encodeURIComponent(text)}` : "/ai?mode=draft";
 }
 
-/** Question prefilled in the AI chat for the draft mode (not sent automatically). */
+const DRAFT_HEAD = "Мне нужен документ: «";
+const DRAFT_TAIL = "». Какой документ подойдёт и что в нём обязательно указать?";
+
+/**
+ * Question prefilled in the AI chat for the draft mode (not sent automatically).
+ * Fits the chat input limit of 1000 characters.
+ */
 export function draftPrompt(q: string): string {
-  const text = q.trim();
+  const text = [...q.trim()].slice(0, 1000 - DRAFT_HEAD.length - DRAFT_TAIL.length).join("").trim();
   return text
-    ? `Мне нужен документ: «${text}». Какой документ подойдёт и что в нём обязательно указать?`
+    ? `${DRAFT_HEAD}${text}${DRAFT_TAIL}`
     : "Мне нужен документ, которого нет в каталоге. Какой документ подойдёт и что в нём обязательно указать?";
 }
 

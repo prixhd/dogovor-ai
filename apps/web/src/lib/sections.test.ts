@@ -59,6 +59,9 @@ describe("draftPrompt", () => {
     expect(p).toContain("«договор аренды гаража»");
     expect(p).toMatch(/какой документ/i);
   });
+  it("fits the chat input limit of 1000 characters", () => {
+    expect(draftPrompt("в".repeat(1000)).length).toBeLessThanOrEqual(1000);
+  });
   it("gives a general question for an empty query", () => {
     expect(draftPrompt("  ")).toMatch(/какой документ/i);
     expect(draftPrompt("  ")).not.toContain("«");

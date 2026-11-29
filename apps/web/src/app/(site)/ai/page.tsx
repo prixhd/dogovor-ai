@@ -35,10 +35,10 @@ export default async function AIPage({ searchParams }: Props) {
           {draft && (
             <div className="flex gap-3 rounded-2xl border border-[#8fa2ff]/30 bg-[#8fa2ff]/10 px-4 py-3 text-sm text-white/80" data-testid="draft-mode">
               <FilePlus2 className="mt-0.5 size-5 shrink-0 text-[#8fa2ff]" aria-hidden />
-              <p><b className="text-white">Составить документ.</b> Составление документа по описанию скоро появится. Пока помощник подскажет, какой документ подойдёт и что в нём указать: вопрос уже в поле, проверьте его и отправьте.</p>
+              <p id="draft-mode-note"><b className="text-white">Составить документ.</b> Составление документа по описанию скоро появится. Пока помощник подскажет, какой документ подойдёт и что в нём указать: вопрос уже в поле, проверьте его и отправьте.</p>
             </div>
           )}
-          {draft ? <PublicChat initialDraft={draftPrompt(q)} tall /> : <PublicChat initialQuestion={q} tall />}
+          {draft ? <PublicChat initialDraft={draftPrompt(q)} inputDescribedBy="draft-mode-note" tall /> : <PublicChat initialQuestion={q} tall />}
         </div>
       </div>
     </div>

@@ -34,6 +34,10 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
 
+  let chatRequests = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/api/ai/chat")) chatRequests++;
+  });
   await page.goto("/");
   await page.getByLabel("Вопрос ИИ-помощнику").fill("Какой максимальный испытательный срок?");
   await page.getByRole("button", { name: "Спросить ИИ" }).click();
@@ -41,6 +45,14 @@ test("home: a question from the first screen is answered in the AI section", asy
   await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
   // The question is dropped from the URL, so a reload does not ask again.
   await expect(page).toHaveURL(/\/ai$/);
+  expect(chatRequests).toBe(1);
+  // Going away and back does not resend it either (the Next router state is updated too).
+  await page.getByRole("banner").getByRole("link", { name: "Шаблоны" }).click();
+  await expect(page).toHaveURL(/\/catalog/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
+  await page.waitForTimeout(1000);
+  expect(chatRequests).toBe(1);
 
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
