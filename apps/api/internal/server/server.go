@@ -25,6 +25,7 @@ type Server struct {
 	Log       *slog.Logger
 	Templates *TemplateService
 	Yandex    YandexEndpoints
+	rateInfo  keyRatesInfo
 	AI        AI
 }
 
@@ -50,6 +51,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/templates/{slug}", s.getTemplate)
 	// Public and the same for everyone: no session lookup.
 	r.Get("/ai/limits", s.aiLimits)
+	r.Get("/calc/rates", s.calcRates)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.withSession, s.csrfProtect)
@@ -63,6 +65,8 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/yandex/callback", s.yandexCallback)
 
 		r.Get("/ai/quota", s.aiQuota)
+		r.Post("/calc/395", s.calc395)
+		r.Post("/calc/395.docx", s.calc395DOCX)
 		r.Post("/ai/chat", s.aiChat)
 		r.Post("/ai/edit", s.aiEdit)
 		r.Post("/ai/extract", s.aiExtract)
@@ -97,6 +101,9 @@ func (s *Server) Router() http.Handler {
 				r.Patch("/users/{id}", s.adminUpdateUser)
 				r.Get("/stats", s.adminStats)
 				r.Get("/audit", s.adminAudit)
+				r.Get("/key-rates", s.adminKeyRates)
+				r.Post("/key-rates", s.adminSetKeyRate)
+				r.Delete("/key-rates/{date}", s.adminDeleteKeyRate)
 				r.Post("/templates/{slug}/publish", s.adminTemplatePublish)
 				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
 			})
@@ -131,6 +138,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
 	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex}
 	if err := s.initAI(); err != nil {
+		return nil, err
+	}
+	if err := s.initCalc(); err != nil {
 		return nil, err
 	}
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))

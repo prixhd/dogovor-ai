@@ -43,6 +43,9 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	if err := s.initAI(); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.initCalc(); err != nil {
+		t.Fatal(err)
+	}
 	ts := httptest.NewServer(s.Router())
 	t.Cleanup(ts.Close)
 	return ts, s
