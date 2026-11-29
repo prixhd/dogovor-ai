@@ -9,7 +9,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api && \
 
 FROM alpine:3.20
 # LibreOffice enables PDF export; DOCX works without it.
-RUN apk add --no-cache ca-certificates libreoffice-writer font-dejavu poppler-utils && adduser -D -u 10001 app && \
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libreoffice-writer font-dejavu poppler-utils && adduser -D -u 10001 app && \
     mkdir -p /app/uploads && chown app:app /app/uploads
 WORKDIR /app
 # Article images; mount a volume here so they survive container recreation.

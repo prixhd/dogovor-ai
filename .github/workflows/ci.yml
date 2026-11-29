@@ -43,7 +43,24 @@ jobs:
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo zricethezav/gitleaks:v8.21.2
           detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner
+      # The vulnerability database is cached: downloading it on every run is
+      # often rate-limited on shared runners.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
       - name: dependencies and Dockerfiles (Trivy)
         run: >-
-          docker run --rm -v "$PWD":/repo:ro aquasec/trivy:0.58.1
+          docker run --rm -v "$PWD":/repo:ro -v "$HOME/.cache/trivy":/root/.cache/trivy aquasec/trivy:0.58.1
           fs --exit-code 1 --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed /repo
+      - name: build images
+        run: |
+          docker build -t dogovor-api:ci -f apps/api/Dockerfile .
+          docker build -t dogovor-web:ci --build-arg API_INTERNAL_URL=http://api:8080 apps/web
+      - name: images (Trivy)
+        run: |
+          for img in dogovor-api:ci dogovor-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy aquasec/trivy:0.58.1 \
+              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$img"
+          done

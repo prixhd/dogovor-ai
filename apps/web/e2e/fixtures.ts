@@ -42,28 +42,32 @@ export function readyPage(page: Page): Page {
 /** A page in a fresh browser context with the same hydration waits. */
 export async function newReadyPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
   const page = await (await browser.newContext(options)).newPage();
-  extraViolations.push(watchCsp(page));
+  guarded?.push(watchCsp(page));
   return readyPage(page);
 }
 
-// Violations from pages opened with newReadyPage; checked after each test.
-const extraViolations: string[][] = [];
+// Violation lists of the running test's pages (set by the cspGuard fixture).
+let guarded: string[][] | null = null;
 
-export const test = base.extend<{ page: Page; cspGuard: void }>({
-  // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
-  page: async ({ page }, provide) => {
-    extraViolations.push(watchCsp(page));
-    await provide(readyPage(page));
-  },
-  // Every test fails on a Content Security Policy violation in any of its pages.
+export const test = base.extend<{ cspGuard: string[][]; page: Page }>({
+  // Every test fails on a Content Security Policy violation in any of its
+  // pages. The guard owns the lists; `page` depends on it, so the guard is
+  // set up first and checks after the pages are closed.
   cspGuard: [
     async ({}, provide) => {
-      extraViolations.length = 0;
-      await provide();
-      expect(extraViolations.flat(), "CSP violations").toEqual([]);
+      const lists: string[][] = [];
+      guarded = lists;
+      await provide(lists);
+      guarded = null;
+      expect(lists.flat(), "CSP violations").toEqual([]);
     },
     { auto: true },
   ],
+  // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
+  page: async ({ page, cspGuard }, provide) => {
+    cspGuard.push(watchCsp(page));
+    await provide(readyPage(page));
+  },
 });
 
 /** Collects CSP violations reported in the page's console. */

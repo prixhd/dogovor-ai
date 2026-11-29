@@ -45,3 +45,26 @@ func TestCardSavedThroughAPIIsEncrypted(t *testing.T) {
 		t.Fatalf("card not readable: %s", r.Body)
 	}
 }
+
+func TestCSPReportLogsOnlyDirectiveAndOrigin(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://evil.example/x?passport=4510": "https://evil.example",
+		"inline":                               "inline",
+		"data":                                 "data",
+		"%zz":                                  "unparsable",
+		"blob:https://site/1b2c?email=a@b.ru":  "blob",
+	} {
+		if got := blockedOrigin(in); got != want {
+			t.Errorf("blockedOrigin(%q) = %q, want %q", in, got, want)
+		}
+	}
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	body := map[string]any{"csp-report": map[string]string{"effective-directive": "script-src-elem", "blocked-uri": "https://evil.example/a.js?x=1", "document-uri": "https://site/account?token=secret"}}
+	if r := c.do("POST", "/csp-report", body, "X-CSRF-Token", ""); r.Code != 204 {
+		t.Fatalf("report: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("POST", "/csp-report", "not json"); r.Code != 204 {
+		t.Fatalf("bad report: %d", r.Code)
+	}
+}

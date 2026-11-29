@@ -1,6 +1,7 @@
 /** Questionnaire drafts kept in the browser before sign-in or saving. */
 
 const prefix = "draft:";
+const signedOutKey = "signed-out";
 
 export const draftKey = (slug: string) => `${prefix}${slug}`;
 
@@ -20,4 +21,33 @@ export function clearDrafts(storage?: Storage) {
   } catch {
     /* storage blocked: nothing stored either */
   }
+}
+
+/**
+ * Signs this browser out of drafts: clears them and tells the other open
+ * tabs (through the storage event) and this tab, so an open constructor stops
+ * writing its draft back.
+ */
+export function announceSignOut() {
+  clearDrafts();
+  try {
+    localStorage.setItem(signedOutKey, String(Date.now()));
+  } catch {
+    /* blocked */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(signedOutKey));
+}
+
+/** Calls cb when this or another tab signs out; returns the unsubscribe. */
+export function onSignOut(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const fromOtherTab = (e: Event) => {
+    if ((e as StorageEvent).key === signedOutKey) cb();
+  };
+  window.addEventListener("storage", fromOtherTab);
+  window.addEventListener(signedOutKey, cb);
+  return () => {
+    window.removeEventListener("storage", fromOtherTab);
+    window.removeEventListener(signedOutKey, cb);
+  };
 }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
-import { draftKey } from "@/lib/drafts";
+import { draftKey, onSignOut } from "@/lib/drafts";
 
 export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string };
 
@@ -71,10 +71,14 @@ export function useDocument(t: Template, docId: string | null) {
     };
   }, [t, docId]);
 
+  // After a sign-out (here or in another tab) the draft is not written back.
+  const signedOut = useRef(false);
+  useEffect(() => onSignOut(() => (signedOut.current = true)), []);
+
   // Autosave the draft locally on every change. Not debounced: leaving the
   // page right after typing (e.g. to sign in) must not lose the last edits.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || signedOut.current) return;
     try {
       localStorage.setItem(draftKey(t.slug), JSON.stringify({ data, edits, docId: savedId ?? undefined, title }));
     } catch {

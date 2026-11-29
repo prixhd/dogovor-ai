@@ -22,10 +22,9 @@ export const config = {
   matcher: [
     {
       source: "/((?!api/|_next/static|_next/image|icon.svg|robots.txt|sitemap.xml).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      // Client-router prefetches fetch RSC payloads, not HTML documents. A
+      // browser <link rel=prefetch> fetches HTML and must get the CSP.
+      missing: [{ type: "header", key: "next-router-prefetch" }],
     },
   ],
 };

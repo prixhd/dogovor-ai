@@ -3,7 +3,23 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { Role } from "./roles";
-import { clearDrafts } from "@/lib/drafts";
+import { announceSignOut, onSignOut } from "@/lib/drafts";
+
+// Remembers that this browser had a session, to notice when it has expired.
+const hadSessionKey = "had-session";
+
+function rememberSession(signedIn: boolean) {
+  try {
+    if (signedIn) {
+      localStorage.setItem(hadSessionKey, "1");
+    } else if (localStorage.getItem(hadSessionKey)) {
+      localStorage.removeItem(hadSessionKey);
+      announceSignOut(); // the session ended without «Выйти»: drafts go too
+    }
+  } catch {
+    /* storage blocked */
+  }
+}
 
 export type User = { id: string; email: string; name: string; role: Role };
 
@@ -18,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const r = await api<{ user: User | null }>("/auth/me");
       setUser(r.user);
+      rememberSession(!!r.user);
     } catch {
       setUser(null);
     } finally {
@@ -26,12 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => {
     await api("/auth/logout", { method: "POST" }).catch(() => {});
-    clearDrafts();
+    rememberSession(false);
+    announceSignOut();
     setUser(null);
   }, []);
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // Signed out in another tab: this tab follows.
+  useEffect(() => onSignOut(() => setUser(null)), []);
   return <AuthCtx.Provider value={{ user, loading, refresh, logout }}>{children}</AuthCtx.Provider>;
 }
 

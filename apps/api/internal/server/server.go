@@ -64,6 +64,8 @@ func (s *Server) Router() http.Handler {
 	r.Get("/articles", s.listArticles)
 	r.Get("/articles/{slug}", s.getArticle)
 	r.Get("/uploads/{name}", s.serveUpload)
+	// Browsers post CSP reports without our CSRF header; nothing is stored.
+	r.Post("/csp-report", s.cspReport)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.withSession, s.csrfProtect)

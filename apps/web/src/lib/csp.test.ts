@@ -17,6 +17,7 @@ describe("content security policy", () => {
     expect(d["connect-src"]).toEqual(["'self'"]);
     expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https:"]);
     expect(buildCsp("abc123", false)).not.toContain("unsafe-eval");
+    expect(d["report-uri"]).toEqual(["/api/csp-report"]);
   });
 
   it("lets the dev server's hot reload work", () => {
