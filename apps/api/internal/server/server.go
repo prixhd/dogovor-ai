@@ -67,6 +67,8 @@ func (s *Server) Router() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)
+			r.Post("/ai/draft", s.aiDraft)
+			r.Post("/documents/{id}/preview", s.previewDocument)
 			r.Get("/ai/conversations", s.listConversations)
 			r.Get("/ai/conversations/{id}", s.getConversation)
 			r.Delete("/ai/conversations/{id}", s.deleteConversation)

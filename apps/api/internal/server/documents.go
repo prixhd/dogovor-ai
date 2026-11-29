@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -159,7 +160,7 @@ func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	t, err := s.Templates.Version(r.Context(), cur.TemplateSlug, cur.TemplateVersion)
+	t, err := s.docTemplate(r.Context(), cur)
 	if err != nil {
 		httpx.Error(w, http.StatusConflict, "unknown_template", "Шаблон документа больше не доступен")
 		return
@@ -205,7 +206,7 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, err, "Документ не найден") {
 		return
 	}
-	t, err := s.Templates.Version(r.Context(), doc.TemplateSlug, doc.TemplateVersion)
+	t, err := s.docTemplate(r.Context(), doc)
 	if err != nil {
 		httpx.Error(w, http.StatusConflict, "unknown_template", "Шаблон документа больше не доступен")
 		return
@@ -243,6 +244,48 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="document.%s"; filename*=UTF-8''%s`, ext, url.PathEscape(name)))
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
+}
+
+// docTemplate returns the template a document was made from, or a synthetic
+// one built from the blocks of an AI-drafted document (no template).
+func (s *Server) docTemplate(ctx context.Context, doc store.Document) (*tmpl.Template, error) {
+	if doc.TemplateSlug != "" {
+		return s.Templates.Version(ctx, doc.TemplateSlug, doc.TemplateVersion)
+	}
+	var blocks []tmpl.Block
+	if err := json.Unmarshal(doc.Body, &blocks); err != nil {
+		return nil, err
+	}
+	return tmpl.FromBlocks(doc.Title, blocks), nil
+}
+
+// previewDocument renders a saved document with the given edits (used by the
+// page of AI-drafted documents, which have no template on the client).
+func (s *Server) previewDocument(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.docID(w, r)
+	if !ok {
+		return
+	}
+	doc, err := s.Store.GetDocument(r.Context(), sessionFrom(r).User.ID, id)
+	if s.storeErr(w, err, "Документ не найден") {
+		return
+	}
+	var req struct {
+		Edits tmpl.Edits `json:"edits"`
+	}
+	if err := httpx.Decode(w, r, &req); err != nil || ValidateEdits(req.Edits) != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректные правки")
+		return
+	}
+	t, err := s.docTemplate(r.Context(), doc)
+	if err != nil {
+		httpx.Error(w, http.StatusConflict, "unknown_template", "Шаблон документа больше не доступен")
+		return
+	}
+	var data tmpl.Data
+	_ = json.Unmarshal(doc.Data, &data)
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"document": tmpl.Render(t, data, req.Edits)})
 }
 
 // storeErr maps store errors to HTTP; returns true if a response was written.

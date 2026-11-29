@@ -140,6 +140,8 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 // ---------- document context ----------
 
 type docContext struct {
+	// DocumentID points at a saved AI-drafted document of the user (no template).
+	DocumentID      string     `json:"documentId"`
 	TemplateSlug    string     `json:"templateSlug"`
 	TemplateVersion int        `json:"templateVersion"`
 	Data            tmpl.Data  `json:"data"`
@@ -147,11 +149,18 @@ type docContext struct {
 }
 
 // renderForAI renders the document with sensitive fields hidden and PII masked.
-func (s *Server) renderForAI(ctx context.Context, dc docContext) (*tmpl.Template, tmpl.Document, bool) {
-	t, ok := s.Templates.Published().Get(dc.TemplateSlug)
-	if dc.TemplateVersion > 0 {
-		v, err := s.Templates.PublicVersion(ctx, dc.TemplateSlug, dc.TemplateVersion)
-		t, ok = v, err == nil
+func (s *Server) renderForAI(r *http.Request, dc docContext) (*tmpl.Template, tmpl.Document, bool) {
+	ctx := r.Context()
+	var t *tmpl.Template
+	ok := false
+	if dc.DocumentID != "" {
+		t, ok = s.aiDocTemplate(r, dc.DocumentID)
+	} else {
+		t, ok = s.Templates.Published().Get(dc.TemplateSlug)
+		if dc.TemplateVersion > 0 {
+			v, err := s.Templates.PublicVersion(ctx, dc.TemplateSlug, dc.TemplateVersion)
+			t, ok = v, err == nil
+		}
 	}
 	if !ok {
 		return nil, tmpl.Document{}, false
@@ -182,6 +191,21 @@ func (s *Server) renderForAI(ctx context.Context, dc docContext) (*tmpl.Template
 		}
 	}
 	return t, doc, true
+}
+
+// aiDocTemplate loads the user's AI-drafted document as a template.
+func (s *Server) aiDocTemplate(r *http.Request, rawID string) (*tmpl.Template, bool) {
+	sess := sessionFrom(r)
+	id, err := uuid.Parse(rawID)
+	if sess == nil || err != nil {
+		return nil, false
+	}
+	doc, err := s.Store.GetDocument(r.Context(), sess.User.ID, id)
+	if err != nil || doc.TemplateSlug != "" {
+		return nil, false
+	}
+	t, err := s.docTemplate(r.Context(), doc)
+	return t, err == nil
 }
 
 const baseRules = `Ты: помощник сервиса договор.ai по российскому праву (ТК РФ, ГК РФ). Отвечай по-русски, коротко и простым языком.
@@ -248,7 +272,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var sys strings.Builder
 	sys.WriteString(baseRules)
 	if req.Document != nil {
-		if t, doc, ok := s.renderForAI(r.Context(), *req.Document); ok {
+		if t, doc, ok := s.renderForAI(r, *req.Document); ok {
 			docTitle = t.Title
 			text := []rune(doc.Text())
 			if len(text) > 6000 {
@@ -352,7 +376,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	instr := ai.MaskPII(ai.SanitizeUserText(req.Instruction, 500))
-	t, doc, ok := s.renderForAI(r.Context(), req.docContext)
+	t, doc, ok := s.renderForAI(r, req.docContext)
 	if !ok || instr == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите документ и что изменить")
 		return
