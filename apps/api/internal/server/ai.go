@@ -14,6 +14,7 @@ import (
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
 	"github.com/dogovor-ai/api/internal/validate"
 )
@@ -249,16 +250,10 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	// History: only signed-in users, only the general chat (not a document).
 	sess := sessionFrom(r)
 	keep := sess != nil && req.Document == nil
+	// An unknown, foreign or deleted id is not an error: the store starts a
+	// new conversation, so a chat never gets stuck after its dialog is removed.
 	var convID *uuid.UUID
-	if keep && req.ConversationID != "" {
-		id, err := uuid.Parse(req.ConversationID)
-		if err == nil {
-			_, _, err = s.Store.GetConversation(r.Context(), sess.User.ID, id)
-		}
-		if err != nil {
-			httpx.Error(w, http.StatusNotFound, "not_found", "Диалог не найден")
-			return
-		}
+	if id, err := uuid.Parse(req.ConversationID); keep && err == nil {
 		convID = &id
 	}
 	q := s.quotaFor(w, r)
@@ -332,7 +327,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	cites := s.AI.Knowledge.Citations(full.String())
 	done := map[string]any{"type": "done", "citations": cites, "remaining": s.remaining(r.Context(), q), "limit": q.limit}
 	if keep {
-		if id, err := s.saveChatTurn(r.Context(), sess.User.ID, convID, question, full.String(), cites); err == nil {
+		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, full.String(), cites); err == nil {
 			done["conversationId"] = id
 		} else {
 			s.Log.Error("save chat history", "err", err)
@@ -341,24 +336,20 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	_ = send(done)
 }
 
-// saveChatTurn appends a question and its answer to the user's conversation,
-// creating it on the first turn. Texts are already masked.
-func (s *Server) saveChatTurn(ctx context.Context, owner uuid.UUID, convID *uuid.UUID, question, answer string, cites any) (uuid.UUID, error) {
-	if convID == nil {
-		c, err := s.Store.CreateConversation(ctx, owner, "chat", convTitle(question), nil)
-		if err != nil {
-			return uuid.Nil, err
-		}
-		convID = &c.ID
-	}
+// saveChatTurn records a question and its answer in the user's conversation
+// (one transaction). The question is already masked; the answer is masked
+// here, so history never keeps passports or phones.
+func (s *Server) saveChatTurn(r *http.Request, owner uuid.UUID, convID *uuid.UUID, question, answer string, cites any) (uuid.UUID, error) {
+	ctx, cancel := detached(r)
+	defer cancel()
 	cj, _ := json.Marshal(cites)
-	if err := s.Store.AddAIMessage(ctx, owner, *convID, "user", question, nil); err != nil {
-		return uuid.Nil, err
-	}
-	if err := s.Store.AddAIMessage(ctx, owner, *convID, "assistant", answer, cj); err != nil {
-		return uuid.Nil, err
-	}
-	return *convID, nil
+	return s.Store.SaveAITurn(ctx, owner, convID, "chat", convTitle(question), nil, store.AITurn{Question: question, Answer: ai.MaskPII(answer), Citations: cj})
+}
+
+// detached is a short context that survives the client disconnecting, for
+// writes that must finish once the AI work is done.
+func detached(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 }
 
 // ---------- edit (structured diff) ----------

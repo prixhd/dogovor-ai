@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -91,4 +92,47 @@ func (s *Store) DeleteConversation(ctx context.Context, owner, id uuid.UUID) err
 		return ErrNotFound
 	}
 	return err
+}
+
+// AITurn is a question and its answer (or a description and the result).
+type AITurn struct {
+	Question, Answer string
+	Citations        json.RawMessage
+}
+
+// SaveAITurn records a turn in one transaction. It continues convID only when
+// that conversation belongs to the owner and has the same kind; otherwise
+// (no id, foreign, deleted, other kind) it starts a new conversation.
+func (s *Store) SaveAITurn(ctx context.Context, owner uuid.UUID, convID *uuid.UUID, kind, title string, docID *uuid.UUID, t AITurn) (uuid.UUID, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id uuid.UUID
+	if convID != nil {
+		err = tx.QueryRow(ctx, `UPDATE ai_conversations SET updated_at = now() WHERE id = $1 AND owner_id = $2 AND kind = $3 RETURNING id`, *convID, owner, kind).Scan(&id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, err
+		}
+	}
+	if id == uuid.Nil {
+		id = newID()
+		if _, err := tx.Exec(ctx, `INSERT INTO ai_conversations (id, owner_id, kind, title, document_id) VALUES ($1, $2, $3, $4, $5)`, id, owner, kind, title, docID); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	cites := t.Citations
+	if len(cites) == 0 {
+		cites = json.RawMessage("[]")
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content) VALUES ($1, $2, 'user', $3)`, newID(), id, t.Question); err != nil {
+		return uuid.Nil, err
+	}
+	// The answer is inserted after the question: ordering is by created_at, id
+	// and UUIDv7 ids grow, so the pair keeps its order inside one transaction.
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, citations) VALUES ($1, $2, 'assistant', $3, $4)`, newID(), id, t.Answer, cites); err != nil {
+		return uuid.Nil, err
+	}
+	return id, tx.Commit(ctx)
 }

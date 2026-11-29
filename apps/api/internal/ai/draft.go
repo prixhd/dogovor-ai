@@ -47,10 +47,10 @@ func ParseDraft(raw string) (string, []tmpl.Block, error) {
 	}
 	blocks := make([]tmpl.Block, 0, len(in.Blocks))
 	for i, b := range in.Blocks {
-		blk := tmpl.Block{ID: fmt.Sprintf("b%d", i+1), Style: strings.TrimSpace(b.Style), Text: strings.TrimSpace(b.Text)}
+		blk := tmpl.Block{ID: fmt.Sprintf("b%d", i+1), Style: strings.TrimSpace(b.Style), Text: plainText(b.Text)}
 		if blk.Style == "cols" {
 			for _, c := range b.Cols {
-				blk.Cols = append(blk.Cols, strings.TrimSpace(c))
+				blk.Cols = append(blk.Cols, plainText(c))
 			}
 			blk.Text = ""
 		}
@@ -73,6 +73,11 @@ func ParseDraft(raw string) (string, []tmpl.Block, error) {
 	}
 	return title, blocks, nil
 }
+
+// braces neutralises template placeholders: a drafted document is plain text.
+var braces = strings.NewReplacer("{{", "{", "}}", "}")
+
+func plainText(s string) string { return strings.TrimSpace(braces.Replace(s)) }
 
 // sentenceCase turns "ДОВЕРЕННОСТЬ НА АВТО" into "Доверенность на авто".
 func sentenceCase(s string) string {

@@ -6,10 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/store"
 )
 
 // aiDraft drafts a whole document from a description (signed-in users): the
@@ -65,30 +64,24 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	owner := sessionFrom(r).User.ID
 	body, _ := json.Marshal(blocks)
-	doc, err := s.Store.CreateAIDocument(r.Context(), owner, title, body)
+	// The generation is paid for: save even if the client has gone away.
+	ctxSave, cancelSave := detached(r)
+	defer cancelSave()
+	doc, err := s.Store.CreateAIDocument(ctxSave, owner, title, body)
 	if err != nil {
+		refund()
 		s.fail(w, err)
 		return
 	}
 	cites := s.AI.Knowledge.Citations(raw)
-	convID, err := s.saveDraftTurn(r.Context(), owner, doc.ID, title, desc, cites)
+	cj, _ := json.Marshal(cites)
+	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "draft", convTitle(title), &doc.ID, store.AITurn{
+		Question:  desc,
+		Answer:    "Составил документ «" + title + "». Он сохранён в кабинете: проверьте условия и при необходимости доработайте их с ИИ.",
+		Citations: cj,
+	})
 	if err != nil {
 		s.Log.Error("save draft history", "err", err)
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc, "citations": cites, "conversationId": convID, "remaining": s.remaining(r.Context(), q), "limit": q.limit})
-}
-
-func (s *Server) saveDraftTurn(ctx context.Context, owner, docID uuid.UUID, title, desc string, cites any) (string, error) {
-	c, err := s.Store.CreateConversation(ctx, owner, "draft", convTitle(title), &docID)
-	if err != nil {
-		return "", err
-	}
-	cj, _ := json.Marshal(cites)
-	if err := s.Store.AddAIMessage(ctx, owner, c.ID, "user", desc, nil); err != nil {
-		return "", err
-	}
-	if err := s.Store.AddAIMessage(ctx, owner, c.ID, "assistant", "Составил документ «"+title+"». Он сохранён в кабинете: проверьте условия и при необходимости доработайте их с ИИ.", cj); err != nil {
-		return "", err
-	}
-	return c.ID.String(), nil
 }

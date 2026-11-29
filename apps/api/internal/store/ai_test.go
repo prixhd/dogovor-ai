@@ -68,3 +68,39 @@ func TestAIDocumentsAndConversations(t *testing.T) {
 		t.Fatal("conversation should be gone")
 	}
 }
+
+func TestSaveAITurn(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	u, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	other, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	turn := AITurn{Question: "вопрос", Answer: "ответ", Citations: json.RawMessage(`[{"ref":"ст. 70 ТК РФ"}]`)}
+
+	id, err := s.SaveAITurn(ctx, u.ID, nil, "chat", "вопрос", nil, turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.SaveAITurn(ctx, u.ID, &id, "chat", "ignored", nil, turn)
+	if err != nil || again != id {
+		t.Fatalf("continue: %v %v", err, again)
+	}
+	if _, msgs, _ := s.GetConversation(ctx, u.ID, id); len(msgs) != 4 {
+		t.Fatalf("messages: %d", len(msgs))
+	}
+	// A foreign, deleted or other-kind id starts a new conversation instead.
+	foreign, err := s.SaveAITurn(ctx, other.ID, &id, "chat", "чужой", nil, turn)
+	if err != nil || foreign == id {
+		t.Fatalf("foreign id must not be reused: %v", err)
+	}
+	if _, msgs, _ := s.GetConversation(ctx, u.ID, id); len(msgs) != 4 {
+		t.Fatal("foreign turn leaked into the conversation")
+	}
+	draft, _ := s.SaveAITurn(ctx, u.ID, nil, "draft", "док", nil, turn)
+	if got, _ := s.SaveAITurn(ctx, u.ID, &draft, "chat", "в черновик", nil, turn); got == draft {
+		t.Fatal("chat must not be appended to a draft conversation")
+	}
+	_ = s.DeleteConversation(ctx, u.ID, id)
+	if got, err := s.SaveAITurn(ctx, u.ID, &id, "chat", "после удаления", nil, turn); err != nil || got == id {
+		t.Fatalf("deleted id: %v %v", err, got)
+	}
+}

@@ -55,8 +55,13 @@ func TestAIChatHistoryForUsers(t *testing.T) {
 	if r := o.do("GET", "/ai/conversations/"+id, nil); r.Code != 404 {
 		t.Fatalf("foreign read: %d", r.Code)
 	}
-	if r := chatIn(o, "вопрос про отпуск", id); r.Code != 404 {
+	// A foreign id starts the other user's own conversation, nothing leaks.
+	if r := chatIn(o, "вопрос про отпуск", id); r.Code != 200 || convIDRe.FindStringSubmatch(r.Body)[1] == id {
 		t.Fatalf("foreign continue: %d %s", r.Code, r.Body)
+	}
+	c.do("GET", "/ai/conversations/"+id, nil).JSON(t, &got)
+	if len(got.Messages) != 4 {
+		t.Fatalf("foreign turn leaked: %d messages", len(got.Messages))
 	}
 
 	if r := c.do("DELETE", "/ai/conversations/"+id, nil); r.Code != 204 {
@@ -65,6 +70,11 @@ func TestAIChatHistoryForUsers(t *testing.T) {
 	c.do("GET", "/ai/conversations", nil).JSON(t, &list)
 	if len(list.Conversations) != 0 {
 		t.Fatalf("after delete: %+v", list)
+	}
+	// The chat keeps working with the deleted id: a new conversation starts.
+	r = chatIn(c, "Сколько дней отпуска?", id)
+	if m := convIDRe.FindStringSubmatch(r.Body); r.Code != 200 || m == nil || m[1] == id {
+		t.Fatalf("after delete the chat must not get stuck: %d %s", r.Code, r.Body)
 	}
 }
 

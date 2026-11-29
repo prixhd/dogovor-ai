@@ -284,8 +284,15 @@ func (s *Server) previewDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	var data tmpl.Data
 	_ = json.Unmarshal(doc.Data, &data)
+	rendered := tmpl.Render(t, data, req.Edits)
+	out := map[string]any{"document": rendered}
+	if doc.TemplateSlug == "" {
+		// AI-drafted text: every cited article is checked against the norms base,
+		// so an invented one shows up as «не подтверждено».
+		out["citations"] = s.AI.Knowledge.Citations(rendered.Text())
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"document": tmpl.Render(t, data, req.Edits)})
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 // storeErr maps store errors to HTTP; returns true if a response was written.

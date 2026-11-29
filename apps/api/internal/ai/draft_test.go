@@ -20,14 +20,18 @@ func TestParseDraft(t *testing.T) {
 		t.Fatalf("blocks: %+v", blocks)
 	}
 	for name, bad := range map[string]string{
-		"not json":     "Не могу составить документ",
-		"no blocks":    `{"title":"Т","blocks":[]}`,
-		"placeholder":  `{"title":"Т","blocks":[{"style":"title","text":"Т"},{"style":"clause","text":"{{x}}"},{"style":"para","text":"п"}]}`,
-		"bad style":    `{"title":"Т","blocks":[{"style":"title","text":"Т"},{"style":"table","text":"x"},{"style":"para","text":"п"}]}`,
+		"not json":  "Не могу составить документ",
+		"no blocks": `{"title":"Т","blocks":[]}`,
+		"bad style": `{"title":"Т","blocks":[{"style":"title","text":"Т"},{"style":"table","text":"x"},{"style":"para","text":"п"}]}`,
 	} {
 		if _, _, err := ParseDraft(bad); err == nil {
 			t.Errorf("%s: want error", name)
 		}
+	}
+	// Placeholder braces from the model (or echoed from the description) are
+	// neutralised instead of failing the whole draft.
+	if _, blocks, err := ParseDraft(`{"title":"Т","blocks":[{"style":"title","text":"Т"},{"style":"clause","text":"Цена {{x}}"},{"style":"para","text":"п"}]}`); err != nil || strings.Contains(blocks[1].Text, "{{") {
+		t.Fatalf("braces: %v %+v", err, blocks)
 	}
 	// A missing title falls back to the first title block.
 	if title, _, err := ParseDraft(`{"blocks":[{"style":"title","text":"ДОВЕРЕННОСТЬ"},{"style":"clause","text":"а"},{"style":"para","text":"б"}]}`); err != nil || title != "Доверенность" {

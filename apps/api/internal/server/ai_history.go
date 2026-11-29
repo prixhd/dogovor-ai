@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -54,7 +55,8 @@ func (s *Server) deleteConversation(w http.ResponseWriter, r *http.Request) {
 
 // convTitle is the first line of the question, at most 80 characters.
 func convTitle(q string) string {
-	r := []rune(q)
+	q, _, _ = strings.Cut(strings.TrimSpace(q), "\n")
+	r := []rune(strings.TrimSpace(q))
 	if len(r) > 80 {
 		return string(r[:79]) + "…"
 	}

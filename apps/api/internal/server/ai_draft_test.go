@@ -20,7 +20,10 @@ type draftResp struct {
 		ID, Title, TemplateSlug string
 		Body                    []struct{ ID, Style, Text string }
 	}
-	Citations      []struct{ Ref string; Verified bool }
+	Citations []struct {
+		Ref      string
+		Verified bool
+	}
 	ConversationID string
 	Remaining      int
 }
@@ -56,7 +59,9 @@ func TestAIDraftCreatesDocument(t *testing.T) {
 	}
 
 	// The document is in the cabinet list and the draft is in history.
-	var list struct{ Documents []struct{ ID, TemplateTitle string } }
+	var list struct {
+		Documents []struct{ ID, TemplateTitle string }
+	}
 	c.do("GET", "/documents", nil).JSON(t, &list)
 	found := false
 	for _, x := range list.Documents {
@@ -77,11 +82,15 @@ func TestAIDraftCreatesDocument(t *testing.T) {
 	// Preview, edits, AI edits and DOCX work without a template.
 	id := d.Document.ID
 	var pv struct {
-		Document struct{ Blocks []struct{ ID, Num string } }
+		Document  struct{ Blocks []struct{ ID, Num string } }
+		Citations []struct {
+			Ref      string
+			Verified bool
+		}
 	}
 	c.do("POST", "/documents/"+id+"/preview", map[string]any{"edits": map[string]any{}}).JSON(t, &pv)
-	if len(pv.Document.Blocks) < 6 {
-		t.Fatalf("preview: %+v", pv)
+	if len(pv.Document.Blocks) < 6 || len(pv.Citations) == 0 {
+		t.Fatalf("preview with citations: %+v", pv)
 	}
 	edits := map[string]any{"replaced": map[string]string{"b5": "Предмет договора: хранение велосипеда в гараже."}}
 	if r := c.do("PATCH", "/documents/"+id, map[string]any{"edits": edits, "title": "Хранение велосипеда"}); r.Code != 200 {

@@ -148,8 +148,8 @@ type Document struct {
 	Edits           json.RawMessage `json:"edits"`
 	// Body holds the blocks of an AI-drafted document (no template).
 	Body      json.RawMessage `json:"body,omitempty"`
-	CreatedAt       time.Time       `json:"createdAt"`
-	UpdatedAt       time.Time       `json:"updatedAt"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
 }
 
 const docCols = "id, template_slug, template_version, title, data, edits, body, created_at, updated_at"
@@ -186,7 +186,9 @@ func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *
 
 // ListDocuments returns the owner's documents, newest first.
 func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+docCols+` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
+	// The list does not need the blocks of AI documents.
+	cols := strings.Replace(docCols, "body", "NULL::jsonb", 1)
+	rows, err := s.DB.Query(ctx, `SELECT `+cols+` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
 	if err != nil {
 		return nil, err
 	}
