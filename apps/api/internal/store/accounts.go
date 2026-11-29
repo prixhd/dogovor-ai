@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,10 @@ const (
 func (s *Store) IssueEmailToken(ctx context.Context, userID uuid.UUID, kind string, ttl time.Duration) (string, error) {
 	token := auth.NewToken()
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		// The user row lock serialises concurrent requests: one valid link at a time.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND kind = $2 AND used_at IS NULL`, userID, kind); err != nil {
 			return err
 		}
@@ -31,20 +36,36 @@ func (s *Store) IssueEmailToken(ctx context.Context, userID uuid.UUID, kind stri
 	return token, err
 }
 
-// useToken spends a valid token in tx and returns its user.
-func useToken(ctx context.Context, tx pgx.Tx, token, kind string) (uuid.UUID, error) {
+// useToken spends a valid token in tx and returns its user. With owner set,
+// only that user's token is accepted (and a foreign token is not spent).
+func useToken(ctx context.Context, tx pgx.Tx, token, kind string, owner uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `UPDATE email_tokens SET used_at = now()
-		WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now() RETURNING user_id`,
-		auth.HashToken(token), kind).Scan(&id)
+		WHERE token_hash = $1 AND kind = $2 AND used_at IS NULL AND expires_at > now() AND ($3::uuid IS NULL OR user_id = $3)
+		RETURNING user_id`, auth.HashToken(token), kind, nullUUID(owner)).Scan(&id)
 	return id, notFound(err)
 }
 
-// VerifyEmail confirms the address of the token's user.
-func (s *Store) VerifyEmail(ctx context.Context, token string) (User, error) {
+func nullUUID(id uuid.UUID) any {
+	if id == uuid.Nil {
+		return nil
+	}
+	return id
+}
+
+// TokenUser returns the user of a valid, unused token without spending it.
+func (s *Store) TokenUser(ctx context.Context, token, kind string) (User, error) {
+	return scanUser(s.DB.QueryRow(ctx, `SELECT `+prefixed("u.", userCols)+` FROM email_tokens t JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1 AND t.kind = $2 AND t.used_at IS NULL AND t.expires_at > now()`, auth.HashToken(token), kind))
+}
+
+// VerifyEmail confirms the address of the signed-in user with a link sent
+// to that user: opening someone else's link (or a mail scanner following it)
+// confirms nothing.
+func (s *Store) VerifyEmail(ctx context.Context, token string, userID uuid.UUID) (User, error) {
 	var u User
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		id, err := useToken(ctx, tx, token, TokenVerify)
+		id, err := useToken(ctx, tx, token, TokenVerify, userID)
 		if err != nil {
 			return err
 		}
@@ -59,7 +80,7 @@ func (s *Store) VerifyEmail(ctx context.Context, token string) (User, error) {
 func (s *Store) ResetPassword(ctx context.Context, token, hash string) (User, error) {
 	var u User
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		id, err := useToken(ctx, tx, token, TokenReset)
+		id, err := useToken(ctx, tx, token, TokenReset, uuid.Nil)
 		if err != nil {
 			return err
 		}
@@ -87,6 +108,16 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error 
 // counters are removed here. The audit log keeps entries without the actor.
 func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&exists); err != nil {
+			return notFound(err)
+		}
+		// Logged in the same transaction; the entry keeps no address and its
+		// actor becomes empty with the account.
+		if _, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, 'user.delete', $3, '{}')`,
+			newID(), userID, userID.String()); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM usage_counters WHERE subject = $1`, "user:"+userID.String()); err != nil {
 			return err
 		}
@@ -99,7 +130,7 @@ func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 }
 
 // CleanupResult counts what Cleanup removed.
-type CleanupResult struct{ Sessions, Tokens, Counters int64 }
+type CleanupResult struct{ Sessions, Tokens, Counters, Buckets int64 }
 
 // Cleanup removes expired sessions, spent or expired email tokens and quota
 // counters older than 90 days.
@@ -120,5 +151,21 @@ func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return r, err
 	}
 	r.Counters = tag.RowsAffected()
+	// Rate-limit windows older than a day (Hit also trims them, but only
+	// while traffic comes).
+	tag, err = s.DB.Exec(ctx, `DELETE FROM rate_buckets WHERE bucket < extract(epoch FROM now())::bigint - $1`, rateKeep)
+	if err != nil {
+		return r, err
+	}
+	r.Buckets = tag.RowsAffected()
 	return r, nil
+}
+
+// prefixed qualifies a comma-separated column list with a table alias.
+func prefixed(alias, cols string) string {
+	parts := strings.Split(cols, ", ")
+	for i, p := range parts {
+		parts[i] = alias + p
+	}
+	return strings.Join(parts, ", ")
 }

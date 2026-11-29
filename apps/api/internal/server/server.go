@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -39,6 +40,10 @@ type Server struct {
 	MFA *mfa.Sealer
 	// Mailer sends confirmation and password-reset emails (nil: not configured).
 	Mailer mail.Mailer
+	// Background emails: bounded by mailSem, awaited at shutdown through bg.
+	mailOnce sync.Once
+	mailSem  chan struct{}
+	bg       sync.WaitGroup
 }
 
 // Router builds the chi router with all routes.
@@ -78,7 +83,6 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/register", s.register)
 		r.Post("/auth/login", s.login)
 		r.Post("/auth/logout", s.logout)
-		r.Post("/auth/verify", s.verifyEmail)
 		r.Post("/auth/password/forgot", s.forgotPassword)
 		r.Post("/auth/password/reset", s.resetPassword)
 		r.Get("/auth/yandex/start", s.yandexStart)
@@ -101,6 +105,7 @@ func (s *Server) Router() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)
+			r.Post("/auth/verify", s.verifyEmail)
 			r.Post("/auth/verify/resend", s.resendVerification)
 			r.Post("/auth/logout-all", s.logoutEverywhere)
 			r.Delete("/auth/account", s.deleteAccount)

@@ -11,8 +11,8 @@ import (
 
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
-	"github.com/dogovor-ai/api/internal/validate"
 )
 
 type credentials struct {
@@ -69,8 +69,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fieldErrs := map[string]string{}
-	if validate.Email(c.Email) != nil || len(c.Email) > 254 {
-		fieldErrs["email"] = "Введите корректный адрес почты"
+	if !validEmail(c.Email) {
+		fieldErrs["email"] = "Введите корректный адрес почты латиницей"
 	}
 	if err := auth.CheckPasswordPolicy(c.Password); err != nil {
 		fieldErrs["password"] = capitalize(err.Error())
@@ -99,10 +99,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	// The account works right away; downloads wait for the confirmation.
-	if err := s.sendVerification(r.Context(), u); err != nil {
-		s.Log.Warn("confirmation email not sent at registration")
-	}
+	// The account works right away; downloads wait for the confirmation. The
+	// email goes in the background: a slow SMTP must not stall sign-up.
+	s.sendLater(func(ctx context.Context) (mail.Message, bool) {
+		m, err := s.verificationMail(ctx, u)
+		return m, err == nil
+	})
 	s.startSession(w, r, u)
 }
 
@@ -114,7 +116,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
 	if !s.limit(w, r, "login-ip:"+ip, 30, 15*time.Minute) ||
-		!s.limit(w, r, "login-email:"+store.NormalizeEmail(c.Email), 10, 15*time.Minute) {
+		!s.limit(w, r, "login-email:"+emailKey(c.Email), 10, 15*time.Minute) {
 		return
 	}
 	u, err := s.Store.UserByEmail(r.Context(), c.Email)
@@ -242,12 +244,13 @@ func (s *Server) yandexCallback(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = info.DisplayName
 	}
-	u, err := s.Store.UpsertYandexUser(r.Context(), info.ID, info.DefaultEmail, name)
+	u, event, err := s.Store.UpsertYandexUser(r.Context(), info.ID, info.DefaultEmail, name)
 	if err != nil {
 		s.Log.Error("yandex upsert", "err", err)
 		fail()
 		return
 	}
+	s.reportYandexLink(r.Context(), u, event)
 	if u.BlockedAt != nil {
 		http.Redirect(w, r, s.Cfg.AppURL+"/login?error=blocked", http.StatusFound)
 		return

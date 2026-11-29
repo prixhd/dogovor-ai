@@ -2,8 +2,13 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"net"
 	"net/http"
+	"net/textproto"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +28,40 @@ const (
 
 const msgBadLink = "Ссылка недействительна или устарела. Запросите новую"
 
+// reauthWindow: deleting an account without a password needs a sign-in
+// this recent.
+const reauthWindow = 10 * time.Minute
+
+// selfResetAllowed: staff without an enrolled second factor cannot reset
+// their password by email — whoever reads their mailbox could otherwise set
+// a password and enrol their own authenticator. An administrator helps them.
+func (s *Server) selfResetAllowed(ctx context.Context, u store.User) bool {
+	if !isStaff(u.Role) {
+		return true
+	}
+	m, err := s.Store.MFAByUser(ctx, u.ID)
+	return err == nil && m.EnabledAt != nil
+}
+
+// validEmail accepts plain ASCII addresses: confirmation mail to addresses
+// with non-Latin parts (e.g. .рф) cannot be delivered yet.
+func validEmail(e string) bool {
+	e = strings.TrimSpace(e)
+	for _, c := range e {
+		if c > 127 {
+			return false
+		}
+	}
+	return validate.Email(e) == nil && len(e) <= 254
+}
+
+// emailKey is the rate-limit key part for an address: a hash, so the
+// counters table holds no addresses.
+func emailKey(e string) string {
+	h := sha256.Sum256([]byte(store.NormalizeEmail(e)))
+	return hex.EncodeToString(h[:12])
+}
+
 // newMailer builds the SMTP mailer. Without SMTP_HOST a real deployment
 // (Secure cookies) refuses to start; locally mail is simply not sent.
 func newMailer(cfg config.Config) (mail.Mailer, error) {
@@ -32,11 +71,66 @@ func newMailer(cfg config.Config) (mail.Mailer, error) {
 		}
 		return nil, nil
 	}
+	if cfg.CookieSecure && cfg.SMTPTLS == "none" {
+		return nil, errors.New("SMTP_TLS=none is for the local Mailpit only; use starttls or tls")
+	}
 	return mail.NewSMTP(mail.Config{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, TLS: cfg.SMTPTLS})
+}
+
+// mailSlots bounds concurrent background emails (a flood of «forgot
+// password» requests must not pile up goroutines).
+const mailSlots = 8
+
+// sendLater sends an email in the background so the request does not wait
+// for SMTP; when all slots are busy the email is dropped and logged.
+func (s *Server) sendLater(build func(ctx context.Context) (mail.Message, bool)) {
+	s.mailOnce.Do(func() { s.mailSem = make(chan struct{}, mailSlots) })
+	select {
+	case s.mailSem <- struct{}{}:
+	default:
+		s.Log.Warn("email dropped: too many pending emails")
+		return
+	}
+	s.bg.Add(1)
+	go func() {
+		defer func() { <-s.mailSem; s.bg.Done() }()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if m, ok := build(ctx); ok {
+			_ = s.send(ctx, m)
+		}
+	}()
+}
+
+// WaitBackground waits (up to the timeout) for background emails at shutdown.
+func (s *Server) WaitBackground(timeout time.Duration) {
+	done := make(chan struct{})
+	go func() { s.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
+}
+
+// mailErrKind names an SMTP failure without its text: server replies can
+// quote the recipient's address, which must not reach the log.
+func mailErrKind(err error) string {
+	var ne net.Error
+	var te *textproto.Error
+	switch {
+	case errors.As(err, &ne):
+		return "network"
+	case errors.As(err, &te):
+		return "smtp " + strconv.Itoa(te.Code)
+	}
+	return "other"
 }
 
 // send delivers an email; the address and text never reach the log.
 func (s *Server) send(ctx context.Context, m mail.Message) error {
+	if strings.HasSuffix(m.To, ".invalid") { // placeholder of a Yandex account without an address
+		return errors.New("no address")
+	}
 	if s.Mailer == nil {
 		s.Log.Warn("email not sent: SMTP is not configured")
 		return errors.New("mail not configured")
@@ -44,7 +138,7 @@ func (s *Server) send(ctx context.Context, m mail.Message) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := s.Mailer.Send(ctx, m); err != nil {
-		s.Log.Error("email not sent", "err", err)
+		s.Log.Error("email not sent", "reason", mailErrKind(err))
 		return err
 	}
 	return nil
@@ -54,15 +148,48 @@ func (s *Server) link(path, token string) string {
 	return strings.TrimRight(s.Cfg.AppURL, "/") + path + "?token=" + token
 }
 
-// sendVerification issues a confirmation link and emails it.
-func (s *Server) sendVerification(ctx context.Context, u store.User) error {
+// verificationMail issues a confirmation link and builds its email.
+func (s *Server) verificationMail(ctx context.Context, u store.User) (mail.Message, error) {
 	tok, err := s.Store.IssueEmailToken(ctx, u.ID, store.TokenVerify, verifyTTL)
+	if err != nil {
+		return mail.Message{}, err
+	}
+	return mail.Message{To: u.Email, Subject: "Подтвердите почту на договор.ai", Text: "Здравствуйте!\n\n" +
+		"Чтобы подтвердить адрес и скачивать документы, войдите в аккаунт и откройте ссылку:\n" + s.link("/verify", tok) + "\n\n" +
+		"Ссылка действует 24 часа. Если вы не регистрировались на договор.ai, просто удалите это письмо.\n"}, nil
+}
+
+// sendVerification issues a confirmation link and emails it now.
+func (s *Server) sendVerification(ctx context.Context, u store.User) error {
+	m, err := s.verificationMail(ctx, u)
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, mail.Message{To: u.Email, Subject: "Подтвердите почту на договор.ai", Text: "Здравствуйте!\n\n" +
-		"Чтобы подтвердить адрес и скачивать документы, откройте ссылку:\n" + s.link("/verify", tok) + "\n\n" +
-		"Ссылка действует 24 часа. Если вы не регистрировались на договор.ai, просто удалите это письмо.\n"})
+	return s.send(ctx, m)
+}
+
+// reportYandexLink records a new link of Yandex ID to an existing account
+// and tells the owner by email: a silent change of sign-in methods would hide
+// a takeover.
+func (s *Server) reportYandexLink(ctx context.Context, u store.User, event string) {
+	var text string
+	switch event {
+	case store.YandexLinked:
+		text = "К вашему аккаунту на договор.ai привязан вход через Яндекс ID. Если это были не вы, смените пароль и напишите в поддержку.\n"
+	case store.YandexTakeover:
+		text = "Вы вошли через Яндекс ID. На этот адрес был зарегистрирован аккаунт без подтверждения почты; теперь он ваш. " +
+			"Пароль, заданный при той регистрации, больше не действует, все её сеансы завершены. " +
+			"Если документы и карточки в аккаунте создавали не вы, удалите их в кабинете. Задать пароль можно через «Забыли пароль?».\n"
+	default:
+		return
+	}
+	if err := s.Store.AddAudit(ctx, u.ID, "user.yandex_"+event, u.ID.String(), nil); err != nil {
+		s.Log.Error("audit yandex link", "err", err)
+	}
+	to := u.Email
+	s.sendLater(func(context.Context) (mail.Message, bool) {
+		return mail.Message{To: to, Subject: "Вход через Яндекс ID на договор.ai", Text: "Здравствуйте!\n\n" + text}, true
+	})
 }
 
 func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
@@ -95,9 +222,9 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.TrustProxy), 30, 15*time.Minute) {
 		return
 	}
-	u, err := s.Store.VerifyEmail(r.Context(), req.Token)
+	u, err := s.Store.VerifyEmail(r.Context(), req.Token, sessionFrom(r).User.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		httpx.Error(w, http.StatusBadRequest, "bad_token", msgBadLink)
+		httpx.Error(w, http.StatusBadRequest, "bad_token", "Ссылка устарела, уже использована или пришла для другого аккаунта. Войдите в аккаунт, на который пришло письмо")
 		return
 	} else if err != nil {
 		s.fail(w, err)
@@ -119,31 +246,30 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	if validate.Email(strings.TrimSpace(req.Email)) != nil {
+	if !validEmail(req.Email) {
 		// Says nothing about accounts: only that the address is malformed.
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": map[string]string{"email": "Введите корректный адрес почты"}})
 		return
 	}
 	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
-	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+store.NormalizeEmail(req.Email), 3, time.Hour) {
+	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
 		return
 	}
-	go func(email string) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
+	email := req.Email
+	s.sendLater(func(ctx context.Context) (mail.Message, bool) {
 		u, err := s.Store.UserByEmail(ctx, email)
-		if err != nil || u.BlockedAt != nil {
-			return
+		if err != nil || u.BlockedAt != nil || !s.selfResetAllowed(ctx, u) {
+			return mail.Message{}, false
 		}
 		tok, err := s.Store.IssueEmailToken(ctx, u.ID, store.TokenReset, resetTTL)
 		if err != nil {
 			s.Log.Error("reset token", "err", err)
-			return
+			return mail.Message{}, false
 		}
-		_ = s.send(ctx, mail.Message{To: u.Email, Subject: "Сброс пароля на договор.ai", Text: "Здравствуйте!\n\n" +
+		return mail.Message{To: u.Email, Subject: "Сброс пароля на договор.ai", Text: "Здравствуйте!\n\n" +
 			"Чтобы задать новый пароль, откройте ссылку:\n" + s.link("/reset", tok) + "\n\n" +
-			"Ссылка действует 1 час. Если вы не просили сбросить пароль, ничего не делайте: старый пароль продолжит работать.\n"})
-	}(req.Email)
+			"Ссылка действует 1 час. Если вы не просили сбросить пароль, ничего не делайте: старый пароль продолжит работать.\n"}, true
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -158,6 +284,10 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := auth.CheckPasswordPolicy(req.Password); err != nil {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": map[string]string{"password": capitalize(err.Error())}})
+		return
+	}
+	if u, err := s.Store.TokenUser(r.Context(), req.Token, store.TokenReset); err == nil && !s.selfResetAllowed(r.Context(), u) {
+		httpx.Error(w, http.StatusForbidden, "staff_reset", "Пароль сотрудника без двухфакторного входа меняет администратор: обратитесь к нему")
 		return
 	}
 	hash, err := auth.HashPassword(req.Password)
@@ -211,13 +341,9 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 			httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Неверный пароль", "fields": map[string]string{"password": "Неверный пароль"}})
 			return
 		}
-	} else if store.NormalizeEmail(req.Email) != u.Email {
-		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Введите адрес своей почты", "fields": map[string]string{"email": "Адрес не совпадает с адресом аккаунта"}})
-		return
-	}
-	// The entry keeps no address; its actor becomes empty with the account.
-	if err := s.Store.AddAudit(r.Context(), u.ID, "user.delete", u.ID.String(), nil); err != nil {
-		s.fail(w, err)
+	} else if time.Since(sessionFrom(r).CreatedAt) > reauthWindow {
+		// No password to ask: a fresh Yandex sign-in proves the owner.
+		httpx.Error(w, http.StatusForbidden, "reauth", "Войдите через Яндекс ещё раз и сразу удалите аккаунт: так мы убедимся, что это вы")
 		return
 	}
 	if err := s.Store.DeleteAccount(r.Context(), u.ID); err != nil {

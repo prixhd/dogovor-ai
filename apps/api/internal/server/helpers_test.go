@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -144,11 +145,15 @@ func (c *client) mailTo(to string) mail.Message {
 	if !ok {
 		c.t.Fatal("no test mailer for this server")
 	}
-	m, ok := v.(*mail.Memory).Last(to)
-	if !ok {
-		c.t.Fatalf("no email to %s", to)
+	// Emails go out in the background: wait a little for them.
+	for i := 0; i < 250; i++ {
+		if m, ok := v.(*mail.Memory).Last(to); ok {
+			return m
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	return m
+	c.t.Fatalf("no email to %s", to)
+	return mail.Message{}
 }
 
 // tokenIn extracts the token of the link in an email.

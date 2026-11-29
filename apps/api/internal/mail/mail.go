@@ -137,6 +137,7 @@ func build(from string, msg Message, now time.Time) ([]byte, error) {
 	h("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	h("Date", now.Format(time.RFC1123Z))
 	h("Message-ID", "<"+hex.EncodeToString(id)+"@"+domain+">")
+	h("Auto-Submitted", "auto-generated")
 	h("MIME-Version", "1.0")
 	h("Content-Type", "text/plain; charset=utf-8")
 	h("Content-Transfer-Encoding", "quoted-printable")

@@ -85,14 +85,28 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
 	return scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE email = $1`, NormalizeEmail(email)))
 }
 
-// UpsertYandexUser links or creates an account for a Yandex ID login.
-func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name string) (User, error) {
+// Yandex sign-in outcomes the caller reports to the owner and the audit log.
+const (
+	YandexExisting = ""         // the Yandex ID was already linked
+	YandexCreated  = "created"  // a new account
+	YandexLinked   = "linked"   // linked to a confirmed account with the same address
+	YandexTakeover = "takeover" // an unconfirmed account with the address: password and sessions dropped
+)
+
+// PlaceholderEmail is the address of a Yandex account that has none; the
+// reserved .invalid zone guarantees no mail ever goes there.
+func PlaceholderEmail(yandexID string) string { return "yandex-" + yandexID + "@users.invalid" }
+
+// UpsertYandexUser links or creates an account for a Yandex ID login and
+// says what happened.
+func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name string) (User, string, error) {
 	email = NormalizeEmail(email)
 	if u, err := scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE yandex_id = $1`, yandexID)); err == nil {
-		return u, nil
+		return u, YandexExisting, nil
 	}
 	if email != "" {
 		var u User
+		event := YandexLinked
 		err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 			cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE email = $1 AND yandex_id IS NULL FOR UPDATE`, email))
 			if err != nil {
@@ -106,6 +120,7 @@ func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name stri
 			// Someone registered this address without confirming it. The real
 			// owner (proved by Yandex) takes the account over: the unknown
 			// password and every session of that registration stop working.
+			event = YandexTakeover
 			if u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2, password_hash = NULL, email_verified_at = now()
 				WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID)); err != nil {
 				return err
@@ -117,18 +132,19 @@ func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name stri
 			return err
 		})
 		if err == nil {
-			return u, nil
+			return u, event, nil
 		}
 		if !errors.Is(err, ErrNotFound) {
-			return User{}, err
+			return User{}, "", err
 		}
 	}
 	if email == "" {
-		email = "yandex-" + yandexID + "@users.dogovor.ai"
+		email = PlaceholderEmail(yandexID)
 	}
-	return scanUser(s.DB.QueryRow(ctx,
+	u, err := scanUser(s.DB.QueryRow(ctx,
 		`INSERT INTO users (id, email, name, yandex_id, email_verified_at, terms_accepted_at) VALUES ($1, $2, $3, $4, now(), now()) RETURNING `+userCols,
 		newID(), email, name, yandexID))
+	return u, YandexCreated, err
 }
 
 // ---------- sessions ----------
@@ -146,6 +162,8 @@ type Session struct {
 	MFAAt *time.Time
 	// MFAEnrolled is true when the user has an enabled second factor.
 	MFAEnrolled bool
+	// CreatedAt is when the session started (a fresh sign-in).
+	CreatedAt time.Time
 }
 
 // CreateSession issues a new session and returns the raw token and CSRF token.
@@ -160,10 +178,10 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
 	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at, s.csrf_token, s.token_hash, s.mfa_at,
-		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
+		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL), s.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled)
+		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled, &sess.CreatedAt)
 	return sess, notFound(err)
 }
 

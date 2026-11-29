@@ -55,5 +55,6 @@ func run(log *slog.Logger) error {
 	if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	srv.WaitBackground(20 * time.Second) // let pending emails go out
 	return nil
 }

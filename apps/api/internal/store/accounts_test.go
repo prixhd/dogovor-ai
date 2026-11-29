@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,17 +22,24 @@ func TestEmailTokensVerifyAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.VerifyEmail(ctx, old); !errors.Is(err, ErrNotFound) {
+	if _, err := s.VerifyEmail(ctx, old, u.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("an earlier link still works")
 	}
-	if _, err := s.VerifyEmail(ctx, "forged"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.VerifyEmail(ctx, "forged", u.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("forged token accepted")
 	}
-	got, err := s.VerifyEmail(ctx, tok)
+	other := newUser(t, s)
+	if _, err := s.VerifyEmail(ctx, tok, other.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("another user confirmed with this link")
+	}
+	if tu, err := s.TokenUser(ctx, tok, TokenVerify); err != nil || tu.ID != u.ID {
+		t.Fatalf("a foreign attempt spent the token: %v", err)
+	}
+	got, err := s.VerifyEmail(ctx, tok, u.ID)
 	if err != nil || got.EmailVerifiedAt == nil {
 		t.Fatalf("verify: %+v %v", got, err)
 	}
-	if _, err := s.VerifyEmail(ctx, tok); !errors.Is(err, ErrNotFound) {
+	if _, err := s.VerifyEmail(ctx, tok, u.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("token used twice")
 	}
 	if _, err := s.ResetPassword(ctx, tok, "h"); !errors.Is(err, ErrNotFound) {
@@ -59,9 +67,9 @@ func TestYandexTakesOverUnconfirmedAccount(t *testing.T) {
 	email := uniqueEmail()
 	squatter, _ := s.CreateUser(ctx, email, "Чужой", "attacker-hash") // new accounts start unconfirmed
 	sess, _, _ := s.CreateSession(ctx, squatter.ID)
-	u, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email, "Владелец")
-	if err != nil {
-		t.Fatal(err)
+	u, event, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email, "Владелец")
+	if err != nil || event != YandexTakeover {
+		t.Fatalf("takeover: %q %v", event, err)
 	}
 	if u.ID != squatter.ID || u.PasswordHash != nil || u.EmailVerifiedAt == nil {
 		t.Fatalf("takeover: %+v", u)
@@ -75,8 +83,8 @@ func TestYandexTakesOverUnconfirmedAccount(t *testing.T) {
 	owner, _ := s.CreateUser(ctx, email2, "Анна", "hash")
 	_, _ = s.DB.Exec(ctx, `UPDATE users SET email_verified_at = now() WHERE id = $1`, owner.ID)
 	keep, _, _ := s.CreateSession(ctx, owner.ID)
-	u, err = s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email2, "Анна")
-	if err != nil || u.ID != owner.ID || u.PasswordHash == nil {
+	u, event, err = s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email2, "Анна")
+	if err != nil || event != YandexLinked || u.ID != owner.ID || u.PasswordHash == nil {
 		t.Fatalf("link: %+v %v", u, err)
 	}
 	if _, err := s.SessionByToken(ctx, keep); err != nil {
@@ -84,9 +92,13 @@ func TestYandexTakesOverUnconfirmedAccount(t *testing.T) {
 	}
 
 	// A new Yandex user is confirmed and has accepted the terms.
-	n, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), uniqueEmail(), "Новый")
-	if err != nil || n.EmailVerifiedAt == nil {
-		t.Fatalf("new: %+v %v", n, err)
+	n, event, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), uniqueEmail(), "Новый")
+	if err != nil || event != YandexCreated || n.EmailVerifiedAt == nil {
+		t.Fatalf("new: %+v %q %v", n, event, err)
+	}
+	none, _, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), "", "Без почты")
+	if err != nil || !strings.HasSuffix(none.Email, "@users.invalid") {
+		t.Fatalf("no address: %+v %v", none, err)
 	}
 }
 

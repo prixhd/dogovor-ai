@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -189,5 +192,134 @@ func TestMailerRequiredOnServers(t *testing.T) {
 	}
 	if _, err := newMailer(config.Config{SMTPHost: "smtp.test", SMTPPort: "587", SMTPFrom: "no-reply@dogovor.test", SMTPTLS: "starttls"}); err != nil {
 		t.Fatalf("valid SMTP: %v", err)
+	}
+}
+
+func TestVerifyOnlyByTheTokensOwner(t *testing.T) {
+	ts, _ := newTestServer(t)
+	victim := newClient(t, ts)
+	email := victim.registerUnverified()
+	tok := tokenIn(t, victim.mailTo(email))
+	anon := newClient(t, ts)
+	if r := anon.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 401 {
+		t.Fatalf("anonymous confirmation: %d", r.Code)
+	}
+	attacker := newClient(t, ts)
+	attacker.registerUnverified()
+	if r := attacker.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 400 {
+		t.Fatalf("someone else's link confirmed: %d", r.Code)
+	}
+	// The foreign attempt did not spend the link.
+	if r := victim.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 200 {
+		t.Fatalf("owner after a foreign attempt: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestStaffWithout2FACannotResetByEmail(t *testing.T) {
+	ts, s := newTestServer(t)
+	staff := newClient(t, ts)
+	email, _ := asRoleNoMFA(t, s, staff, store.RoleLawyer)
+	anon := newClient(t, ts)
+	before := len(s.Mailer.(*mail.Memory).Sent)
+	if r := anon.do("POST", "/auth/password/forgot", map[string]string{"email": email}); r.Code != 204 {
+		t.Fatalf("forgot: %d", r.Code)
+	}
+	time.Sleep(300 * time.Millisecond)
+	for _, m := range s.Mailer.(*mail.Memory).Sent[before:] {
+		if m.To == email {
+			t.Fatal("reset link sent to staff without 2FA")
+		}
+	}
+	// A link issued anyway (e.g. before a promotion) is refused too.
+	u, _ := s.Store.UserByEmail(context.Background(), email)
+	tok, _ := s.Store.IssueEmailToken(context.Background(), u.ID, store.TokenReset, time.Hour)
+	if r := anon.do("POST", "/auth/password/reset", map[string]string{"token": tok, "password": "новый-пароль-юриста"}); r.Code != 403 {
+		t.Fatalf("staff reset: %d", r.Code)
+	}
+	// With 2FA enrolled the email path is open again (2FA still guards the admin area).
+	enrolMFA(t, staff)
+	if r := anon.do("POST", "/auth/password/reset", map[string]string{"token": tok, "password": "новый-пароль-юриста"}); r.Code != 204 {
+		t.Fatalf("staff with 2FA: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestYandexOnlyDeletionNeedsFreshSignIn(t *testing.T) {
+	ts, s := newTestServer(t)
+	c := newClient(t, ts)
+	email := c.register()
+	u, _ := s.Store.UserByEmail(context.Background(), email)
+	if _, err := s.DB.Exec(context.Background(), `UPDATE users SET password_hash = NULL WHERE id = $1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = s.DB.Exec(context.Background(), `UPDATE sessions SET created_at = now() - interval '1 hour' WHERE user_id = $1`, u.ID)
+	if r := c.do("DELETE", "/auth/account", map[string]string{"email": email}); r.Code != 403 || !strings.Contains(r.Body, "reauth") {
+		t.Fatalf("stale session: %d %s", r.Code, r.Body)
+	}
+	_, _ = s.DB.Exec(context.Background(), `UPDATE sessions SET created_at = now() WHERE user_id = $1`, u.ID)
+	if r := c.do("DELETE", "/auth/account", map[string]string{}); r.Code != 204 {
+		t.Fatalf("fresh session: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestEmailRulesAndPrivacyOfLimits(t *testing.T) {
+	ts, s := newTestServer(t)
+	c := newClient(t, ts)
+	r := c.do("POST", "/auth/register", map[string]any{"email": "анна@почта.рф", "password": testPassword, "consent": true})
+	if r.Code != 422 || !strings.Contains(r.Body, "латиницей") {
+		t.Fatalf("non-Latin address: %d %s", r.Code, r.Body)
+	}
+	email := uniqueEmail()
+	c.do("POST", "/auth/login", map[string]string{"email": email, "password": "x"})
+	var n int
+	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM rate_buckets WHERE key LIKE '%' || $1 || '%'`, email).Scan(&n)
+	if n != 0 {
+		t.Fatal("rate-limit keys hold the address")
+	}
+	if err := s.send(context.Background(), mail.Message{To: store.PlaceholderEmail("123"), Subject: "x", Text: "y"}); err == nil {
+		t.Fatal("mail sent to a placeholder address")
+	}
+	if _, err := newMailer(config.Config{CookieSecure: true, SMTPHost: "smtp.test", SMTPPort: "25", SMTPFrom: "a@b.ru", SMTPTLS: "none"}); err == nil {
+		t.Fatal("plaintext SMTP accepted on a server")
+	}
+}
+
+func TestYandexLinkIsReportedToTheOwner(t *testing.T) {
+	email := uniqueEmail()
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			_, _ = w.Write([]byte(`{"access_token":"tok"}`))
+		case "/info":
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": "ya-" + email, "default_email": email, "real_name": "Анна"})
+		}
+	}))
+	defer fake.Close()
+	ts, s := newTestServer(t, func(s *Server) {
+		s.Cfg.YandexClientID, s.Cfg.YandexClientSecret = "id", "secret"
+		s.Yandex = YandexEndpoints{Authorize: fake.URL + "/authorize", Token: fake.URL + "/token", Info: fake.URL + "/info"}
+	})
+	owner := newClient(t, ts)
+	r := owner.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "consent": true})
+	if r.Code != 200 {
+		t.Fatal(r.Body)
+	}
+	owner.confirmEmail(email)
+	y := newClient(t, ts)
+	loc := y.do("GET", "/auth/yandex/start", nil).Header.Get("Location")
+	y.do("GET", "/auth/yandex/callback?code=good&state="+loc[strings.Index(loc, "state=")+6:], nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if m, ok := s.Mailer.(*mail.Memory).Last(email); ok && strings.Contains(m.Subject, "Яндекс") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the owner was not told about the new Yandex link")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var n int
+	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM admin_audit a JOIN users u ON u.id::text = a.target WHERE a.action = 'user.yandex_linked' AND u.email = $1`, email).Scan(&n)
+	if n != 1 {
+		t.Fatalf("audit entries: %d", n)
 	}
 }
