@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, Check, ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
-import { HeroSearch } from "@/components/landing/HeroSearch";
-import { HeroSheet } from "@/components/landing/HeroSheet";
+import { ArrowRight, ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
+import { EntryCards } from "@/components/landing/EntryCards";
 import { Topic } from "@/components/landing/Topic";
-import { PublicChat } from "@/components/ai/PublicChat";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
@@ -25,24 +23,19 @@ export default async function Home() {
   const templates = await fetchCatalog();
   return (
     <>
-      {/* Hero */}
+      {/* First screen (brief): templates, AI and contract check at once */}
       <section className="relative overflow-hidden">
-        <div aria-hidden className="pointer-events-none absolute -top-40 right-[-10%] size-[620px] rounded-full bg-accent/10 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute left-[-15%] top-60 size-[480px] rounded-full bg-ai/10 blur-3xl" />
-        <div className="relative mx-auto grid max-w-[1240px] items-center gap-16 px-4 pb-24 pt-14 sm:px-6 md:pt-24 lg:grid-cols-[1.15fr_1fr] lg:pb-32">
-          <div className="flex flex-col items-start gap-7">
-            <span className="inline-flex animate-rise items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium shadow-soft">
-              <span className="size-2 rounded-full bg-success" /> Бесплатно · по российскому праву
-            </span>
-            <h1 className="animate-rise font-display text-[44px] font-extrabold leading-[1.02] tracking-[-0.035em] [animation-delay:.05s] sm:text-6xl lg:text-[68px]">
-              Договор за&nbsp;5&nbsp;минут, <span className="relative whitespace-nowrap text-accent">без юриста<svg aria-hidden viewBox="0 0 300 20" className="absolute -bottom-2 left-0 h-3 w-full"><path d="M3 14c60-9 180-14 294-6" stroke="currentColor" strokeWidth="5" fill="none" strokeLinecap="round" /></svg></span> и&nbsp;скуки
+        <div aria-hidden className="pointer-events-none absolute -top-48 right-[-10%] size-[560px] rounded-full bg-accent/10 blur-3xl" />
+        <div className="relative mx-auto flex max-w-[1240px] flex-col gap-7 px-4 pb-16 pt-8 sm:px-6 lg:pb-20 lg:pt-10">
+          <div className="flex flex-col gap-3">
+            <h1 className="animate-rise font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[56px]">
+              Юридические документы <span className="text-accent">за 5 минут</span>
             </h1>
-            <p className="max-w-xl animate-rise text-lg leading-relaxed text-text-2 [animation-delay:.1s] sm:text-xl">
-              Ответьте на простые вопросы, подставьте реквизиты из карточки, а ИИ подскажет нормы и предложит правки. Готовый документ скачается в Word.
+            <p className="max-w-2xl animate-rise text-lg text-text-2 [animation-delay:.05s]">
+              Составьте договор по анкете, спросите ИИ о нормах или проверьте готовый договор. Бесплатно, по российскому праву.
             </p>
-            <div className="w-full animate-rise [animation-delay:.15s]"><HeroSearch /></div>
           </div>
-          <HeroSheet />
+          <div className="animate-rise [animation-delay:.1s]"><EntryCards templates={templates} /></div>
         </div>
       </section>
 
@@ -94,29 +87,7 @@ export default async function Home() {
         </div>
       </Topic>
 
-      <Topic id="ai" num="02" title="ИИ-помощник" kicker="Подсказывает, но не решает за вас" dark>
-        <div className="grid items-start gap-12 lg:grid-cols-[1fr_1.1fr]">
-          <div className="flex flex-col gap-6">
-            <p className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-              Спросите про нормы или попросите сделать договор <span className="text-[#8fa2ff]">в&nbsp;пользу вашей стороны</span>.
-            </p>
-            <ul className="flex flex-col gap-4 text-white/75">
-              {[
-                "Ответы со ссылками на статьи ТК РФ и ГК РФ из нашей базы",
-                "Правки в виде подсвеченной разницы: принять или отклонить",
-                "Разбор реквизитов из вставленного текста по полям",
-                "Неподтверждённые ответы помечаются честно",
-              ].map((x) => (
-                <li key={x} className="flex gap-3"><Check className="mt-0.5 size-5 shrink-0 text-[#5fd3a0]" />{x}</li>
-              ))}
-            </ul>
-            <p className="text-sm text-white/45">ИИ помогает составить документ, но не заменяет консультацию юриста.</p>
-          </div>
-          <PublicChat />
-        </div>
-      </Topic>
-
-      <Topic id="security" num="03" title="Безопасность" kicker="Ваши данные остаются вашими">
+      <Topic id="security" num="02" title="Безопасность" kicker="Ваши данные остаются вашими">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             [Lock, "Шифрованные пароли", "Пароли хранятся только как хеш argon2id, сессии в защищённых cookie."],
@@ -142,7 +113,7 @@ export default async function Home() {
         </div>
       </Topic>
 
-      <Topic id="faq" num="04" title="Вопросы и ответы" kicker="Коротко о главном">
+      <Topic id="faq" num="03" title="Вопросы и ответы" kicker="Коротко о главном">
         <div className="mx-auto flex max-w-3xl flex-col gap-3">
           {faq.map(([q, a]) => (
             <details key={q} className="group rounded-2xl border border-line bg-surface px-6 shadow-soft open:shadow-lift">
