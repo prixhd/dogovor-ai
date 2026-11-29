@@ -9,7 +9,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ARG API_INTERNAL_URL=http://api:8080
 ENV NEXT_TELEMETRY_DISABLED=1 API_INTERNAL_URL=$API_INTERNAL_URL
-RUN npm run build
+# public/ may be empty, and git does not keep empty folders: a fresh clone has none.
+RUN mkdir -p public && npm run build
 
 FROM node:24-alpine
 WORKDIR /app

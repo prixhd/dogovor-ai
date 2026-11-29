@@ -22,7 +22,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with: { working-directory: apps/api, version: v2.14.0 }
       - name: govulncheck (known vulnerabilities in reachable code)
-        run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+        run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   web:
     runs-on: ubuntu-latest
     steps:
