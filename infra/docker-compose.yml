@@ -23,6 +23,8 @@ services:
       DATABASE_URL: postgres://dogovor:dogovor@postgres:5432/dogovor?sslmode=disable
       TEMPLATES_DIR: /app/templates
       KNOWLEDGE_DIR: /app/knowledge
+      UPLOADS_DIR: /app/uploads
+    volumes: ["uploads:/app/uploads"]
     depends_on: { postgres: { condition: service_healthy } }
     ports: ["127.0.0.1:8080:8080"]
 
@@ -38,3 +40,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:
