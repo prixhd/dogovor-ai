@@ -118,3 +118,13 @@ export function clauseInsertLine(body: string, cursorLine: number): number {
   const bodyStart = lines.findIndex((l) => /^body:/.test(l)) + 1;
   return bodyStart > 0 && cursorLine > bodyStart ? Math.min(cursorLine, lines.length) : lines.length;
 }
+
+/**
+ * Adds `hint: "…"` to a one-line body item ("- { id: …, style: …, … }").
+ * Returns null for lines that are not body items or already have a hint.
+ */
+export function addHintToLine(line: string): string | null {
+  const m = line.match(/^(\s*-\s*\{.*\bstyle:\s*[a-z]+.*?)\s*\}(\s*#.*)?$/);
+  if (!m || /\bhint:/.test(line)) return null;
+  return `${m[1]}, hint: "Пояснение для пользователя" }${m[2] ?? ""}`;
+}

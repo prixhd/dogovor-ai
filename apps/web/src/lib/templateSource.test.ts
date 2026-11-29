@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BODY_LINE_OFFSET, clauseInsertLine, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, nextClauseId, splitSource, toEditorLine } from "./templateSource";
+import { addHintToLine, BODY_LINE_OFFSET, clauseInsertLine, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, nextClauseId, splitSource, toEditorLine } from "./templateSource";
 
 const dir = path.resolve(__dirname, "../../../../templates");
 const read = (slug: string) => readFileSync(path.join(dir, `${slug}.yaml`), "utf8");
@@ -78,4 +78,17 @@ describe("clause insertion", () => {
   it("numbers the new clause after the highest existing one", () => expect(nextClauseId(body)).toBe("clause-4"));
   it("inserts after the cursor line inside body", () => expect(clauseInsertLine(body, 5)).toBe(5));
   it("inserts at the end when the cursor is in roles or steps", () => expect(clauseInsertLine(body, 2)).toBe(body.split("\n").length - 1));
+});
+
+describe("addHintToLine", () => {
+  it("adds a hint to a body item", () =>
+    expect(addHintToLine('  - { id: a, style: clause, text: "x" }')).toBe('  - { id: a, style: clause, text: "x", hint: "Пояснение для пользователя" }'));
+  it("keeps a trailing comment", () =>
+    expect(addHintToLine('  - { id: a, style: clause, text: "x" }  # заметка')).toBe('  - { id: a, style: clause, text: "x", hint: "Пояснение для пользователя" }  # заметка'));
+  it("refuses lines that already have a hint or are not body items", () => {
+    expect(addHintToLine('  - { id: a, style: clause, text: "x", hint: "y" }')).toBeNull();
+    expect(addHintToLine("  - { id: lender, label: Займодавец, kinds: [person] }")).toBeNull();
+    expect(addHintToLine('      - { id: amount, label: "Сумма", type: money }')).toBeNull();
+    expect(addHintToLine("body:")).toBeNull();
+  });
 });

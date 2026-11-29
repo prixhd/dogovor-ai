@@ -8,6 +8,8 @@ export type SourceEditorHandle = {
   insert: (snippet: string, onNewLine?: boolean) => void;
   insertAfterLine: (line: number, text: string) => void;
   cursorLine: () => number;
+  lineText: (line: number) => string;
+  replaceLine: (line: number, text: string) => void;
   gotoLine: (line: number) => void;
 };
 
@@ -40,6 +42,18 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
       const line = view.state.doc.line(Math.max(1, Math.min(n, view.state.doc.lines)));
       const insert = "\n" + text;
       view.dispatch({ changes: { from: line.to, insert }, selection: { anchor: line.to + insert.length }, effects: EditorView.scrollIntoView(line.to, { y: "center" }) });
+      view.focus();
+    },
+    lineText(n) {
+      const view = cm.current?.view;
+      if (!view || n < 1 || n > view.state.doc.lines) return "";
+      return view.state.doc.line(n).text;
+    },
+    replaceLine(n, text) {
+      const view = cm.current?.view;
+      if (!view || n < 1 || n > view.state.doc.lines) return;
+      const line = view.state.doc.line(n);
+      view.dispatch({ changes: { from: line.from, to: line.to, insert: text } });
       view.focus();
     },
     cursorLine() {

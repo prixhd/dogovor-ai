@@ -39,7 +39,7 @@ export type Edits = {
   inserted?: { id: string; after: string; style: string; text: string }[];
 };
 export type Segment = { t: string; f?: string; m?: boolean };
-export type RenderedBlock = { id: string; style: string; num?: string; segments?: Segment[]; cols?: Segment[][]; edited?: boolean; inserted?: boolean };
+export type RenderedBlock = { id: string; style: string; num?: string; segments?: Segment[]; cols?: Segment[][]; edited?: boolean; inserted?: boolean; hint?: string };
 export type RenderedDoc = { title: string; blocks: RenderedBlock[] };
 
 function truthy(v: unknown): boolean {

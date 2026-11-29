@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, EyeOff, ListPlus, Rocket, Save, Send, Variable } from "lucide-react";
+import { ArrowLeft, CheckCircle2, EyeOff, HelpCircle, ListPlus, Rocket, Save, Send, Variable } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { statusLabels, type CheckResult, type VersionInfo, type VersionStatus } from "@/lib/adminTemplates";
 import { withDefaults, type Data } from "@/lib/template";
-import { clauseInsertLine, clauseSnippetFor, conditionSnippet, declaredFields, fieldSnippet, joinSource, nextClauseId, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
+import { addHintToLine, clauseInsertLine, clauseSnippetFor, conditionSnippet, declaredFields, fieldSnippet, joinSource, nextClauseId, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
 import { Diagnostics } from "./Diagnostics";
 import { MetaForm } from "./MetaForm";
 import { PreviewPane } from "./PreviewPane";
@@ -235,6 +235,20 @@ export function TemplateEditor({ slug }: { slug: string }) {
                   >
                     <ListPlus className="size-4" />Вставить пункт
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const ed = editor.current;
+                      if (!ed) return;
+                      const n = ed.cursorLine();
+                      const next = addHintToLine(ed.lineText(n));
+                      if (next === null) toast("Поставьте курсор на строку пункта в разделе body без пояснения", "info");
+                      else ed.replaceLine(n, next);
+                    }}
+                  >
+                    <HelpCircle className="size-4" />Добавить пояснение
+                  </Button>
                   <details className="relative ml-auto text-sm">
                     <summary className="cursor-pointer text-ai hover:underline">Подсказка</summary>
                     <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 text-[13px] leading-relaxed shadow-lift">
@@ -242,6 +256,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
                       <p><code>{"{{сумма|money}}"}</code> — сумма прописью; <code>|date</code> — дата словами.</p>
                       <p><code>{"{{#if поле}}…{{/if}}"}</code> — текст только если поле заполнено.</p>
                       <p><code>if: поле == значение</code> — показать пункт по условию.</p>
+                      <p><code>{'hint: "…"'}</code> — пояснение «?» к пункту на сайте.</p>
                       <p className="mt-2 text-text-2">Подробно: docs/template-guide.md</p>
                     </div>
                   </details>

@@ -3,6 +3,7 @@
 import type { RenderedBlock, RenderedDoc, Segment } from "@/lib/template";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Card";
+import { ClauseHint } from "./ClauseHint";
 
 type Props = {
   doc: RenderedDoc | null;
@@ -45,6 +46,7 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
     <article aria-label="Предпросмотр документа" className="doc-sheet mx-auto w-full max-w-[760px] rounded-lg px-6 py-10 text-[14.5px] leading-[1.65] shadow-lift sm:px-14 sm:py-14">
       {doc.blocks.map((b) => {
         const hl = highlight?.[b.id];
+        const hint = b.hint ? <ClauseHint text={b.hint} label={`Пояснение к пункту ${b.num ?? ""}`.trim()} /> : null;
         const cls = cn(
           "relative rounded transition-colors",
           hl === "add" && "bg-[#dcf3e9] outline outline-2 outline-[#2fa67a]/40",
@@ -61,10 +63,10 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
             el = <p className="mb-6 flex justify-between gap-4 whitespace-pre-wrap text-[13.5px]">{b.segments?.map(seg)}</p>;
             break;
           case "heading":
-            el = <h3 className="mt-6 text-center font-bold">{b.num} {b.segments?.map(seg)}</h3>;
+            el = <h3 className="mt-6 text-center font-bold">{b.num} {b.segments?.map(seg)}{hint}</h3>;
             break;
           case "right":
-            el = <p className="text-right">{b.segments?.map(seg)}</p>;
+            el = <p className="text-right">{b.segments?.map(seg)}{hint}</p>;
             break;
           case "cols":
             el = (
@@ -74,7 +76,7 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
             );
             break;
           default:
-            el = <p className="text-justify">{b.num && <span className="mr-1">{b.num}</span>}{b.segments?.map(seg)}</p>;
+            el = <p className="text-justify">{b.num && <span className="mr-1">{b.num}</span>}{b.segments?.map(seg)}{hint}</p>;
         }
         return (
           <div key={b.id} id={`blk-${b.id}`} data-block={b.id} className={cn("mb-2.5", cls)}>
