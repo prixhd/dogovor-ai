@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 
 const examples = ["Какой максимальный испытательный срок?", "Нужно ли заверять доверенность у нотариуса?", "Можно ли не указывать срок в договоре займа?"];
 
-/** Public AI chat on the landing page with a visible daily quota counter. */
+/** Public AI chat (the /ai section) with a visible daily quota counter. */
 export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string; tall?: boolean } = {}) {
   const [items, setItems] = useState<ThreadItem[]>([]);
   const [input, setInput] = useState("");
@@ -56,6 +56,8 @@ export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string
   useEffect(() => {
     if (!initialQuestion?.trim() || asked.current) return;
     asked.current = true;
+    // Drop ?q= so a reload or a shared link does not spend quota again.
+    window.history.replaceState(null, "", window.location.pathname);
     send(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);

@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("home: sections in the header and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   const nav = page.getByRole("navigation", { name: "Главное меню" });
-  for (const label of ["Шаблоны", "ИИ-помощник", "Проверка договоров", "Тарифы", "Калькулятор"]) {
+  for (const label of ["Главная", "Шаблоны", "ИИ-помощник", "Проверка договоров", "Тарифы", "Калькулятор"]) {
     await expect(nav.getByRole("link", { name: label })).toBeVisible();
   }
   // All three entries fit above the fold on 1440x900.
@@ -36,7 +37,12 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.goto("/");
   await page.getByLabel("Вопрос ИИ-помощнику").fill("Какой максимальный испытательный срок?");
   await page.getByRole("button", { name: "Спросить ИИ" }).click();
-  await expect(page).toHaveURL(/\/ai\?q=/);
   await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
+  // The question is dropped from the URL, so a reload does not ask again.
+  await expect(page).toHaveURL(/\/ai$/);
+
+  // A repeated ?q= does not break the page.
+  await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
 });

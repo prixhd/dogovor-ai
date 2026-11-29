@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, FileSearch, FileText, Search, Sparkles, Upload } from "lucide-react";
-import { categories, type TemplateSummary } from "@/lib/catalog";
+import type { TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { aiQuestionHref } from "@/lib/sections";
 
@@ -49,7 +49,6 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
         <Link href="/catalog" className="mt-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline">
           Весь каталог{templates.length ? ` · ${templates.length}` : ""} <ArrowRight className="size-4" />
         </Link>
-        <p className="sr-only">Категории: {Object.values(categories).map((c) => c.label).join(", ")}</p>
       </section>
 
       {/* AI */}
@@ -60,7 +59,7 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
         </header>
         <form onSubmit={(e) => { e.preventDefault(); router.push(aiQuestionHref(ask)); }} className="flex flex-col gap-2">
           <label htmlFor="hero-ai" className="sr-only">Вопрос ИИ-помощнику</label>
-          <textarea id="hero-ai" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} maxLength={1000} placeholder="Задайте вопрос по ТК или ГК РФ" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); router.push(aiQuestionHref(ask)); } }} className="resize-none rounded-2xl bg-white/10 px-4 py-3 text-[15px] text-white outline-none placeholder:text-white/45 focus:ring-2 focus:ring-[#8fa2ff]/60" />
+          <textarea id="hero-ai" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} maxLength={1000} placeholder="Задайте вопрос по ТК или ГК РФ" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); router.push(aiQuestionHref(ask)); } }} className="resize-none rounded-2xl bg-white/10 px-4 py-3 text-[15px] text-white outline-none placeholder:text-white/45 focus:ring-2 focus:ring-[#8fa2ff]/60" />
           <button type="submit" className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#4f6bff] text-sm font-semibold text-white hover:brightness-110">Спросить ИИ <ArrowRight className="size-4" /></button>
         </form>
         <ul className="flex flex-col gap-1.5">
@@ -68,7 +67,7 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
             <li key={x}><Link href={aiQuestionHref(x)} className="text-[13px] text-white/65 hover:text-white">{x}</Link></li>
           ))}
         </ul>
-        <p className="mt-auto text-xs text-white/45">Ответы со ссылками на статьи из базы норм</p>
+        <p className="mt-auto text-xs text-white/60">Ответы со ссылками на статьи из базы норм</p>
       </section>
 
       {/* Contract check */}
@@ -76,6 +75,7 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
         <header className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-surface-2"><FileSearch className="size-5" /></span>
           <h2 id="entry-check-title" className="font-display text-lg font-bold">Проверка договора</h2>
+          <span className="ml-auto rounded-full bg-[#fbeccb] px-2.5 py-0.5 text-[11px] font-semibold text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]">скоро</span>
         </header>
         <Link href="/check" className="group flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line px-4 py-6 text-center transition-colors hover:border-accent/60 hover:bg-[#fde3df]/30 dark:hover:bg-[#3a1f1d]/30">
           <Upload className="size-6 text-text-2 group-hover:text-accent" />

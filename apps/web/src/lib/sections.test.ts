@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aiQuestionHref, siteSections } from "./sections";
+import { aiQuestionHref, firstParam, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
   it("lists the sections from the brief in order", () => {
     expect(siteSections.map((s) => [s.href, s.label])).toEqual([
+      ["/", "Главная"],
       ["/catalog", "Шаблоны"],
       ["/ai", "ИИ-помощник"],
       ["/check", "Проверка договоров"],
@@ -23,4 +24,18 @@ describe("aiQuestionHref", () => {
     const href = aiQuestionHref("а".repeat(1500));
     expect(decodeURIComponent(href.split("q=")[1]).length).toBe(1000);
   });
+});
+
+describe("firstParam", () => {
+  it("takes the first value of a repeated query parameter", () => expect(firstParam(["a", "b"])).toBe("a"));
+  it("passes a single value and trims length", () => expect(firstParam("x".repeat(1200)).length).toBe(1000));
+  it("handles a missing value", () => expect(firstParam(undefined)).toBe(""));
+});
+
+describe("isActiveSection", () => {
+  it("matches home exactly", () => {
+    expect(isActiveSection("/", "/")).toBe(true);
+    expect(isActiveSection("/", "/catalog")).toBe(false);
+  });
+  it("matches nested paths of other sections", () => expect(isActiveSection("/catalog", "/catalog")).toBe(true));
 });

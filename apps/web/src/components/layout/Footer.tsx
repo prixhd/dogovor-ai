@@ -13,7 +13,7 @@ export function Footer() {
           </p>
         </div>
         <FooterCol title="Документы" links={[["Трудовой договор", "/c/trudovoy-dogovor"], ["Договор аренды квартиры", "/c/arenda-zhilya"], ["Договор оказания услуг", "/c/okazanie-uslug"], ["Все документы", "/catalog"]]} />
-        <FooterCol title="Сервис" links={siteSections.slice(1).map((s) => [s.label, s.href])} />
+        <FooterCol title="Сервис" links={[...siteSections.filter((s) => s.href !== "/").map((s) => [s.label, s.href] as [string, string]), ["Как это работает", "/#how"], ["Вопросы и ответы", "/#faq"]]} />
         <FooterCol title="Аккаунт" links={[["Войти", "/login"], ["Регистрация", "/register"], ["Личный кабинет", "/account"]]} />
       </div>
       <div className="border-t border-line">
@@ -26,7 +26,7 @@ export function Footer() {
   );
 }
 
-function FooterCol({ title, links }: { title: string; links: (readonly [string, string] | string[])[] }) {
+function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold">{title}</h3>
