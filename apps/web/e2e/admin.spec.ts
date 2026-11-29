@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
+import { enrollMfa, expect, newReadyPage, test, totp, type Browser, type Page } from "./fixtures";
 
 const password = "e2e-admin-password";
 const stamp = Date.now();
 const userEmail = `e2e-user-${stamp}@example.test`;
 const adminEmail = `e2e-admin-${stamp}@example.test`;
+const editorEmail = `e2e-editor2fa-${stamp}@example.test`;
 
 async function register(browser: Browser, email: string): Promise<Page> {
   const page = await newReadyPage(browser);
@@ -17,8 +18,8 @@ async function register(browser: Browser, email: string): Promise<Page> {
   return page;
 }
 
-function grantAdmin(email: string) {
-  execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], {
+function grantAdmin(email: string, role = "admin") {
+  execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", role], {
     cwd: path.resolve(__dirname, "../../api"),
     env: process.env,
     stdio: "pipe",
@@ -38,6 +39,19 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await admin.reload();
   await admin.getByRole("link", { name: "Админка" }).click();
   await expect(admin).toHaveURL(/\/admin$/);
+
+  // The admin area asks for the second factor first: scan, confirm, keep the backup codes.
+  await expect(admin.getByRole("heading", { name: "Двухфакторный вход" })).toBeVisible();
+  await admin.getByRole("button", { name: "Подключить" }).click();
+  const secret = (await admin.getByTestId("mfa-secret").textContent())!.trim();
+  await expect(admin.getByRole("img", { name: "QR-код для приложения-аутентификатора" })).toBeVisible();
+  await admin.getByLabel("Код из приложения").fill(totp(secret));
+  await admin.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(admin.getByTestId("mfa-backup-codes").locator("li")).toHaveCount(10);
+  const proceed = admin.getByRole("button", { name: "Продолжить" });
+  await expect(proceed).toBeDisabled();
+  await admin.getByLabel("Коды сохранены в надёжном месте").check();
+  await proceed.click();
   await expect(admin.getByTestId("admin-totals").locator(":scope > div")).toHaveCount(4);
 
   // Find the first user and make them a lawyer; the audit log records it.
@@ -65,4 +79,19 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await user.getByLabel("Пароль").fill(password);
   await user.getByRole("button", { name: "Войти" }).click();
   await expect(user.getByText("Аккаунт заблокирован. Напишите в поддержку")).toBeVisible();
+
+  // An editor who lost the phone: the admin resets their 2FA and they are signed out.
+  const editor = await register(browser, editorEmail);
+  grantAdmin(editorEmail, "editor");
+  await enrollMfa(editor);
+  await admin.getByRole("link", { name: "Пользователи" }).click();
+  await admin.getByLabel("Поиск по почте или имени").fill(editorEmail);
+  const editorRow = admin.getByRole("row", { name: new RegExp(editorEmail) });
+  await expect(editorRow.getByText("включена")).toBeVisible();
+  await admin.getByRole("button", { name: `Сбросить 2FA ${editorEmail}` }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Сбросить 2FA" }).click();
+  await expect(admin.getByText(/2FA сброшена/)).toBeVisible();
+  await expect(editorRow.getByText("нет")).toBeVisible();
+  await editor.goto("/account");
+  await expect(editor).toHaveURL(/\/login/);
 });

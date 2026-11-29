@@ -54,6 +54,7 @@ db:
 
 ## up: run the whole stack in containers
 up:
+	@grep -Eq '^MFA_KEY=[^[:space:]#]+' .env 2>/dev/null || { echo "Задайте MFA_KEY в .env (ключ для 2FA): openssl rand -base64 32"; exit 1; }
 	@$(MAKE) --no-print-directory ports-free ALLOW_STACK=1
 	$(COMPOSE) --profile full up -d --build --wait
 	@echo "Готово: сайт http://localhost:3000, API http://localhost:8080/healthz"

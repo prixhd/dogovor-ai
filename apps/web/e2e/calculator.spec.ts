@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test } from "./fixtures";
+import { enrollMfa, expect, test } from "./fixtures";
 
 test("calculator: reference example, payment, copy and DOCX", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -46,6 +46,7 @@ test("calculator: admin adds and removes a key rate", async ({ page }) => {
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await enrollMfa(page);
 
   // A rate ~300 days ahead (the admin accepts up to a year), removed in finally.
   const d = new Date(Date.now() + 300 * 864e5);

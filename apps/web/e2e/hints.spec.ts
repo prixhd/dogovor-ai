@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, readyPage, test } from "./fixtures";
+import { enrollMfa, expect, readyPage, test } from "./fixtures";
 
 const stamp = Date.now();
 const copySlug = `zaym-hint-${stamp}`;
@@ -15,6 +15,7 @@ test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, brow
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await enrollMfa(page);
 
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const headers = { "X-CSRF-Token": csrf };

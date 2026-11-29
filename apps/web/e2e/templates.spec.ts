@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
+import { enrollMfa, expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
 
 const password = "e2e-templates-password";
 const stamp = Date.now();
@@ -14,6 +14,7 @@ async function staff(browser: Browser, email: string, role: string): Promise<Pag
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", role], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await enrollMfa(page);
   await page.reload();
   return page;
 }

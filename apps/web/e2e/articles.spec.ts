@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test } from "./fixtures";
+import { enrollMfa, expect, test } from "./fixtures";
 
 const image = path.resolve(__dirname, "fixtures/cover.png");
 
@@ -13,6 +13,7 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "editor"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await enrollMfa(page);
 
   const slug = `e2e-dogovor-arendy-${stamp}`;
   const tag = `e2e${stamp}`;

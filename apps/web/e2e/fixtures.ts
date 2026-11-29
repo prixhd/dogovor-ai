@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { test as base, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
 export { expect } from "@playwright/test";
@@ -48,3 +49,29 @@ export const test = base.extend({
     await provide(readyPage(page));
   },
 });
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** RFC 6238 code (SHA-1, 30 s, 6 digits) for a base32 secret; `step` shifts the time step. */
+export function totp(secretB32: string, step = 0): string {
+  let bits = "";
+  for (const ch of secretB32.replace(/=+$/, "").toUpperCase()) bits += B32.indexOf(ch).toString(2).padStart(5, "0");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + step));
+  const h = createHmac("sha1", key).update(msg).digest();
+  const off = h[h.length - 1] & 0x0f;
+  return String((h.readUInt32BE(off) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/** Enrols the signed-in staff member of this page in 2FA through the API; returns backup codes. */
+export async function enrollMfa(page: Page): Promise<string[]> {
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const headers = { "X-CSRF-Token": csrf };
+  const setup = await page.request.post("/api/auth/mfa/setup", { headers });
+  if (setup.status() !== 200) throw new Error(`mfa setup: ${setup.status()} ${await setup.text()}`);
+  const { secret } = await setup.json();
+  const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret) }, headers });
+  if (enable.status() !== 200) throw new Error(`mfa enable: ${enable.status()} ${await enable.text()}`);
+  return (await enable.json()).backupCodes;
+}
