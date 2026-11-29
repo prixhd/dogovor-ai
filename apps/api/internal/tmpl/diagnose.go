@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -62,6 +63,10 @@ func Diagnose(source []byte) (*Template, []Diagnostic) {
 	if err := dec.Decode(&t); err != nil {
 		return nil, yamlDiagnostics(err)
 	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, []Diagnostic{{Message: "В тексте несколько документов (---): оставьте один шаблон"}}
+	}
 	err := Validate(&t)
 	if err == nil {
 		return &t, nil
@@ -113,6 +118,15 @@ func yamlDiagnostics(err error) []Diagnostic {
 // item "- <ref>") in the source, or 0.
 func findRefLine(src, ref string) int {
 	if ref == "" {
+		return 0
+	}
+	if key, ok := strings.CutPrefix(ref, "@"); ok { // top-level key of the description
+		keyRe := regexp.MustCompile(`^` + regexp.QuoteMeta(key) + `:`)
+		for i, l := range strings.Split(src, "\n") {
+			if keyRe.MatchString(l) {
+				return i + 1
+			}
+		}
 		return 0
 	}
 	idRe := regexp.MustCompile(`(?:\bid:\s*|-\s+)` + regexp.QuoteMeta(ref) + `(?:[\s,}]|$)`)

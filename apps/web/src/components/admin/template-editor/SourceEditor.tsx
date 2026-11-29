@@ -4,7 +4,12 @@ import CodeMirror, { EditorView, type ReactCodeMirrorRef } from "@uiw/react-code
 import { yaml } from "@codemirror/lang-yaml";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
-export type SourceEditorHandle = { insert: (snippet: string, onNewLine?: boolean) => void; gotoLine: (line: number) => void };
+export type SourceEditorHandle = {
+  insert: (snippet: string, onNewLine?: boolean) => void;
+  insertAfterLine: (line: number, text: string) => void;
+  cursorLine: () => number;
+  gotoLine: (line: number) => void;
+};
 
 type Props = { value: string; onChange: (v: string) => void; readOnly?: boolean };
 
@@ -28,6 +33,18 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
       }
       view.dispatch({ changes: { from, to: onNewLine ? from : sel.to, insert: text }, selection: { anchor: from + text.length } });
       view.focus();
+    },
+    insertAfterLine(n, text) {
+      const view = cm.current?.view;
+      if (!view) return;
+      const line = view.state.doc.line(Math.max(1, Math.min(n, view.state.doc.lines)));
+      const insert = "\n" + text;
+      view.dispatch({ changes: { from: line.to, insert }, selection: { anchor: line.to + insert.length }, effects: EditorView.scrollIntoView(line.to, { y: "center" }) });
+      view.focus();
+    },
+    cursorLine() {
+      const view = cm.current?.view;
+      return view ? view.state.doc.lineAt(view.state.selection.main.head).number : 1;
     },
     gotoLine(n) {
       const view = cm.current?.view;

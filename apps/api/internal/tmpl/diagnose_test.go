@@ -96,3 +96,24 @@ func TestDiagnoseYAMLMessagesInRussian(t *testing.T) {
 		}
 	}
 }
+
+func TestDiagnoseRejectsSeveralDocuments(t *testing.T) {
+	src := repoSource(t, "zaym") + "\n---\nslug: other\n"
+	tp, diags := Diagnose([]byte(src))
+	if tp != nil || len(diags) == 0 || !strings.Contains(diags[0].Message, "несколько документов") {
+		t.Fatalf("multi-document: %+v", diags)
+	}
+}
+
+func TestDiagnoseDescriptionErrorsHaveLines(t *testing.T) {
+	src := strings.Replace(repoSource(t, "zaym"), "title: Договор займа с распиской", `title: ""`, 1)
+	_, diags := Diagnose([]byte(src))
+	if len(diags) == 0 || diags[0].Line != lineOf(src, `title: ""`) {
+		t.Fatalf("title error line: %+v (want %d)", diags, lineOf(src, `title: ""`))
+	}
+	src = strings.Replace(repoSource(t, "zaym"), "slug: zaym", "slug: Zaym", 1)
+	_, diags = Diagnose([]byte(src))
+	if len(diags) == 0 || diags[0].Line != lineOf(src, "slug: Zaym") {
+		t.Fatalf("slug error line: %+v", diags)
+	}
+}

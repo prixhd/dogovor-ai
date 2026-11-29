@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { statusLabels, type CheckResult, type VersionInfo, type VersionStatus } from "@/lib/adminTemplates";
 import { withDefaults, type Data } from "@/lib/template";
-import { clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, joinSource, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
+import { clauseInsertLine, clauseSnippetFor, conditionSnippet, declaredFields, fieldSnippet, joinSource, nextClauseId, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
 import { Diagnostics } from "./Diagnostics";
 import { MetaForm } from "./MetaForm";
 import { PreviewPane } from "./PreviewPane";
@@ -33,6 +33,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
   const [meta, setMeta] = useState<TemplateMeta | null>(null);
   const [body, setBody] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [metaError, setMetaError] = useState("");
   const [tab, setTab] = useState<"text" | "meta">("text");
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
@@ -51,6 +52,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
     const parts = splitSource(src);
     setMeta(parts.meta);
     setBody(parts.body);
+    setMetaError(parts.metaError ?? "");
     setDirty(false);
   };
 
@@ -72,12 +74,18 @@ export function TemplateEditor({ slug }: { slug: string }) {
 
   const selectVersion = async (v: number) => {
     if (dirty && !confirm("Несохранённые правки пропадут. Продолжить?")) return;
-    setSelected(v);
-    const r = await api<{ version: VersionInfo }>(`/admin/templates/${slug}/versions/${v}`);
-    applySource(r.version.source ?? "");
+    try {
+      // Fetch first: the label and the text must never show different versions.
+      const r = await api<{ version: VersionInfo }>(`/admin/templates/${slug}/versions/${v}`);
+      applySource(r.version.source ?? "");
+      setSelected(v);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Не удалось открыть версию", "error");
+    }
   };
 
-  const source = useMemo(() => (meta ? joinSource(meta, body) : ""), [meta, body]);
+  // With a broken description the whole source lives in the text editor.
+  const source = useMemo(() => (metaError ? body : meta ? joinSource(meta, body) : ""), [meta, body, metaError]);
 
   // Live check + preview, 500 ms after typing stops.
   useEffect(() => {
@@ -137,7 +145,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
   };
   const save = () =>
     run("save", async () => {
-      await api(`/admin/templates/${slug}/versions`, { method: "POST", json: { source } });
+      await api(`/admin/templates/${slug}/versions`, { method: "POST", json: { source, baseVersion: latest } });
       await load();
     }, "Версия сохранена");
   const setStatus = (status: VersionStatus) =>
@@ -192,6 +200,11 @@ export function TemplateEditor({ slug }: { slug: string }) {
         </div>
       </div>
       {readOnly && <p className="border-b border-line bg-surface-2/60 px-8 py-2 text-sm text-text-2">Это старая версия, только для просмотра. Правки делаются в последней версии.</p>}
+      {metaError && (
+        <p role="alert" className="border-b border-line bg-[#fbeccb]/60 px-8 py-2 text-sm text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]">
+          Описание шаблона не удалось разобрать, поэтому весь текст открыт во вкладке «Текст шаблона». Исправьте ошибку по подсказке внизу.
+        </p>
+      )}
 
       <div className="grid gap-6 px-5 py-6 sm:px-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="flex min-w-0 flex-col gap-4">
@@ -201,7 +214,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
             ))}
           </div>
           {tab === "meta" ? (
-            <MetaForm meta={meta} readOnly={readOnly} onChange={(m) => { setMeta(m); setDirty(true); }} />
+            <MetaForm meta={meta} readOnly={readOnly || !!metaError} onChange={(m) => { setMeta(m); setDirty(true); }} />
           ) : (
             <>
               {!readOnly && (
@@ -212,7 +225,16 @@ export function TemplateEditor({ slug }: { slug: string }) {
                     {fields.map((f) => <option key={f} value={f}>{f}</option>)}
                   </select>
                   <Button size="sm" variant="secondary" onClick={() => editor.current?.insert(conditionSnippet(fields[0] ?? "поле"))}><Variable className="size-4" />Вставить условие</Button>
-                  <Button size="sm" variant="secondary" onClick={() => editor.current?.insert(clauseSnippet(Date.now() % 1000), true)}><ListPlus className="size-4" />Вставить пункт</Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const ed = editor.current;
+                      if (ed) ed.insertAfterLine(clauseInsertLine(body, ed.cursorLine()), clauseSnippetFor(nextClauseId(body)));
+                    }}
+                  >
+                    <ListPlus className="size-4" />Вставить пункт
+                  </Button>
                   <details className="relative ml-auto text-sm">
                     <summary className="cursor-pointer text-ai hover:underline">Подсказка</summary>
                     <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 text-[13px] leading-relaxed shadow-lift">
@@ -229,7 +251,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
             </>
           )}
           <Diagnostics
-            items={(check?.diagnostics ?? []).map((d) => ({ ...d, message: d.message.replace(/^Строка \d+: /, ""), line: d.line > 0 ? toEditorLine(d.line) : -1 }))}
+            items={(check?.diagnostics ?? []).map((d) => ({ ...d, message: d.message.replace(/^Строка \d+: /, ""), line: d.line > 0 ? (metaError ? d.line : toEditorLine(d.line)) : -1 }))}
             checking={checking}
             onGoto={(n) => {
               if (n === 0) return setTab("meta");

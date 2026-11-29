@@ -211,3 +211,97 @@ func TestCheckWarnsAboutCitationsInsideConditions(t *testing.T) {
 		t.Fatalf("citation in a hidden conditional clause not checked: %+v", res.Diagnostics)
 	}
 }
+
+func TestSaveRejectsStaleBaseVersion(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	a, b := newClient(t, ts), newClient(t, ts)
+	asRole(t, s, a, store.RoleLawyer)
+	asRole(t, s, b, store.RoleLawyer)
+	src := sourceOf(t, s, slug, 1)
+	if r := a.do("POST", "/admin/templates/"+slug+"/versions", map[string]any{"source": src, "baseVersion": 1}); r.Code != 201 {
+		t.Fatalf("first save: %d %s", r.Code, r.Body)
+	}
+	r := b.do("POST", "/admin/templates/"+slug+"/versions", map[string]any{"source": src, "baseVersion": 1})
+	if r.Code != 409 || !strings.Contains(r.Body, "изменён") {
+		t.Fatalf("stale save must be rejected: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestPublishRejectsBrokenVersion(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	v, err := s.Store.SaveTemplateVersion(context.Background(), slug, "slug: [broken", uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := admin.do("POST", "/admin/templates/"+slug+"/publish", map[string]any{"version": v.Version})
+	if r.Code != 422 {
+		t.Fatalf("broken version published: %d %s", r.Code, r.Body)
+	}
+	if p, _ := s.Templates.Published().Get(slug); p == nil || p.Version != 1 {
+		t.Fatal("published version must stay 1")
+	}
+}
+
+func TestCreateValidatesSlugLength(t *testing.T) {
+	ts, s := newTestServer(t)
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	src := strings.Replace(sourceOf(t, s, testTemplate(t, s.Templates, s.Store, "zaym"), 1), "slug: zaym-", "slug: x"+strings.Repeat("y", 70)+"-", 1)
+	if r := admin.do("POST", "/admin/templates", map[string]any{"source": src}); r.Code != 422 {
+		t.Fatalf("long slug: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestDuplicateKeepsTrailingComment(t *testing.T) {
+	ts, s := newTestServer(t)
+	base := testTemplate(t, s.Templates, s.Store, "zaym")
+	ctx := context.Background()
+	src := strings.Replace(sourceOf(t, s, base, 1), "slug: "+base, "slug: "+base+"  # адрес", 1)
+	if _, err := s.Store.SaveTemplateVersion(ctx, base, src, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	newSlug := "dup-" + uuid.NewString()[:8]
+	deleteTemplateAfter(t, s, newSlug)
+	if r := lawyer.do("POST", "/admin/templates/"+base+"/duplicate", map[string]any{"slug": newSlug}); r.Code != 201 {
+		t.Fatalf("duplicate with trailing comment: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestListShowsUnescapedTitle(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	src := strings.Replace(sourceOf(t, s, slug, 1), "title: Договор займа с распиской", `title: "Договор \"А\""`, 1)
+	if _, err := s.Store.SaveTemplateVersion(context.Background(), slug, src, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	var res struct {
+		Templates []struct{ Slug, Title string }
+	}
+	lawyer.do("GET", "/admin/templates", nil).JSON(t, &res)
+	for _, tp := range res.Templates {
+		if tp.Slug == slug && tp.Title != `Договор "А"` {
+			t.Fatalf("title: %q", tp.Title)
+		}
+	}
+}
+
+func TestCheckIsRateLimited(t *testing.T) {
+	ts, s := newTestServer(t)
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	last := 0
+	for i := 0; i < 125; i++ {
+		last = lawyer.do("POST", "/admin/templates/check", map[string]any{"source": "slug: x"}).Code
+	}
+	if last != 429 {
+		t.Fatalf("check must be rate limited, last status %d", last)
+	}
+}

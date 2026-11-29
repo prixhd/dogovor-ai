@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Template version statuses.
@@ -85,9 +86,48 @@ func (s *Store) GetTemplateVersion(ctx context.Context, slug string, version int
 	return scanTV(s.DB.QueryRow(ctx, `SELECT `+tvCols+` FROM template_versions v WHERE v.slug = $1 AND v.version = $2`, slug, version))
 }
 
+// Errors for template writes.
+var (
+	ErrTemplateExists = errors.New("template exists")
+	ErrStaleVersion   = errors.New("template changed since base version")
+)
+
+// CreateTemplate creates a new unpublished template with version 1; a slug
+// that already exists gives ErrTemplateExists (safe under concurrency).
+func (s *Store) CreateTemplate(ctx context.Context, slug, source string, actor uuid.UUID) (TemplateVersion, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return TemplateVersion{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `INSERT INTO templates (slug) VALUES ($1)`, slug); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return TemplateVersion{}, ErrTemplateExists
+		}
+		return TemplateVersion{}, err
+	}
+	v, err := scanTV(tx.QueryRow(ctx, `INSERT INTO template_versions AS v (slug, version, source, status, created_by)
+		VALUES ($1, 1, $2, 'draft', $3) RETURNING `+tvCols, slug, source, nilUUID(actor)))
+	if err != nil {
+		return TemplateVersion{}, err
+	}
+	return v, tx.Commit(ctx)
+}
+
+// SaveTemplateVersionAfter saves a new version only if the latest version is
+// still base (optimistic concurrency); otherwise ErrStaleVersion.
+func (s *Store) SaveTemplateVersionAfter(ctx context.Context, slug, source string, actor uuid.UUID, base int) (TemplateVersion, error) {
+	return s.saveVersion(ctx, slug, source, actor, base)
+}
+
 // SaveTemplateVersion stores a new draft version (max+1). A new slug creates
 // an unpublished template.
 func (s *Store) SaveTemplateVersion(ctx context.Context, slug, source string, actor uuid.UUID) (TemplateVersion, error) {
+	return s.saveVersion(ctx, slug, source, actor, 0)
+}
+
+func (s *Store) saveVersion(ctx context.Context, slug, source string, actor uuid.UUID, base int) (TemplateVersion, error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return TemplateVersion{}, err
@@ -99,6 +139,15 @@ func (s *Store) SaveTemplateVersion(ctx context.Context, slug, source string, ac
 	// Lock the template row so concurrent saves get distinct numbers.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM templates WHERE slug = $1 FOR UPDATE`, slug); err != nil {
 		return TemplateVersion{}, err
+	}
+	if base > 0 {
+		var latest int
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(max(version), 0) FROM template_versions WHERE slug = $1`, slug).Scan(&latest); err != nil {
+			return TemplateVersion{}, err
+		}
+		if latest != base {
+			return TemplateVersion{}, ErrStaleVersion
+		}
 	}
 	v, err := scanTV(tx.QueryRow(ctx, `INSERT INTO template_versions AS v (slug, version, source, status, created_by)
 		VALUES ($1, (SELECT COALESCE(max(version), 0) + 1 FROM template_versions WHERE slug = $1), $2, 'draft', $3)

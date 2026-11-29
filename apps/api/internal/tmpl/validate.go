@@ -35,22 +35,26 @@ func Validate(t *Template) error {
 	}
 
 	if !slugRe.MatchString(t.Slug) {
-		add("", "slug %q: только латиница в нижнем регистре, цифры и дефис", t.Slug)
+		add("@slug", "slug %q: только латиница в нижнем регистре, цифры и дефис", t.Slug)
 	}
 	if t.Version < 1 {
-		add("", "version должна быть не меньше 1")
+		add("@version", "version должна быть не меньше 1")
 	}
 	if t.Title == "" || t.Category == "" {
-		add("", "нужны название (title) и категория (category)")
+		ref := "@title"
+		if t.Title != "" {
+			ref = "@category"
+		}
+		add(ref, "нужны название (title) и категория (category)")
 	}
 	switch t.Status {
 	case "draft":
 	case "reviewed":
 		if _, err := time.Parse("2006-01-02", t.ReviewedAt); err != nil {
-			add("", "у проверенного шаблона нужна дата reviewed_at")
+			add("@status", "у проверенного шаблона нужна дата reviewed_at")
 		}
 	default:
-		add("", "статус %q: допустимы draft или reviewed", t.Status)
+		add("@status", "статус %q: допустимы draft или reviewed", t.Status)
 	}
 
 	roles := map[string]bool{}

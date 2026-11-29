@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"gopkg.in/yaml.v3"
 
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/store"
@@ -19,8 +21,7 @@ import (
 const maxTemplateSource = 200_000
 
 var (
-	slugLineRe  = regexp.MustCompile(`(?m)^slug:\s*\S+[ \t]*$`)
-	titleLineRe = regexp.MustCompile(`(?m)^title:\s*(.+?)\s*$`)
+	slugLineRe  = regexp.MustCompile(`(?m)^slug:[ \t]*\S+[ \t]*(?:#.*)?$`)
 	multiCiteRe = regexp.MustCompile(`(\d+(?:\.\d+)?), (\d+(?:\.\d+)?) (ГК|ТК) РФ`)
 	newSlugRe   = regexp.MustCompile(`^[a-z0-9-]{2,64}$`)
 )
@@ -67,9 +68,10 @@ func lineContaining(src, needle string) int {
 }
 
 type sourceReq struct {
-	Source string    `json:"source"`
-	Data   tmpl.Data `json:"data"`
-	Slug   string    `json:"slug"`
+	Source      string    `json:"source"`
+	Data        tmpl.Data `json:"data"`
+	Slug        string    `json:"slug"`
+	BaseVersion int       `json:"baseVersion"`
 }
 
 func (s *Server) decodeSource(w http.ResponseWriter, r *http.Request) (*sourceReq, bool) {
@@ -100,6 +102,10 @@ func (s *Server) checkForSave(w http.ResponseWriter, source, wantSlug string) *t
 }
 
 func (s *Server) adminTemplateCheck(w http.ResponseWriter, r *http.Request) {
+	// The editor checks while typing; cap it so a stuck client cannot spin the API.
+	if !s.limit(w, r, "tplcheck:"+sessionFrom(r).User.ID.String(), 120, time.Minute) {
+		return
+	}
 	req, ok := s.decodeSource(w, r)
 	if !ok {
 		return
@@ -125,8 +131,11 @@ func (s *Server) adminTemplateList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range rows {
-		if m := titleLineRe.FindStringSubmatch(rows[i].LatestSource); m != nil {
-			rows[i].Title = strings.Trim(m[1], `"'`)
+		var head struct {
+			Title string `yaml:"title"`
+		}
+		if yaml.Unmarshal([]byte(rows[i].LatestSource), &head) == nil {
+			rows[i].Title = head.Title
 		}
 	}
 	if rows == nil {
@@ -198,21 +207,20 @@ func (s *Server) adminTemplateCreate(w http.ResponseWriter, r *http.Request) {
 	if t == nil {
 		return
 	}
+	if !newSlugRe.MatchString(t.Slug) {
+		httpx.Error(w, http.StatusUnprocessableEntity, "bad_slug", "slug: латиница в нижнем регистре, цифры и дефис, от 2 до 64 символов")
+		return
+	}
 	s.createTemplate(w, r, t.Slug, req.Source, "template.create", nil)
 }
 
 // createTemplate stores version 1 of a new (unpublished) template.
 func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, slug, source, action string, details map[string]any) {
-	exists, err := s.Store.TemplateExists(r.Context(), slug)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	if exists {
+	v, err := s.Store.CreateTemplate(r.Context(), slug, source, sessionFrom(r).User.ID)
+	if errors.Is(err, store.ErrTemplateExists) {
 		httpx.Error(w, http.StatusConflict, "exists", "Шаблон с таким slug уже есть")
 		return
 	}
-	v, err := s.Store.SaveTemplateVersion(r.Context(), slug, source, sessionFrom(r).User.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -230,7 +238,11 @@ func (s *Server) adminTemplateSave(w http.ResponseWriter, r *http.Request) {
 	if s.checkForSave(w, req.Source, slug) == nil {
 		return
 	}
-	v, err := s.Store.SaveTemplateVersion(r.Context(), slug, req.Source, sessionFrom(r).User.ID)
+	v, err := s.Store.SaveTemplateVersionAfter(r.Context(), slug, req.Source, sessionFrom(r).User.ID, req.BaseVersion)
+	if errors.Is(err, store.ErrStaleVersion) {
+		httpx.Error(w, http.StatusConflict, "stale", "Шаблон изменён другим пользователем после того, как вы его открыли. Скопируйте свои правки и обновите страницу")
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -301,12 +313,21 @@ func (s *Server) adminTemplatePublish(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите версию")
 		return
 	}
+	tv, err := s.Store.GetTemplateVersion(r.Context(), slug, req.Version)
+	if s.storeErr(w, err, "Версия не найдена") {
+		return
+	}
+	if t, _ := tmpl.Diagnose([]byte(tv.Source)); t == nil || t.Slug != slug {
+		httpx.Error(w, http.StatusUnprocessableEntity, "invalid_template", "В этой версии есть ошибки, опубликовать её нельзя")
+		return
+	}
 	if s.storeErr(w, s.Store.PublishTemplateVersion(r.Context(), slug, req.Version), "Версия не найдена") {
 		return
 	}
 	s.Templates.Invalidate(slug, req.Version)
 	if err := s.Templates.Reload(r.Context()); err != nil {
-		s.Log.Error("reload", "err", err)
+		s.fail(w, err)
+		return
 	}
 	s.logAudit(r, "template.publish", slug, map[string]any{"version": req.Version})
 	httpx.JSON(w, http.StatusOK, map[string]any{"publishedVersion": req.Version})

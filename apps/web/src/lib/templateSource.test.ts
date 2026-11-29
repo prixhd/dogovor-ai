@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BODY_LINE_OFFSET, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, splitSource, toEditorLine } from "./templateSource";
+import { BODY_LINE_OFFSET, clauseInsertLine, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, nextClauseId, splitSource, toEditorLine } from "./templateSource";
 
 const dir = path.resolve(__dirname, "../../../../templates");
 const read = (slug: string) => readFileSync(path.join(dir, `${slug}.yaml`), "utf8");
@@ -55,4 +55,27 @@ describe("BODY_LINE_OFFSET", () => {
     expect(toEditorLine(BODY_LINE_OFFSET + 3)).toBe(3);
     expect(toEditorLine(2)).toBe(0);
   });
+});
+
+describe("splitSource keeps comments and survives a broken description", () => {
+  it("keeps comment lines that sit between description keys", () => {
+    const src = "slug: x\n# заметка юриста\ntitle: T\nroles: []\n";
+    const { meta, body } = splitSource(src);
+    expect(meta.title).toBe("T");
+    expect(body).toContain("# заметка юриста");
+  });
+  it("loses nothing when the description does not parse", () => {
+    const src = 'slug: x\ntitle: "unclosed\nroles: []\n';
+    const r = splitSource(src);
+    expect(r.metaError).toBeTruthy();
+    expect(r.body).toContain('title: "unclosed');
+    expect(r.body).toContain("slug: x");
+  });
+});
+
+describe("clause insertion", () => {
+  const body = 'roles:\n  - { id: a, label: A, kinds: [person] }\nsteps: []\nbody:\n  - { id: clause-3, style: clause, text: "x" }\n  - { id: p, style: para, text: "y" }\n';
+  it("numbers the new clause after the highest existing one", () => expect(nextClauseId(body)).toBe("clause-4"));
+  it("inserts after the cursor line inside body", () => expect(clauseInsertLine(body, 5)).toBe(5));
+  it("inserts at the end when the cursor is in roles or steps", () => expect(clauseInsertLine(body, 2)).toBe(body.split("\n").length - 1));
 });

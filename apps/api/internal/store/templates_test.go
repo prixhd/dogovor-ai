@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -155,5 +156,35 @@ func TestListTemplateVersions(t *testing.T) {
 	}
 	if ok, _ := s.TemplateExists(ctx, "nope-"+uuid.NewString()[:6]); ok {
 		t.Fatal("not exists")
+	}
+}
+
+func TestCreateTemplateOnlyOnce(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	slug := tplSlug(t, s)
+	var wg sync.WaitGroup
+	errs := make([]error, 5)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, errs[i] = s.CreateTemplate(ctx, slug, "src", uuid.Nil)
+		}(i)
+	}
+	wg.Wait()
+	ok, exists := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrTemplateExists):
+			exists++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if ok != 1 || exists != 4 {
+		t.Fatalf("ok=%d exists=%d", ok, exists)
 	}
 }
