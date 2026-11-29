@@ -6,6 +6,7 @@ import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton } from "@/components/ui/Card";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { api } from "@/lib/api";
+import { formatDate, formatRate } from "@/lib/calc";
 import { roleLabels, type Role } from "@/lib/roles";
 
 type Entry = { id: string; actorEmail: string; action: string; target: string; details: Record<string, string>; createdAt: string };
@@ -24,7 +25,8 @@ const role = (r?: string) => (r && r in roleLabels ? roleLabels[r as Role] : r ?
 function describe(e: Entry): string {
   if (e.action === "user.role") return `${role(e.details.from)} → ${role(e.details.to)}`;
   if (e.action === "user.role.cli") return `→ ${role(e.details.to)}`;
-  if (e.action === "key_rate.set") return `${e.details.rate}% с ${e.target}`;
+  if (e.action === "key_rate.set") return `${e.details.previous ? `${formatRate(e.details.previous)} → ` : ""}${formatRate(e.details.rate)} с ${formatDate(e.target)}`;
+  if (e.action === "key_rate.delete") return `${e.details.rate ? formatRate(e.details.rate) : ""} с ${formatDate(e.target)}`;
   return "";
 }
 

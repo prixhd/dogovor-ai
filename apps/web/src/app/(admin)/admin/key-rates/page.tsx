@@ -13,7 +13,7 @@ import { api, ApiError } from "@/lib/api";
 import { formatDate, formatRate } from "@/lib/calc";
 
 type Rate = { from: string; rate: string; updatedAt: string };
-type Data = { rates: Rate[]; source: string; checked: string };
+type Data = { rates: Rate[]; source: string; checked: string; editedAt?: string };
 
 export default function AdminKeyRatesPage() {
   return (
@@ -65,7 +65,7 @@ function KeyRates() {
     <>
       <AdminPageHead title="Ключевые ставки" crumb="Ключевые ставки" />
       <div className="flex flex-col gap-6 p-5 sm:p-8">
-        <p className="max-w-3xl text-sm text-text-2">Ставки Банка России для калькулятора процентов по ст. 395 ГК РФ. Новую ставку добавляйте с даты, с которой она действует (указана в решении ЦБ). Исходный список сверен с cbr.ru{data?.checked ? ` на ${formatDate(data.checked)}` : ""}.</p>
+        <p className="max-w-3xl text-sm text-text-2">Ставки Банка России для калькулятора процентов по ст. 395 ГК РФ. Новую ставку добавляйте с даты, с которой она действует (указана в решении ЦБ). Исходный список сверен с cbr.ru{data?.checked ? ` на ${formatDate(data.checked)}` : ""}{data?.editedAt ? `; последнее изменение в админке ${formatDate(data.editedAt)}` : ""}. Ставку с 01.08.2016 удалить нельзя: с неё начинается расчёт.</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -73,7 +73,7 @@ function KeyRates() {
           }}
           className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium">Действует с<input type="date" required value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 rounded-xl border border-line bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
+          <label className="flex flex-col gap-1 text-sm font-medium">Действует с<input type="date" required min="2016-08-01" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 rounded-xl border border-line bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
           <label className="flex flex-col gap-1 text-sm font-medium">Ставка, % годовых<input inputMode="decimal" required placeholder="16,5" value={rate} onChange={(e) => setRate(e.target.value)} className="h-10 w-32 rounded-xl border border-line bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
           <Button type="submit" size="sm" loading={busy} disabled={!from || !rate}><Plus className="size-4" />Сохранить ставку</Button>
         </form>
@@ -94,7 +94,9 @@ function KeyRates() {
                   <Td>{formatDate(r.from)}</Td>
                   <Td>{formatRate(r.rate)}</Td>
                   <Td className="text-right">
-                    <button type="button" onClick={() => setConfirm(r)} aria-label={`Удалить ставку с ${formatDate(r.from)}`} className="grid size-9 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-danger"><Trash2 className="size-4" /></button>
+                    {r.from !== "2016-08-01" && (
+                      <button type="button" onClick={() => setConfirm(r)} aria-label={`Удалить ставку с ${formatDate(r.from)}`} className="ml-auto grid size-9 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-danger"><Trash2 className="size-4" /></button>
+                    )}
                   </Td>
                 </tr>
               ))}

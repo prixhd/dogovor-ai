@@ -51,6 +51,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
     seq.current++;
     try {
       await api(`/ai/conversations/${c.id}`, { method: "DELETE" });
+      seq.current++; // a list load that started during the DELETE is stale too
       setList((xs) => (xs ?? []).filter((x) => x.id !== c.id));
       toast("Удалено из истории", "success");
     } catch (e) {

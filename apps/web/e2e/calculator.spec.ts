@@ -47,22 +47,36 @@ test("calculator: admin adds and removes a key rate", async ({ page }) => {
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
 
-  await page.goto("/admin/key-rates");
-  await expect(page.getByRole("heading", { name: "Ключевые ставки" })).toBeVisible();
-  await page.getByLabel("Действует с").fill("2099-01-01");
-  await page.getByLabel("Ставка, % годовых").fill("9,5");
-  await page.getByRole("button", { name: "Сохранить ставку" }).click();
-  const table = page.getByRole("table", { name: "Ключевые ставки" });
-  await expect(table.locator("tbody tr").first()).toContainText("01.01.2099");
-  await expect(table.locator("tbody tr").first()).toContainText("9,5 %");
-  await page.getByRole("button", { name: "Удалить ставку с 01.01.2099" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
-  await expect(table).not.toContainText("01.01.2099");
+  // A rate ~300 days ahead (the admin accepts up to a year), removed in finally.
+  const d = new Date(Date.now() + 300 * 864e5);
+  const iso = d.toISOString().slice(0, 10);
+  const ru = `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+  try {
+    await page.goto("/admin/key-rates");
+    await expect(page.getByRole("heading", { name: "Ключевые ставки" })).toBeVisible();
+    await page.getByLabel("Действует с").fill(iso);
+    await page.getByLabel("Ставка, % годовых").fill("9,5");
+    await page.getByRole("button", { name: "Сохранить ставку" }).click();
+    const table = page.getByRole("table", { name: "Ключевые ставки" });
+    await expect(table.locator("tbody tr").first()).toContainText(ru);
+    await expect(table.locator("tbody tr").first()).toContainText("9,5 %");
+    // The first rate (01.08.2016) has no delete button.
+    await expect(page.getByRole("button", { name: "Удалить ставку с 01.08.2016" })).toHaveCount(0);
+    await page.getByRole("button", { name: `Удалить ставку с ${ru}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    await expect(table).not.toContainText(ru);
+  } finally {
+    const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+    await page.request.delete(`/api/admin/key-rates/${iso}`, { headers: { "X-CSRF-Token": csrf } });
+  }
 });
 
-test("calculator fits a phone screen", async ({ page }) => {
+test("calculator fits a phone screen with a result", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/calculator");
-  await expect(page.getByRole("button", { name: "Рассчитать" })).toBeVisible();
+  await page.getByLabel("Сумма долга, ₽").fill("100 000");
+  await page.getByLabel("Начало просрочки").fill("2024-01-01");
+  await page.getByRole("button", { name: "Рассчитать" }).click();
+  await expect(page.getByTestId("calc-total")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
