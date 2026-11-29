@@ -111,3 +111,21 @@ func TestGolden(t *testing.T) {
 		})
 	}
 }
+
+func TestHintRendered(t *testing.T) {
+	tp := validTemplate()
+	tp.Body[1].Hint = "Пояснение к сроку"
+	doc := Render(tp, Data{"flag": true, "months": 2}, Edits{
+		Inserted: []InsertedBlock{{ID: "ai-1", After: "b2", Style: "clause", Text: "Новый"}},
+	})
+	if doc.Blocks[1].Hint != "Пояснение к сроку" || doc.Blocks[2].Hint != "" {
+		t.Fatalf("hints: %+v", doc.Blocks)
+	}
+	if strings.Contains(doc.Text(), "Пояснение") {
+		t.Fatal("hint leaked into plain text")
+	}
+	doc = Render(tp, Data{"flag": true}, Edits{Replaced: map[string]string{"b2": "Заменён"}})
+	if doc.Blocks[1].Hint != "Пояснение к сроку" {
+		t.Fatal("replaced block must keep its hint")
+	}
+}

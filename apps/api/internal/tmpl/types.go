@@ -69,6 +69,8 @@ type Block struct {
 	Text  string   `yaml:"text,omitempty" json:"text,omitempty"`
 	Cols  []string `yaml:"cols,omitempty" json:"cols,omitempty"`
 	If    string   `yaml:"if,omitempty" json:"if,omitempty"`
+	// Hint is a plain-language explanation shown as "?" in the preview.
+	Hint string `yaml:"hint,omitempty" json:"hint,omitempty"`
 }
 
 // Field types.

@@ -37,6 +37,7 @@ type RenderedBlock struct {
 	Cols     [][]Segment `json:"cols,omitempty"`
 	Edited   bool        `json:"edited,omitempty"`
 	Inserted bool        `json:"inserted,omitempty"`
+	Hint     string      `json:"hint,omitempty"`
 }
 
 // Document is a fully rendered template.
@@ -130,7 +131,7 @@ func Render(t *Template, in Data, e Edits) Document {
 
 	for _, b := range t.Body {
 		if evalCond(b.If, d) && !deleted[b.ID] {
-			rb := RenderedBlock{ID: b.ID, Style: b.Style}
+			rb := RenderedBlock{ID: b.ID, Style: b.Style, Hint: b.Hint}
 			if r, ok := e.Replaced[b.ID]; ok && b.Style != "cols" {
 				rb.Segments = []Segment{{Text: r}}
 				rb.Edited = true

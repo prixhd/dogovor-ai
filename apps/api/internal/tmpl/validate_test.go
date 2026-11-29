@@ -63,3 +63,19 @@ func TestValidateDataRequiredAndHidden(t *testing.T) {
 		t.Errorf("number validation: %v", errs)
 	}
 }
+
+func TestValidateHint(t *testing.T) {
+	tp := validTemplate()
+	tp.Body[1].Hint = strings.Repeat("я", 501)
+	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "пояснение к пункту b2 длиннее 500 символов") {
+		t.Fatalf("long hint: %v", err)
+	}
+	tp.Body[1].Hint = "см. {{months}}"
+	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "в пояснении к пункту b2 нельзя использовать {{…}}") {
+		t.Fatalf("placeholder in hint: %v", err)
+	}
+	tp.Body[1].Hint = "Обычное пояснение"
+	if err := Validate(tp); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dogovor-ai/api/internal/validate"
 )
@@ -116,6 +117,12 @@ func Validate(t *Template) error {
 			add(b.ID, "пункт %s: неизвестный стиль %q", b.ID, b.Style)
 		}
 		checkCond(b.ID, b.If)
+		if utf8.RuneCountInString(b.Hint) > 500 {
+			add(b.ID, "пояснение к пункту %s длиннее 500 символов", b.ID)
+		}
+		if strings.Contains(b.Hint, "{{") {
+			add(b.ID, "в пояснении к пункту %s нельзя использовать {{…}}", b.ID)
+		}
 		texts := append([]string{b.Text}, b.Cols...)
 		for _, txt := range texts {
 			for _, m := range inlineIfRe.FindAllStringSubmatch(txt, -1) {
