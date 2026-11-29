@@ -10,7 +10,7 @@ ifeq ($(strip $(MFA_KEY)),)
 MFA_KEY := ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE=
 endif
 
-.PHONY: admin dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin admin-mfa-reset dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -68,6 +68,15 @@ admin:
 	  $(COMPOSE) --profile full exec -T api /app/admin -email "$(EMAIL)" -role "$(or $(ROLE),admin)"; \
 	else \
 	  cd apps/api && go run ./cmd/admin -email "$(EMAIL)" -role "$(or $(ROLE),admin)"; \
+	fi
+
+## admin-mfa-reset: reset a staff member's 2FA and end their sessions (make admin-mfa-reset EMAIL=…)
+admin-mfa-reset:
+	@if [ -z "$(EMAIL)" ]; then echo "Укажите почту: make admin-mfa-reset EMAIL=you@example.ru"; exit 1; fi
+	@if $(STACK_UP); then \
+	  $(COMPOSE) --profile full exec -T api /app/admin -email "$(EMAIL)" -reset-mfa; \
+	else \
+	  cd apps/api && go run ./cmd/admin -email "$(EMAIL)" -reset-mfa; \
 	fi
 
 test: test-api test-web
