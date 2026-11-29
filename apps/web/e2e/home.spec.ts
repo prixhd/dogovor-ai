@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+
+test("home: sections in the header and three entries on the first screen", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  for (const label of ["Шаблоны", "ИИ-помощник", "Проверка договоров", "Тарифы", "Калькулятор"]) {
+    await expect(nav.getByRole("link", { name: label })).toBeVisible();
+  }
+  // All three entries fit above the fold on 1440x900.
+  for (const id of ["entry-templates", "entry-ai", "entry-check"]) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box && box.y + box.height).toBeLessThanOrEqual(900);
+  }
+  await expect(page.getByTestId("entry-templates").getByRole("link")).toHaveCount(7); // 6 popular + catalog
+
+  // Templates entry → catalog with the query.
+  await page.getByLabel("Какой документ нужен?").fill("аренда");
+  await page.getByRole("button", { name: "Найти" }).click();
+  await expect(page).toHaveURL(/\/catalog\?q=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0/);
+
+  // Check entry → /check.
+  await page.goto("/");
+  await page.getByTestId("entry-check").getByRole("link", { name: /Загрузить договор/ }).click();
+  await expect(page).toHaveURL(/\/check$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверка договоров");
+});
+
+test("home: a question from the first screen is answered in the AI section", async ({ page }) => {
+  // A fresh account has its own daily quota (guest quota is shared per IP in e2e runs).
+  await page.goto("/register");
+  await page.getByLabel("Почта").fill(`e2e-home-${Date.now()}@example.test`);
+  await page.getByLabel("Пароль").fill("e2e-home-password");
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await expect(page).toHaveURL(/\/account/);
+
+  await page.goto("/");
+  await page.getByLabel("Вопрос ИИ-помощнику").fill("Какой максимальный испытательный срок?");
+  await page.getByRole("button", { name: "Спросить ИИ" }).click();
+  await expect(page).toHaveURL(/\/ai\?q=/);
+  await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
+});

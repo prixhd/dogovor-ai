@@ -11,7 +11,7 @@ async function csrf(page: Page) {
 test("demo: landing → constructor A/B/C → login → docx → cabinet", async ({ page, browser }) => {
   // 1. Landing with search and sticky topics.
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Договор за");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Юридические документы");
   await expect(page.locator("#how .topic-head")).toBeVisible();
   await page.getByLabel("Какой документ нужен?").fill("трудовой");
   await page.getByRole("button", { name: "Найти" }).click();
@@ -107,7 +107,7 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   expect(res.status()).toBe(404);
   await other.close();
 
-  // Public AI chat on the landing shows the remaining-questions counter.
-  await page.goto("/#ai");
+  // The AI section shows the remaining-questions counter.
+  await page.goto("/ai");
   await expect(page.getByTestId("ai-quota")).toContainText(/Осталось \d+ из \d+/);
 });
