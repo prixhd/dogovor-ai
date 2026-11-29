@@ -146,15 +146,17 @@ type Document struct {
 	Title           string          `json:"title"`
 	Data            json.RawMessage `json:"data"`
 	Edits           json.RawMessage `json:"edits"`
+	// Body holds the blocks of an AI-drafted document (no template).
+	Body      json.RawMessage `json:"body,omitempty"`
 	CreatedAt       time.Time       `json:"createdAt"`
 	UpdatedAt       time.Time       `json:"updatedAt"`
 }
 
-const docCols = "id, template_slug, template_version, title, data, edits, created_at, updated_at"
+const docCols = "id, template_slug, template_version, title, data, edits, body, created_at, updated_at"
 
 func scanDoc(r pgx.Row) (Document, error) {
 	var d Document
-	err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &d.Data, &d.Edits, &d.CreatedAt, &d.UpdatedAt)
+	err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &d.Data, &d.Edits, &d.Body, &d.CreatedAt, &d.UpdatedAt)
 	return d, notFound(err)
 }
 
@@ -162,6 +164,12 @@ func scanDoc(r pgx.Row) (Document, error) {
 func (s *Store) CreateDocument(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits json.RawMessage) (Document, error) {
 	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits)
 		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+docCols, newID(), owner, slug, version, title, data, edits))
+}
+
+// CreateAIDocument stores a document drafted by AI: no template, only blocks.
+func (s *Store) CreateAIDocument(ctx context.Context, owner uuid.UUID, title string, body json.RawMessage) (Document, error) {
+	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, body)
+		VALUES ($1, $2, '', 0, $3, $4) RETURNING `+docCols, newID(), owner, title, body))
 }
 
 // GetDocument returns a document owned by owner.
@@ -187,8 +195,8 @@ func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document,
 
 // DuplicateDocument copies a document of the same owner.
 func (s *Store) DuplicateDocument(ctx context.Context, owner, id uuid.UUID) (Document, error) {
-	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits)
-		SELECT $3, owner_id, template_slug, template_version, title || ' (копия)', data, edits FROM documents
+	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits, body)
+		SELECT $3, owner_id, template_slug, template_version, title || ' (копия)', data, edits, body FROM documents
 		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, newID()))
 }
 

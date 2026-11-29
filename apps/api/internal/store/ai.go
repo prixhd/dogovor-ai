@@ -1,0 +1,94 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Conversation is a saved AI dialog (chat) or a drafting request (draft).
+type Conversation struct {
+	ID         uuid.UUID  `json:"id"`
+	Kind       string     `json:"kind"`
+	Title      string     `json:"title"`
+	DocumentID *uuid.UUID `json:"documentId,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
+}
+
+// AIMessage is one turn of a conversation, stored masked.
+type AIMessage struct {
+	Role      string          `json:"role"`
+	Content   string          `json:"content"`
+	Citations json.RawMessage `json:"citations"`
+	CreatedAt time.Time       `json:"createdAt"`
+}
+
+const convCols = "id, kind, title, document_id, created_at, updated_at"
+
+func scanConv(r pgx.Row) (Conversation, error) {
+	var c Conversation
+	err := r.Scan(&c.ID, &c.Kind, &c.Title, &c.DocumentID, &c.CreatedAt, &c.UpdatedAt)
+	return c, notFound(err)
+}
+
+// CreateConversation starts a conversation of the owner.
+func (s *Store) CreateConversation(ctx context.Context, owner uuid.UUID, kind, title string, docID *uuid.UUID) (Conversation, error) {
+	return scanConv(s.DB.QueryRow(ctx, `INSERT INTO ai_conversations (id, owner_id, kind, title, document_id)
+		VALUES ($1, $2, $3, $4, $5) RETURNING `+convCols, newID(), owner, kind, title, docID))
+}
+
+// AddAIMessage appends a message to a conversation of the owner.
+func (s *Store) AddAIMessage(ctx context.Context, owner, convID uuid.UUID, role, content string, citations json.RawMessage) error {
+	if len(citations) == 0 {
+		citations = json.RawMessage("[]")
+	}
+	tag, err := s.DB.Exec(ctx, `WITH c AS (
+			UPDATE ai_conversations SET updated_at = now() WHERE id = $1 AND owner_id = $2 RETURNING id
+		)
+		INSERT INTO ai_messages (id, conversation_id, role, content, citations)
+		SELECT $3, c.id, $4, $5, $6 FROM c`, convID, owner, newID(), role, content, citations)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// ListConversations returns the owner's latest conversations.
+func (s *Store) ListConversations(ctx context.Context, owner uuid.UUID) ([]Conversation, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 100`, owner)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) { return scanConv(r) })
+}
+
+// GetConversation returns a conversation of the owner with its messages.
+func (s *Store) GetConversation(ctx context.Context, owner, id uuid.UUID) (Conversation, []AIMessage, error) {
+	c, err := scanConv(s.DB.QueryRow(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE id = $1 AND owner_id = $2`, id, owner))
+	if err != nil {
+		return c, nil, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT role, content, citations, created_at FROM ai_messages WHERE conversation_id = $1 ORDER BY created_at, id`, id)
+	if err != nil {
+		return c, nil, err
+	}
+	msgs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AIMessage, error) {
+		var m AIMessage
+		err := r.Scan(&m.Role, &m.Content, &m.Citations, &m.CreatedAt)
+		return m, err
+	})
+	return c, msgs, err
+}
+
+// DeleteConversation removes a conversation of the owner.
+func (s *Store) DeleteConversation(ctx context.Context, owner, id uuid.UUID) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM ai_conversations WHERE id = $1 AND owner_id = $2`, id, owner)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
