@@ -48,6 +48,8 @@ func (s *Server) Router() http.Handler {
 
 	r.Get("/templates", s.listTemplates)
 	r.Get("/templates/{slug}", s.getTemplate)
+	// Public and the same for everyone: no session lookup.
+	r.Get("/ai/limits", s.aiLimits)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.withSession, s.csrfProtect)
@@ -61,7 +63,6 @@ func (s *Server) Router() http.Handler {
 		r.Get("/auth/yandex/callback", s.yandexCallback)
 
 		r.Get("/ai/quota", s.aiQuota)
-		r.Get("/ai/limits", s.aiLimits)
 		r.Post("/ai/chat", s.aiChat)
 		r.Post("/ai/edit", s.aiEdit)
 		r.Post("/ai/extract", s.aiExtract)

@@ -7,7 +7,7 @@ export const defaultLimits: Limits = { guest: 5, user: 30, checkCost: 5 };
 export type Plan = { id: "free" | "standard" | "business"; name: string; price: string; note: string; features: string[]; soon: boolean };
 
 /** «вопрос», «вопроса», «вопросов». */
-function questions(n: number): string {
+export function questions(n: number): string {
   const d = n % 10;
   const h = n % 100;
   if (d === 1 && h !== 11) return `${n} вопрос`;
@@ -15,9 +15,18 @@ function questions(n: number): string {
   return `${n} вопросов`;
 }
 
+/** Validates the /ai/limits response: positive integers or null (use the fallback). */
+export function parseLimits(v: unknown): Limits | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const ok = (x: unknown) => typeof x === "number" && Number.isInteger(x) && x > 0;
+  return ok(o.guest) && ok(o.user) && ok(o.checkCost) ? { guest: o.guest as number, user: o.user as number, checkCost: o.checkCost as number } : null;
+}
+
 /**
- * Tariff cards. Paid tariffs are a preview only (brief: «пока просто визуал»):
- * texts and prices are placeholders until the client confirms them.
+ * Tariff cards. The free tariff lists only what works today and says what
+ * needs an account. Paid tariffs are a preview (brief: «пока просто визуал»):
+ * no prices, no dates, only directions; the client confirms texts and prices.
  */
 export function plans(l: Limits): Plan[] {
   return [
@@ -28,28 +37,27 @@ export function plans(l: Limits): Plan[] {
       note: "Всё, что есть на сайте сейчас",
       soon: false,
       features: [
-        "Все шаблоны и скачивание DOCX",
-        "Карточки сторон и сохранение документов в кабинете",
+        "Все шаблоны: анкета и предпросмотр без регистрации",
+        "После входа: скачивание DOCX, сохранение документов и карточки сторон",
         `ИИ-помощник: гостю ${questions(l.guest)} в день, после входа ${questions(l.user)} в день`,
-        "Составление документа ИИ по описанию",
-        `Проверка договора (стоит ${questions(l.checkCost)} из лимита)`,
+        `После входа: составление документа ИИ и проверка договора (проверка стоит ${questions(l.checkCost)} из лимита)`,
       ],
     },
     {
       id: "standard",
       name: "Стандарт",
       price: "Цена уточняется",
-      note: "Для тех, кто часто составляет и проверяет договоры",
+      note: "Для тех, кто часто составляет и проверяет договоры. Состав уточняется",
       soon: true,
-      features: ["Всё из бесплатного тарифа", "Больше вопросов ИИ и проверок в день", "Проверка длинных договоров", "Приоритетная очередь ИИ"],
+      features: ["Всё из бесплатного тарифа", "Больше вопросов ИИ и проверок в день", "Проверка длинных договоров"],
     },
     {
       id: "business",
       name: "Бизнес",
       price: "Цена уточняется",
-      note: "Для компаний и юристов",
+      note: "Для компаний. Состав уточняется",
       soon: true,
-      features: ["Всё из тарифа «Стандарт»", "Несколько пользователей в одном аккаунте", "Общие карточки компании и шаблоны", "Поддержка и помощь юриста"],
+      features: ["Всё из тарифа «Стандарт»", "Несколько пользователей в одном аккаунте", "Общие карточки компании"],
     },
   ];
 }
@@ -59,12 +67,11 @@ export type CompareRow = { label: string; values: [string, string, string] };
 /** Rows of the comparison table: free, standard, business. */
 export function compareRows(l: Limits): CompareRow[] {
   return [
-    { label: "Шаблоны и DOCX", values: ["Все", "Все", "Все"] },
-    { label: "Вопросы ИИ в день", values: [`${l.user} после входа, ${l.guest} гостю`, "Больше", "Больше"] },
-    { label: "Составление документа ИИ", values: ["Да", "Да", "Да"] },
-    { label: "Проверка договора", values: [`Да, ${questions(l.checkCost)} из лимита`, "Чаще и длиннее", "Чаще и длиннее"] },
-    { label: "Сохранение в кабинете и история", values: ["Да", "Да", "Да"] },
-    { label: "Несколько пользователей", values: ["—", "—", "Да"] },
-    { label: "Помощь юриста", values: ["—", "—", "Да"] },
+    { label: "Шаблоны, анкета и предпросмотр", values: ["Все, без регистрации", "Все", "Все"] },
+    { label: "Скачивание DOCX и сохранение", values: ["После входа", "Да", "Да"] },
+    { label: "Вопросы ИИ в день", values: [`${l.guest} гостю, ${l.user} после входа`, "Больше", "Больше"] },
+    { label: "Составление документа ИИ", values: ["После входа", "Да", "Да"] },
+    { label: "Проверка договора", values: [`После входа, ${questions(l.checkCost)} из лимита`, "Чаще и длиннее", "Чаще и длиннее"] },
+    { label: "Несколько пользователей", values: ["Нет", "Нет", "Да"] },
   ];
 }

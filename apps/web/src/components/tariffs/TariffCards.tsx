@@ -1,5 +1,6 @@
 import { Check, Clock } from "lucide-react";
 import { FreeCTA } from "./FreeCTA";
+import { Tag } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import type { Plan } from "@/lib/tariffs";
 
@@ -17,7 +18,8 @@ export function TariffCards({ plans }: { plans: Plan[] }) {
           <div className="flex items-center justify-between gap-2">
             <h2 id={`tariff-${p.id}`} className="font-display text-xl font-bold">{p.name}</h2>
             {p.soon ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#fbeccb] px-2.5 py-0.5 text-[12px] font-semibold text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]"><Clock className="size-3.5" />Скоро</span>
+              // The disabled button below says «Скоро» to screen readers already.
+              <Tag tone="amber" aria-hidden className="gap-1"><Clock className="size-3.5" />Скоро</Tag>
             ) : (
               <span className="rounded-full bg-accent px-2.5 py-0.5 text-[12px] font-semibold text-accent-ink">Сейчас</span>
             )}
@@ -32,7 +34,10 @@ export function TariffCards({ plans }: { plans: Plan[] }) {
             ))}
           </ul>
           {p.soon ? (
-            <button type="button" disabled className="h-11 w-full cursor-not-allowed rounded-full border border-line text-[15px] font-medium text-text-2">Скоро</button>
+            <>
+              <button type="button" disabled aria-describedby={`tariff-${p.id}-soon`} className="h-11 w-full cursor-not-allowed rounded-full border border-line text-[15px] font-medium text-text-2">Скоро</button>
+              <p id={`tariff-${p.id}-soon`} className="-mt-3 text-center text-xs text-text-2">Тариф появится позже, оплаты пока нет</p>
+            </>
           ) : (
             <FreeCTA />
           )}

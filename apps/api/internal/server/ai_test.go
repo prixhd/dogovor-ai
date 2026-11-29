@@ -167,8 +167,14 @@ func TestAIChatWithDocumentRanksByQuestion(t *testing.T) {
 func TestAILimitsArePublic(t *testing.T) {
 	ts, _ := newTestServer(t)
 	var l struct{ Guest, User, CheckCost int }
-	newClient(t, ts).do("GET", "/ai/limits", nil).JSON(t, &l)
+	c := newClient(t, ts)
+	c.register() // same answer for a signed-in user
+	r := c.do("GET", "/ai/limits", nil)
+	r.JSON(t, &l)
 	if l.Guest != 3 || l.User != 5 || l.CheckCost != checkCost {
 		t.Fatalf("limits: %+v", l)
+	}
+	if cc := r.Header.Get("Cache-Control"); cc != "public, max-age=300" || r.Header.Get("Set-Cookie") != "" {
+		t.Fatalf("must be cacheable and set no cookie: %q %q", cc, r.Header.Get("Set-Cookie"))
 	}
 }
