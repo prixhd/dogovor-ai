@@ -15,9 +15,10 @@ export function tabQuery(tab: AITab, conversationId?: string): string {
   return conversationId ? `c=${encodeURIComponent(conversationId)}` : "";
 }
 
-/** Where a saved document opens: AI documents have no template. */
-export function docHref(d: { id: string; templateSlug: string }): string {
+/** Where a saved document opens: checks, AI documents, template documents. */
+export function docHref(d: { id: string; templateSlug: string; category?: string; checkFindings?: unknown }): string {
+  if (d.category === "check" || d.checkFindings) return `/check/${d.id}`;
   return d.templateSlug ? `/c/${d.templateSlug}?doc=${d.id}` : `/d/${d.id}`;
 }
 
-export type Conversation = { id: string; kind: "chat" | "draft"; title: string; documentId?: string; createdAt: string; updatedAt: string };
+export type Conversation = { id: string; kind: "chat" | "draft" | "check"; title: string; documentId?: string; createdAt: string; updatedAt: string };

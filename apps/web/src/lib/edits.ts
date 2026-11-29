@@ -1,6 +1,6 @@
 import type { Edits } from "./template";
 
-export type EditOp = { op: "replace" | "insert" | "delete"; id: string; after?: string; text?: string; reason?: string };
+export type EditOp = { op: "replace" | "insert" | "delete"; id: string; after?: string; text?: string; reason?: string; style?: string };
 
 /** Applies an accepted AI operation to the document edits (pure). */
 export function applyOp(e: Edits, op: EditOp): Edits {
@@ -14,7 +14,7 @@ export function applyOp(e: Edits, op: EditOp): Edits {
       else replaced[op.id] = op.text ?? "";
       break;
     case "insert":
-      inserted.push({ id: op.id, after: op.after ?? "", style: "clause", text: op.text ?? "" });
+      inserted.push({ id: op.id, after: op.after ?? "", style: op.style ?? "clause", text: op.text ?? "" });
       break;
     case "delete":
       if (insIdx >= 0) inserted.splice(insIdx, 1);

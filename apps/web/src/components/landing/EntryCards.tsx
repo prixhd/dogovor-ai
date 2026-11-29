@@ -75,7 +75,6 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
         <header className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-surface-2"><FileSearch className="size-5" /></span>
           <h2 id="entry-check-title" className="font-display text-lg font-bold">Проверка договора</h2>
-          <span className="ml-auto rounded-full bg-[#fbeccb] px-2.5 py-0.5 text-[11px] font-semibold text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]">скоро</span>
         </header>
         <Link href="/check" className="group flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line px-4 py-6 text-center transition-colors hover:border-accent/60 hover:bg-[#fde3df]/30 dark:hover:bg-[#3a1f1d]/30">
           <Upload className="size-6 text-text-2 group-hover:text-accent" />

@@ -22,4 +22,8 @@ describe("tabQuery", () => {
 describe("docHref", () => {
   it("opens AI documents on their own page", () => expect(docHref({ id: "1", templateSlug: "" })).toBe("/d/1"));
   it("opens template documents in the constructor", () => expect(docHref({ id: "1", templateSlug: "zaym" })).toBe("/c/zaym?doc=1"));
+  it("opens contract checks on the result page", () => {
+    expect(docHref({ id: "1", templateSlug: "", category: "check" })).toBe("/check/1");
+    expect(docHref({ id: "1", templateSlug: "", checkFindings: [] })).toBe("/check/1");
+  });
 });

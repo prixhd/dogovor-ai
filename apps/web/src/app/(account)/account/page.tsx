@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
 type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string };
 
 const fmt = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
-const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]", ai: "from-[#8fa2ff] to-[#3a56e8]" };
+const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]", ai: "from-[#8fa2ff] to-[#3a56e8]", check: "from-[#6fd6a8] to-[#2fa67a]" };
 
 export default function DocumentsPage() {
   const [docs, setDocs] = useState<Doc[] | null>(null);

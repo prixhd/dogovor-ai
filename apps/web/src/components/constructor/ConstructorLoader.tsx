@@ -27,7 +27,7 @@ export function ConstructorLoader({ template, slug, docId, initialMode }: Props)
     let cancelled = false;
     (async () => {
       try {
-        const { document } = await api<{ document: { id: string; templateSlug: string; templateVersion: number } }>(`/documents/${docId}`);
+        const { document } = await api<{ document: { id: string; templateSlug: string; templateVersion: number; checkFindings?: unknown } }>(`/documents/${docId}`);
         if (document.templateSlug !== slug) {
           // An AI document or another template: open it where it belongs.
           if (!cancelled) router.replace(docHref(document));

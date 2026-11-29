@@ -10,11 +10,12 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
+import { docHref } from "@/lib/aiSection";
 import type { Citation } from "@/lib/ai";
 import { useAuth } from "@/lib/auth";
 import type { Edits, RenderedDoc } from "@/lib/template";
 
-type Doc = { id: string; title: string; templateSlug: string; edits: Edits | null };
+type Doc = { id: string; title: string; templateSlug: string; edits: Edits | null; checkFindings?: unknown };
 
 /**
  * Page of a document drafted by AI (no template): the sheet is rendered on the
@@ -47,8 +48,8 @@ export function AIDocument({ id }: { id: string }) {
     if (!user) return;
     api<{ document: Doc }>(`/documents/${id}`)
       .then(({ document: d }) => {
-        if (d.templateSlug) {
-          router.replace(`/c/${d.templateSlug}?doc=${d.id}`);
+        if (d.templateSlug || d.checkFindings) {
+          router.replace(docHref(d));
           return;
         }
         setDoc(d);

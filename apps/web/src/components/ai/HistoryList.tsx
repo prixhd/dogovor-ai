@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { FileText, History, MessageSquare, Trash2 } from "lucide-react";
+import { FileSearch, FileText, History, MessageSquare, Trash2 } from "lucide-react";
 import { LinkButton } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
@@ -65,14 +65,20 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
   return (
     <ul className="flex flex-col gap-2" aria-label="История">
       {list.map((c) => {
-        const Icon = c.kind === "draft" ? FileText : MessageSquare;
+        const Icon = c.kind === "draft" ? FileText : c.kind === "check" ? FileSearch : MessageSquare;
+        const docLink = c.documentId ? (c.kind === "check" ? `/check/${c.documentId}` : `/d/${c.documentId}`) : null;
+        const kindLabel = {
+          chat: "Вопрос по нормам",
+          draft: c.documentId ? "Составленный документ" : "Документ удалён",
+          check: c.documentId ? "Проверка договора" : "Проверка удалена",
+        }[c.kind];
         const body = (
           <>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ai-soft text-ai-strong"><Icon className="size-5" /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-semibold">{c.title}</span>
               <span className="text-xs text-text-2">
-                {c.kind === "draft" ? (c.documentId ? "Составленный документ" : "Документ удалён") : "Вопрос по нормам"} · {fmt.format(new Date(c.updatedAt))}
+                {kindLabel} · {fmt.format(new Date(c.updatedAt))}
               </span>
             </span>
           </>
@@ -82,8 +88,8 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
           <li key={c.id} className="flex items-center gap-1 rounded-2xl border border-line bg-surface pr-2">
             {c.kind === "chat" ? (
               <button onClick={() => onOpenChat(c.id)} className={cls}>{body}</button>
-            ) : c.documentId ? (
-              <Link href={`/d/${c.documentId}`} className={cls}>{body}</Link>
+            ) : docLink ? (
+              <Link href={docLink} className={cls}>{body}</Link>
             ) : (
               <div className={cls}>{body}</div>
             )}
