@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { roleLabels, type Role } from "@/lib/roles";
 
-type UserRow = { id: string; email: string; name: string; role: Role; blockedAt?: string; createdAt: string; documents: number };
+type UserRow = { id: string; email: string; name: string; role: Role; blockedAt?: string; createdAt: string; documents: number; mfa: boolean };
 type Page = { users: UserRow[]; total: number; page: number; pageSize: number };
 
 const dateFmt = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", year: "numeric" });
@@ -34,6 +34,7 @@ function Users() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page | null>(null);
   const [confirm, setConfirm] = useState<UserRow | null>(null);
+  const [resetting, setResetting] = useState<UserRow | null>(null);
 
   useEffect(() => {
     const h = setTimeout(() => {
@@ -64,6 +65,16 @@ function Users() {
     }
   };
 
+  const resetMfa = async (u: UserRow) => {
+    try {
+      await api(`/admin/users/${u.id}/mfa-reset`, { method: "POST" });
+      toast("2FA сброшена: при следующем входе в админку сотрудник подключит её заново", "success");
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Ошибка", "error");
+    }
+  };
+
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <>
@@ -80,7 +91,7 @@ function Users() {
         ) : (
           <Table>
             <thead>
-              <tr><Th>Почта</Th><Th className="hidden md:table-cell">Имя</Th><Th>Роль</Th><Th className="hidden sm:table-cell">Документов</Th><Th className="hidden lg:table-cell">Регистрация</Th><Th>Статус</Th></tr>
+              <tr><Th>Почта</Th><Th className="hidden md:table-cell">Имя</Th><Th>Роль</Th><Th className="hidden sm:table-cell">Документов</Th><Th className="hidden lg:table-cell">Регистрация</Th><Th>2FA</Th><Th>Статус</Th></tr>
             </thead>
             <tbody>
               {data.users.map((u) => {
@@ -103,6 +114,16 @@ function Users() {
                     </Td>
                     <Td className="hidden tabular-nums sm:table-cell">{u.documents}</Td>
                     <Td className="hidden whitespace-nowrap text-text-2 lg:table-cell">{dateFmt.format(new Date(u.createdAt))}</Td>
+                    <Td>
+                      {u.mfa ? (
+                        <div className="flex items-center gap-2">
+                          <Tag tone="green">включена</Tag>
+                          {!self && <Button size="sm" variant="ghost" onClick={() => setResetting(u)} aria-label={`Сбросить 2FA ${u.email}`}>Сбросить</Button>}
+                        </div>
+                      ) : (
+                        <span className="text-sm text-text-2">нет</span>
+                      )}
+                    </Td>
                     <Td>
                       {u.blockedAt ? (
                         <Button size="sm" variant="secondary" disabled={self} onClick={() => patch(u, { blocked: false }, "Пользователь разблокирован")}>Разблокировать</Button>
@@ -134,6 +155,14 @@ function Users() {
         footer={<><Button variant="ghost" onClick={() => setConfirm(null)}>Отмена</Button><Button variant="danger" onClick={() => { if (confirm) patch(confirm, { blocked: true }, "Пользователь заблокирован"); setConfirm(null); }}>Заблокировать</Button></>}
       >
         <p className="text-text-2">{confirm?.email} сразу выйдет из всех сессий и не сможет войти, пока вы его не разблокируете. Документы сохранятся.</p>
+      </Modal>
+      <Modal
+        open={!!resetting}
+        onClose={() => setResetting(null)}
+        title="Сбросить двухфакторный вход?"
+        footer={<><Button variant="ghost" onClick={() => setResetting(null)}>Отмена</Button><Button variant="danger" onClick={() => { if (resetting) resetMfa(resetting); setResetting(null); }}>Сбросить 2FA</Button></>}
+      >
+        <p className="text-text-2">Делайте это, только если сотрудник потерял телефон и резервные коды и вы убедились, что это он. {resetting?.email} выйдет из всех сессий и при следующем входе в админку подключит приложение заново.</p>
       </Modal>
     </>
   );

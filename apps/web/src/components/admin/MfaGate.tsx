@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
+import { Copy, Download, ShieldCheck } from "lucide-react";
+import { Logo } from "@/components/layout/Logo";
+import { Button } from "@/components/ui/Button";
+import { Checkbox, Input } from "@/components/ui/Field";
+import { api } from "@/lib/api";
+import { backupCodesText, formatBackupCode, type MfaSetup } from "@/lib/mfa";
+
+type Props = { enrolled: boolean; email: string; onDone: () => void };
+
+/**
+ * Shown instead of an admin page until the second factor is confirmed in
+ * this session: first enrolment (QR, code, backup codes) or a code check.
+ */
+export function MfaGate({ enrolled, email, onDone }: Props) {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10">
+      <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-soft sm:p-8">
+        <div className="mb-6 flex items-center justify-between">
+          <Logo />
+          <ShieldCheck className="size-6 text-ai" aria-hidden />
+        </div>
+        {enrolled ? <Verify onDone={onDone} /> : <Enrol email={email} onDone={onDone} />}
+      </div>
+    </div>
+  );
+}
+
+function errorText(e: unknown) {
+  return e instanceof Error ? e.message : "Что-то пошло не так. Попробуйте ещё раз.";
+}
+
+function Verify({ onDone }: { onDone: () => void }) {
+  const [backup, setBackup] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("/auth/mfa/verify", { method: "POST", json: { code: code.trim() } });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <div>
+        <h1 className="font-display text-2xl font-bold">Подтвердите вход</h1>
+        <p className="mt-2 text-text-2">
+          {backup ? "Введите один из резервных кодов. После входа он перестанет действовать." : "Введите шестизначный код из приложения-аутентификатора."}
+        </p>
+      </div>
+      <Input
+        key={backup ? "backup" : "totp"}
+        label={backup ? "Резервный код" : "Код из приложения"}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        inputMode={backup ? "text" : "numeric"}
+        autoComplete="one-time-code"
+        maxLength={backup ? 16 : 6}
+        error={error}
+        autoFocus
+        required
+      />
+      <Button type="submit" loading={busy}>Войти в админку</Button>
+      <button type="button" className="text-sm text-text-2 underline-offset-4 hover:text-text hover:underline" onClick={() => { setBackup(!backup); setCode(""); setError(""); }}>
+        {backup ? "Ввести код из приложения" : "Нет телефона? Ввести резервный код"}
+      </button>
+    </form>
+  );
+}
+
+function Enrol({ email, onDone }: { email: string; onDone: () => void }) {
+  const [setup, setSetup] = useState<MfaSetup | null>(null);
+  const [qr, setQr] = useState("");
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!setup) return;
+    let live = true;
+    QRCode.toDataURL(setup.url, { margin: 1, width: 220 }).then((u) => live && setQr(u), () => live && setQr(""));
+    return () => {
+      live = false;
+    };
+  }, [setup]);
+
+  const start = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      setSetup(await api<MfaSetup>("/auth/mfa/setup", { method: "POST" }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const enable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api<{ backupCodes: string[] }>("/auth/mfa/enable", { method: "POST", json: { code: code.trim() } });
+      setCodes(res.backupCodes);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (codes) return <BackupCodes codes={codes} email={email} onDone={onDone} />;
+
+  if (!setup) {
+    return (
+      <div className="flex flex-col gap-5">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Двухфакторный вход</h1>
+          <p className="mt-2 text-text-2">
+            Для работы в админке нужен второй фактор: код из приложения на телефоне (Яндекс Ключ, Google Authenticator или любое другое для TOTP).
+            Это защищает админку, даже если пароль украдут.
+          </p>
+        </div>
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <Button onClick={start} loading={busy}>Подключить</Button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={enable} className="flex flex-col gap-5">
+      <div>
+        <h1 className="font-display text-2xl font-bold">Отсканируйте QR-код</h1>
+        <p className="mt-2 text-text-2">Откройте приложение-аутентификатор, добавьте аккаунт по QR-коду и введите код, который оно покажет.</p>
+      </div>
+      <div className="grid place-items-center rounded-2xl bg-white p-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
+        {qr ? <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} /> : <div className="size-[220px]" />}
+      </div>
+      <div className="text-sm text-text-2">
+        Не сканируется? Введите ключ вручную:
+        <code data-testid="mfa-secret" className="mt-1 block break-all rounded-lg bg-surface-2 px-3 py-2 font-mono text-text">{setup.secret}</code>
+      </div>
+      <Input label="Код из приложения" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} error={error} required />
+      <Button type="submit" loading={busy}>Подтвердить</Button>
+    </form>
+  );
+}
+
+function BackupCodes({ codes, email, onDone }: { codes: string[]; email: string; onDone: () => void }) {
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const text = backupCodesText(codes, email);
+
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dogovor-ai-backup-codes.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="font-display text-2xl font-bold">Сохраните резервные коды</h1>
+        <p className="mt-2 text-text-2">Они понадобятся, если телефон потеряется. Каждый код работает один раз. Больше мы их не покажем.</p>
+      </div>
+      <ul data-testid="mfa-backup-codes" className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-2 p-4 font-mono text-[15px]">
+        {codes.map((c) => <li key={c}>{formatBackupCode(c)}</li>)}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={download}><Download className="size-4" />Скачать</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={copy}><Copy className="size-4" />{copied ? "Скопировано" : "Скопировать"}</Button>
+      </div>
+      <label className="flex items-center gap-3 text-sm">
+        <Checkbox checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+        Коды сохранены в надёжном месте
+      </label>
+      <Button disabled={!saved} onClick={onDone}>Продолжить</Button>
+    </div>
+  );
+}

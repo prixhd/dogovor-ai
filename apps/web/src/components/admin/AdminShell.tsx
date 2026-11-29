@@ -8,7 +8,10 @@ import { Logo } from "@/components/layout/Logo";
 import { NotFoundView } from "@/components/layout/NotFoundView";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Skeleton } from "@/components/ui/Card";
+import { MfaGate } from "@/components/admin/MfaGate";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { MFA_REQUIRED_EVENT, type MfaStatus } from "@/lib/mfa";
 import { cn } from "@/lib/cn";
 import { canSee, isStaff, readySections, roleLabels, sectionPaths, type AdminSection } from "@/lib/roles";
 
@@ -27,11 +30,38 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
+  const staff = !!user && isStaff(user.role);
+  const [mfa, setMfa] = useState<MfaStatus | null>(null);
+  const [mfaError, setMfaError] = useState(false);
+  useEffect(() => {
+    if (!staff) return;
+    let live = true;
+    api<MfaStatus>("/auth/mfa").then(
+      (s) => live && setMfa(s),
+      () => live && setMfaError(true),
+    );
+    // An admin call can also learn that the confirmation expired (12 hours).
+    const onRequired = (e: Event) => {
+      const enrolled = !!(e as CustomEvent<{ enrolled: boolean }>).detail?.enrolled;
+      setMfa((m) => ({ enrolled, verified: false, backupLeft: m?.backupLeft ?? 0 }));
+    };
+    window.addEventListener(MFA_REQUIRED_EVENT, onRequired);
+    return () => {
+      live = false;
+      window.removeEventListener(MFA_REQUIRED_EVENT, onRequired);
+    };
+  }, [staff, user?.id]);
 
-  if (loading) {
+  if (loading || (staff && !mfa && !mfaError)) {
     return <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
   }
   if (!user || !isStaff(user.role)) return <NotFoundView />;
+  if (mfaError) {
+    return <p className="p-8 text-text-2">Не удалось проверить двухфакторный вход. Обновите страницу.</p>;
+  }
+  if (mfa && !mfa.verified) {
+    return <MfaGate enrolled={mfa.enrolled} email={user.email} onDone={() => setMfa({ ...mfa, enrolled: true, verified: true })} />;
+  }
 
   const items = nav
     .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section))

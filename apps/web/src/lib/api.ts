@@ -1,4 +1,5 @@
 /** Thin fetch wrapper for the Go API (proxied at /api). */
+import { MFA_REQUIRED_EVENT } from "./mfa";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public fields?: Record<string, string>) {
@@ -33,6 +34,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
       code = body.error ?? code;
       message = body.message ?? message;
       fields = body.fields;
+      if (code === "mfa_required" && typeof window !== "undefined") {
+        // The admin shell listens and shows the code screen in place.
+        window.dispatchEvent(new CustomEvent(MFA_REQUIRED_EVENT, { detail: { enrolled: !!body.enrolled } }));
+      }
     } catch {
       /* non-JSON error */
     }
