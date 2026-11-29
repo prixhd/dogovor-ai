@@ -9,6 +9,9 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
+  // The specs share one `next dev` server that compiles pages on demand; more
+  // parallel workers made clicks land before hydration (flaky navigation).
+  workers: 3,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", locale: "ru-RU" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
