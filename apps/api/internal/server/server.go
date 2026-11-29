@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -161,6 +162,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	sealer, err := mfa.NewSealer(cfg.MFAKey)
 	if err != nil {
 		return nil, fmt.Errorf("%w (generate one: openssl rand -base64 32)", err)
+	}
+	if cfg.CookieSecure && cfg.MFAKey == mfa.DevKey {
+		return nil, errors.New("MFA_KEY is the development key from the Makefile; set your own (openssl rand -base64 32)")
 	}
 	ctx := context.Background()
 	seeded, err := ts.Seed(ctx, cfg.TemplatesDir)

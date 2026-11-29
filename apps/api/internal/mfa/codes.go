@@ -2,46 +2,48 @@ package mfa
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"strings"
 )
 
 const backupCount = 10
 
-// NewBackupCodes returns ten single-use codes (10 base32 characters, 50 bits
-// each) and their hashes for storage. Plain codes are shown once.
-func NewBackupCodes() (plain []string, hashes [][]byte) {
+// backupAlphabet is Crockford base32: no I, L, O or U, so codes survive
+// being read aloud or typed with 0/1 for O/I.
+const backupAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// NewBackupCodes returns ten distinct single-use codes of 10 characters
+// (50 random bits each). They are shown once; store only BackupHash.
+func NewBackupCodes() []string {
 	seen := map[string]bool{}
-	for len(plain) < backupCount {
-		b := make([]byte, 7)
+	var out []string
+	for len(out) < backupCount {
+		b := make([]byte, 10)
 		if _, err := rand.Read(b); err != nil {
 			panic(err)
 		}
-		c := b32.EncodeToString(b)[:10]
-		if seen[c] {
-			continue
+		for i := range b {
+			b[i] = backupAlphabet[b[i]%32] // 256 is a multiple of 32: no bias
 		}
-		seen[c] = true
-		plain = append(plain, c)
-		hashes = append(hashes, HashBackupCode(c))
+		if c := string(b); !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
 	}
-	return plain, hashes
+	return out
 }
 
 // NormalizeBackupCode accepts the code as people type it: any case, with
-// spaces or dashes.
+// spaces or dashes, and I/L/O for 1/1/0.
 func NormalizeBackupCode(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r == ' ' || r == '-' {
+		switch r {
+		case ' ', '-':
 			return -1
+		case 'I', 'L':
+			return '1'
+		case 'O':
+			return '0'
 		}
 		return r
 	}, strings.ToUpper(strings.TrimSpace(s)))
-}
-
-// HashBackupCode is the stored form. A fast hash is enough: codes carry 50
-// random bits and attempts are rate limited.
-func HashBackupCode(s string) []byte {
-	h := sha256.Sum256([]byte(NormalizeBackupCode(s)))
-	return h[:]
 }

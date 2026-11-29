@@ -26,6 +26,7 @@ func requireRole(roles ...store.Role) func(http.Handler) http.Handler {
 					// Staff reach the admin area only after confirming the
 					// second factor in this session (any sign-in path).
 					if !mfaFreshIn(sess) {
+						w.Header().Set("Cache-Control", "no-store")
 						httpx.JSON(w, http.StatusForbidden, map[string]any{
 							"error": "mfa_required", "message": "Подтвердите вход кодом из приложения", "enrolled": sess.MFAEnrolled,
 						})

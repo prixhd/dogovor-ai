@@ -73,27 +73,30 @@ func TestSealRoundTrip(t *testing.T) {
 	if len(secret) != 20 {
 		t.Fatalf("secret length %d", len(secret))
 	}
-	c, err := s.Seal(secret)
+	c, err := s.Seal(secret, []byte("user-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(c, secret) {
 		t.Fatal("ciphertext contains plaintext")
 	}
-	p, err := s.Open(c)
+	p, err := s.Open(c, []byte("user-1"))
 	if err != nil || !bytes.Equal(p, secret) {
 		t.Fatalf("open: %v", err)
+	}
+	if _, err := s.Open(c, []byte("user-2")); err == nil {
+		t.Fatal("secret opened for another user")
 	}
 }
 
 func TestOpenWithOtherKeyFails(t *testing.T) {
 	a, _ := NewSealer(testKey())
 	b, _ := NewSealer(testKey())
-	c, _ := a.Seal([]byte("secret"))
-	if _, err := b.Open(c); err == nil {
+	c, _ := a.Seal([]byte("secret"), nil)
+	if _, err := b.Open(c, nil); err == nil {
 		t.Fatal("other key opened the ciphertext")
 	}
-	if _, err := a.Open([]byte{1, 2}); err == nil {
+	if _, err := a.Open([]byte{1, 2}, nil); err == nil {
 		t.Fatal("short ciphertext accepted")
 	}
 }
@@ -105,24 +108,40 @@ func TestNewSealerRejectsBadKey(t *testing.T) {
 			t.Errorf("key %q accepted", k)
 		}
 	}
+	if _, err := NewSealer(DevKey); err != nil {
+		t.Fatalf("dev key must be a valid key: %v", err)
+	}
 }
 
 func TestBackupCodes(t *testing.T) {
-	plain, hashes := NewBackupCodes()
-	if len(plain) != 10 || len(hashes) != 10 {
-		t.Fatalf("got %d codes, %d hashes", len(plain), len(hashes))
+	plain := NewBackupCodes()
+	if len(plain) != 10 {
+		t.Fatalf("got %d codes", len(plain))
 	}
 	seen := map[string]bool{}
 	for _, c := range plain {
-		if len(c) != 10 || strings.ToUpper(c) != c || seen[c] {
+		if len(c) != 10 || strings.ContainsAny(c, "ILOU") || strings.ToUpper(c) != c || seen[c] {
 			t.Fatalf("bad or duplicate code %q", c)
 		}
 		seen[c] = true
 	}
-	c := plain[0]
-	typed := strings.ToLower(c[:5]) + " - " + c[5:]
-	if !bytes.Equal(HashBackupCode(typed), hashes[0]) {
-		t.Fatal("normalised input does not match the stored hash")
+}
+
+func TestBackupHash(t *testing.T) {
+	s, _ := NewSealer(testKey())
+	other, _ := NewSealer(testKey())
+	user := []byte("user-1")
+	h := s.BackupHash(user, "AB01C-DE1F0")
+	for _, typed := range []string{"ab01c-de1f0", " AB01CDE1F0 ", "aboic de1fo", "ABOlC-DELFO"} {
+		if !bytes.Equal(s.BackupHash(user, typed), h) {
+			t.Errorf("%q does not match", typed)
+		}
+	}
+	if bytes.Equal(s.BackupHash([]byte("user-2"), "AB01CDE1F0"), h) {
+		t.Error("hash not bound to the user")
+	}
+	if bytes.Equal(other.BackupHash(user, "AB01CDE1F0"), h) {
+		t.Error("hash not bound to the key")
 	}
 }
 

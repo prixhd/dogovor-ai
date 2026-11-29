@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dogovor-ai/api/internal/auth"
 )
 
 // ErrConflict means the operation does not fit the current state.
@@ -118,8 +120,34 @@ func (s *Store) ResetMFA(ctx context.Context, userID uuid.UUID) error {
 	})
 }
 
-// MarkSessionMFA records that the second factor was confirmed in a session.
-func (s *Store) MarkSessionMFA(ctx context.Context, tokenHash []byte) error {
-	_, err := s.DB.Exec(ctx, `UPDATE sessions SET mfa_at = now() WHERE token_hash = $1`, tokenHash)
-	return err
+// DropMFA removes an enrolment and its backup codes but keeps sessions:
+// used when the secret can no longer be decrypted (MFA_KEY changed).
+func (s *Store) DropMFA(ctx context.Context, userID uuid.UUID) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM user_mfa_backup_codes WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM user_mfa WHERE user_id = $1`, userID)
+		return err
+	})
+}
+
+// ConfirmSessionMFA replaces the session with a fresh one marked as
+// confirmed at `at` (app clock, the same clock that checks freshness).
+// Rotating the token on a privilege change follows OWASP ASVS 3.2.1.
+func (s *Store) ConfirmSessionMFA(ctx context.Context, oldHash []byte, userID uuid.UUID, at time.Time) (token, csrf string, err error) {
+	token, csrf = auth.NewToken(), auth.NewToken()
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1 AND user_id = $2`, oldHash, userID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, mfa_at) VALUES ($1, $2, $3, $4, $5)`,
+			auth.HashToken(token), userID, csrf, time.Now().Add(SessionTTL), at)
+		return err
+	})
+	return token, csrf, err
 }

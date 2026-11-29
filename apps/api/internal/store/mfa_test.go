@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/testutil"
@@ -116,7 +117,7 @@ func TestResetMFADeletesSessions(t *testing.T) {
 	}
 }
 
-func TestMarkSessionMFA(t *testing.T) {
+func TestConfirmSessionMFARotatesToken(t *testing.T) {
 	s := New(testutil.DB(t))
 	ctx := context.Background()
 	u := newUser(t, s)
@@ -125,11 +126,66 @@ func TestMarkSessionMFA(t *testing.T) {
 	if sess.MFAAt != nil || !bytes.Equal(sess.TokenHash, auth.HashToken(tok)) {
 		t.Fatalf("fresh session: %+v", sess)
 	}
-	if err := s.MarkSessionMFA(ctx, sess.TokenHash); err != nil {
+	at := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
+	newTok, csrf, err := s.ConfirmSessionMFA(ctx, sess.TokenHash, u.ID, at)
+	if err != nil || newTok == tok || csrf == "" {
+		t.Fatalf("confirm: %v", err)
+	}
+	if _, err := s.SessionByToken(ctx, tok); !errors.Is(err, ErrNotFound) {
+		t.Fatal("old token still valid")
+	}
+	got, err := s.SessionByToken(ctx, newTok)
+	if err != nil || got.MFAAt == nil || !got.MFAAt.Equal(at) {
+		t.Fatalf("new session: %+v %v", got, err)
+	}
+	other := newUser(t, s)
+	if _, _, err := s.ConfirmSessionMFA(ctx, got.TokenHash, other.ID, at); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("someone else's session confirmed: %v", err)
+	}
+}
+
+func TestRoleChangeClearsConfirmation(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	u := newUser(t, s)
+	changes := []struct {
+		name   string
+		change func() error
+	}{
+		{"SetRole", func() error { _, err := s.SetRole(ctx, u.ID, RoleEditor); return err }},
+		{"SetRoleByEmail", func() error { _, err := s.SetRoleByEmail(ctx, u.Email, RoleAdmin); return err }},
+		{"AdminUpdateUser", func() error { r := RoleLawyer; _, err := s.AdminUpdateUser(ctx, u.ID, u.ID, &r, nil); return err }},
+	}
+	for _, c := range changes {
+		tok, _, _ := s.CreateSession(ctx, u.ID)
+		sess, _ := s.SessionByToken(ctx, tok)
+		tok, _, err := s.ConfirmSessionMFA(ctx, sess.TokenHash, u.ID, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.change(); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got, err := s.SessionByToken(ctx, tok); err != nil || got.MFAAt != nil {
+			t.Fatalf("%s kept the confirmation: %+v %v", c.name, got, err)
+		}
+	}
+}
+
+func TestDropMFAKeepsSessions(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	u := newUser(t, s)
+	_ = s.StartMFA(ctx, u.ID, []byte("x"))
+	_ = s.EnableMFA(ctx, u.ID, 1, [][]byte{{1}})
+	tok, _, _ := s.CreateSession(ctx, u.ID)
+	if err := s.DropMFA(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	sess, _ = s.SessionByToken(ctx, tok)
-	if sess.MFAAt == nil {
-		t.Fatal("mfa_at not set")
+	if _, err := s.MFAByUser(ctx, u.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("enrolment left")
+	}
+	if _, err := s.SessionByToken(ctx, tok); err != nil {
+		t.Fatalf("session dropped: %v", err)
 	}
 }

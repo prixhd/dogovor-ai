@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Role is an account role.
@@ -78,8 +79,23 @@ func (s *Store) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 // SetRole changes a user's role.
+// Confirmations of the second factor are cleared: a re-promoted user
+// confirms again.
 func (s *Store) SetRole(ctx context.Context, id uuid.UUID, role Role) (User, error) {
-	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
+	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
+	if err == nil {
+		err = s.clearMFAConfirmations(ctx, s.DB, u.ID)
+	}
+	return u, err
+}
+
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func (s *Store) clearMFAConfirmations(ctx context.Context, db execer, id uuid.UUID) error {
+	_, err := db.Exec(ctx, `UPDATE sessions SET mfa_at = NULL WHERE user_id = $1`, id)
+	return err
 }
 
 // SetBlocked blocks or unblocks a user; blocking ends all their sessions.
@@ -185,7 +201,11 @@ func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry,
 
 // SetRoleByEmail changes the role of the user with this email (console use).
 func (s *Store) SetRoleByEmail(ctx context.Context, email string, role Role) (User, error) {
-	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE email = $1 RETURNING `+userCols, NormalizeEmail(email), role))
+	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE email = $1 RETURNING `+userCols, NormalizeEmail(email), role))
+	if err == nil {
+		err = s.clearMFAConfirmations(ctx, s.DB, u.ID)
+	}
+	return u, err
 }
 
 // AdminUpdateUser applies a role and/or block change and writes the audit
@@ -212,6 +232,9 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor, id uuid.UUID, role *
 	if role != nil && *role != cur.Role {
 		from := cur.Role
 		if cur, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, *role)); err != nil {
+			return User{}, err
+		}
+		if err := s.clearMFAConfirmations(ctx, tx, id); err != nil {
 			return User{}, err
 		}
 		if err := audit("user.role", map[string]any{"from": string(from), "to": string(*role)}); err != nil {
