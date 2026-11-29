@@ -15,6 +15,7 @@ import (
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
+	"github.com/dogovor-ai/api/internal/uploads"
 )
 
 // Server holds shared dependencies of all handlers.
@@ -26,7 +27,9 @@ type Server struct {
 	Templates *TemplateService
 	Yandex    YandexEndpoints
 	rateInfo  keyRatesInfo
-	AI        AI
+	// Uploads overrides the local uploads folder (tests, S3 later).
+	Uploads uploads.Storage
+	AI      AI
 }
 
 // Router builds the chi router with all routes.
@@ -52,6 +55,9 @@ func (s *Server) Router() http.Handler {
 	// Public and the same for everyone: no session lookup.
 	r.Get("/ai/limits", s.aiLimits)
 	r.Get("/calc/rates", s.calcRates)
+	r.Get("/articles", s.listArticles)
+	r.Get("/articles/{slug}", s.getArticle)
+	r.Get("/uploads/{name}", s.serveUpload)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.withSession, s.csrfProtect)
@@ -106,6 +112,18 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/key-rates/{date}", s.adminDeleteKeyRate)
 				r.Post("/templates/{slug}/publish", s.adminTemplatePublish)
 				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
+			})
+			r.Group(func(r chi.Router) {
+				r.Use(requireRole(store.RoleEditor, store.RoleAdmin))
+				r.Get("/articles", s.adminListArticles)
+				r.Post("/articles", s.adminCreateArticle)
+				r.Post("/articles/preview", s.adminPreviewArticle)
+				r.Get("/articles/{id}", s.adminGetArticle)
+				r.Put("/articles/{id}", s.adminSaveArticle)
+				r.Post("/articles/{id}/publish", s.adminArticleStatus("published", "article.publish"))
+				r.Post("/articles/{id}/unpublish", s.adminArticleStatus("draft", "article.unpublish"))
+				r.Delete("/articles/{id}", s.adminDeleteArticle)
+				r.Post("/uploads", s.adminUpload)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(requireRole(store.RoleLawyer, store.RoleAdmin))
