@@ -9,13 +9,9 @@ import { ThemeToggle } from "./ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
+import { siteSections } from "@/lib/sections";
 
-const nav = [
-  { href: "/catalog", label: "Документы" },
-  { href: "/#how", label: "Как это работает" },
-  { href: "/#ai", label: "ИИ-помощник" },
-  { href: "/#faq", label: "Вопросы" },
-];
+const nav = siteSections;
 
 export function Header() {
   const path = usePathname();
@@ -27,7 +23,7 @@ export function Header() {
         <Logo />
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Главное меню">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={cn("rounded-full px-4 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text", path === n.href && "text-accent")}>
+            <Link key={n.href} href={n.href} className={cn("whitespace-nowrap rounded-full px-3 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text xl:px-4", path.startsWith(n.href) && "text-accent")}>
               {n.label}
             </Link>
           ))}
@@ -42,7 +38,7 @@ export function Header() {
           ) : (
             <>
               <Link href="/login" className="hidden px-3 text-[15px] font-medium text-text-2 hover:text-text sm:block">Войти</Link>
-              <LinkButton href="/catalog" size="sm" className="max-sm:hidden">Создать документ</LinkButton>
+              <LinkButton href="/catalog" size="sm" className="max-xl:hidden">Создать документ</LinkButton>
             </>
           ))}
           <button className="grid size-10 place-items-center rounded-full hover:bg-surface-2 lg:hidden" onClick={() => setOpen(!open)} aria-label="Меню" aria-expanded={open}>

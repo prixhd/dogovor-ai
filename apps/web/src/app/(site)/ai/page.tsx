@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { Sparkles, ShieldCheck, ScrollText } from "lucide-react";
+import { PublicChat } from "@/components/ai/PublicChat";
+
+export const metadata: Metadata = {
+  title: "ИИ-помощник по ТК и ГК РФ",
+  description: "Задайте вопрос по трудовому или гражданскому праву: ответ со ссылками на статьи из базы норм. Бесплатно, с дневным лимитом.",
+};
+
+type Props = { searchParams: Promise<{ q?: string }> };
+
+/** AI section (full version). P15 adds document drafting and history. */
+export default async function AIPage({ searchParams }: Props) {
+  const q = ((await searchParams).q ?? "").slice(0, 1000);
+  return (
+    <div className="bg-ink-block text-[#eceef2]">
+      <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:py-14">
+        <div className="flex flex-col gap-5">
+          <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 px-3 py-1.5 text-[13px]"><Sparkles className="size-4 text-[#8fa2ff]" />ИИ-помощник</span>
+          <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">Спросите юридического помощника</h1>
+          <p className="text-lg text-white/70">Ответы по Трудовому и Гражданскому кодексам со ссылками на статьи из нашей базы норм. Неподтверждённые ответы помечаются честно.</p>
+          <ul className="flex flex-col gap-3 text-white/70">
+            <li className="flex gap-3"><ScrollText className="mt-0.5 size-5 shrink-0 text-[#8fa2ff]" />В конструкторе документов помощник предлагает правки прямо в договоре</li>
+            <li className="flex gap-3"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#5fd3a0]" />Паспортные данные и телефоны в модель не отправляются</li>
+          </ul>
+          <p className="text-sm text-white/45">ИИ помогает разобраться, но не заменяет консультацию юриста.</p>
+        </div>
+        <PublicChat initialQuestion={q} tall />
+      </div>
+    </div>
+  );
+}

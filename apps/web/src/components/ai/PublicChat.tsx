@@ -10,13 +10,14 @@ import { cn } from "@/lib/cn";
 const examples = ["Какой максимальный испытательный срок?", "Нужно ли заверять доверенность у нотариуса?", "Можно ли не указывать срок в договоре займа?"];
 
 /** Public AI chat on the landing page with a visible daily quota counter. */
-export function PublicChat() {
+export function PublicChat({ initialQuestion, tall }: { initialQuestion?: string; tall?: boolean } = {}) {
   const [items, setItems] = useState<ThreadItem[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
 
   useEffect(() => {
     api<{ remaining: number; limit: number }>("/ai/quota").then(setQuota).catch(() => {});
@@ -50,9 +51,18 @@ export function PublicChat() {
     }
   };
 
+  // A question passed from the home page is sent once (the ref survives the
+  // double effect run of React StrictMode in development).
+  useEffect(() => {
+    if (!initialQuestion?.trim() || asked.current) return;
+    asked.current = true;
+    send(initialQuestion);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuestion]);
+
   const out = quota?.remaining === 0;
   return (
-    <div className="flex h-[520px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#16181d] shadow-[0_30px_80px_rgba(79,107,255,.18)]">
+    <div className={cn("flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#16181d] text-[#eceef2] shadow-[0_30px_80px_rgba(79,107,255,.18)]", tall ? "h-[calc(100dvh-220px)] min-h-[480px]" : "h-[520px]")}>
       <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
         <div className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-full bg-[#4f6bff]"><Sparkles className="size-4 text-white" /></span>
