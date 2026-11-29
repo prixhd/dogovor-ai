@@ -14,6 +14,23 @@ export function aiQuestionHref(q: string): string {
   return text ? `/ai?q=${encodeURIComponent(text)}` : "/ai";
 }
 
+/**
+ * Link into the AI section in the «Составить документ» mode with the catalog
+ * search text (P14). P15 turns the mode into real drafting.
+ */
+export function aiDraftHref(q: string): string {
+  const text = q.trim().slice(0, 1000);
+  return text ? `/ai?mode=draft&q=${encodeURIComponent(text)}` : "/ai?mode=draft";
+}
+
+/** Question prefilled in the AI chat for the draft mode (not sent automatically). */
+export function draftPrompt(q: string): string {
+  const text = q.trim();
+  return text
+    ? `Мне нужен документ: «${text}». Какой документ подойдёт и что в нём обязательно указать?`
+    : "Мне нужен документ, которого нет в каталоге. Какой документ подойдёт и что в нём обязательно указать?";
+}
+
 /** First value of a query parameter that may be repeated (?q=a&q=b), max 1000 chars. */
 export function firstParam(v: string | string[] | undefined): string {
   const one = Array.isArray(v) ? v[0] : v;

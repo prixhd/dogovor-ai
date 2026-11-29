@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiQuestionHref, firstParam, isActiveSection, siteSections } from "./sections";
+import { aiDraftHref, aiQuestionHref, draftPrompt, firstParam, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
   it("lists the sections from the brief in order", () => {
@@ -38,4 +38,29 @@ describe("isActiveSection", () => {
     expect(isActiveSection("/", "/catalog")).toBe(false);
   });
   it("matches nested paths of other sections", () => expect(isActiveSection("/catalog", "/catalog")).toBe(true));
+});
+
+describe("aiDraftHref", () => {
+  it("opens the draft mode for an empty query", () => expect(aiDraftHref("  ")).toBe("/ai?mode=draft"));
+  it("passes the search text with special characters", () => {
+    const href = aiDraftHref(" аренда гаража & бокса #2 ");
+    expect(href.startsWith("/ai?mode=draft&q=")).toBe(true);
+    expect(new URLSearchParams(href.split("?")[1]).get("q")).toBe("аренда гаража & бокса #2");
+  });
+  it("cuts very long text", () => {
+    const q = new URLSearchParams(aiDraftHref("б".repeat(1500)).split("?")[1]).get("q");
+    expect(q?.length).toBe(1000);
+  });
+});
+
+describe("draftPrompt", () => {
+  it("builds a question from the search text", () => {
+    const p = draftPrompt("договор аренды гаража");
+    expect(p).toContain("«договор аренды гаража»");
+    expect(p).toMatch(/какой документ/i);
+  });
+  it("gives a general question for an empty query", () => {
+    expect(draftPrompt("  ")).toMatch(/какой документ/i);
+    expect(draftPrompt("  ")).not.toContain("«");
+  });
 });

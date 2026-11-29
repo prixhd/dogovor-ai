@@ -3,7 +3,10 @@
 import { LayoutGrid, List, Search, SearchX } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { DraftWithAIBanner } from "@/components/catalog/DraftWithAIBanner";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
+import Link from "next/link";
+import { aiDraftHref } from "@/lib/sections";
 import { categories, type TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 
@@ -57,7 +60,8 @@ export function CatalogView({ templates }: { templates: T[] }) {
   const list = templates.filter((t) => (!cat || t.category === cat) && matches(t, q));
 
   return (
-    <div className="mt-10 flex flex-col gap-6">
+    <div className="mt-8 flex flex-col gap-6">
+      <DraftWithAIBanner query={list.length === 0 ? q : ""} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
         <div className="flex h-12 flex-1 items-center gap-3 rounded-full border border-line bg-surface px-5 shadow-soft focus-within:border-ai focus-within:ring-4 focus-within:ring-ai/15">
           <Search className="size-5 text-text-2" aria-hidden />
@@ -83,8 +87,11 @@ export function CatalogView({ templates }: { templates: T[] }) {
         <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line bg-surface px-6 py-20 text-center">
           <span className="grid size-14 place-items-center rounded-2xl bg-surface-2"><SearchX className="size-6 text-text-2" /></span>
           <h2 className="font-display text-xl font-bold">Ничего не нашли</h2>
-          <p className="max-w-md text-text-2">Попробуйте другое слово или задайте вопрос ИИ-помощнику на главной: он подскажет, какой документ нужен.</p>
-          <button onClick={() => { setQ(""); setCat(""); }} className="font-medium text-accent hover:underline">Сбросить фильтры</button>
+          <p className="max-w-md text-text-2">Попробуйте другое слово или опишите задачу ИИ-помощнику: он подскажет, какой документ нужен.</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link href={aiDraftHref(q)} className="font-medium text-ai hover:underline">Спросить ИИ</Link>
+            <button onClick={() => { setQ(""); setCat(""); }} className="font-medium text-accent hover:underline">Сбросить фильтры</button>
+          </div>
         </div>
       ) : view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((t) => <TemplateCard key={t.slug} t={t} />)}</div>
