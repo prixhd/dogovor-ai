@@ -15,6 +15,7 @@ type Config struct {
 	SessionSecret      string
 	TemplatesDir       string
 	KnowledgeDir       string
+	UploadsDir         string
 	CookieSecure       bool
 	TrustProxy         bool
 	LLMProvider        string
@@ -41,6 +42,7 @@ func Load() Config {
 		SessionSecret:      env("SESSION_SECRET", "change-me"),
 		TemplatesDir:       env("TEMPLATES_DIR", "../../templates"),
 		KnowledgeDir:       env("KNOWLEDGE_DIR", "../../knowledge"),
+		UploadsDir:         env("UPLOADS_DIR", "../../uploads"),
 		CookieSecure:       envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
 		TrustProxy:         envBool("TRUST_PROXY", true),
 		LLMProvider:        env("LLM_PROVIDER", "stub"),
