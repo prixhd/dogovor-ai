@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { test as base, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
-export { expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+export { expect };
 export type { Browser, Page } from "@playwright/test";
 
 /**
@@ -40,15 +41,39 @@ export function readyPage(page: Page): Page {
 
 /** A page in a fresh browser context with the same hydration waits. */
 export async function newReadyPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
-  return readyPage(await (await browser.newContext(options)).newPage());
+  const page = await (await browser.newContext(options)).newPage();
+  extraViolations.push(watchCsp(page));
+  return readyPage(page);
 }
 
-export const test = base.extend({
+// Violations from pages opened with newReadyPage; checked after each test.
+const extraViolations: string[][] = [];
+
+export const test = base.extend<{ page: Page; cspGuard: void }>({
   // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
   page: async ({ page }, provide) => {
+    extraViolations.push(watchCsp(page));
     await provide(readyPage(page));
   },
+  // Every test fails on a Content Security Policy violation in any of its pages.
+  cspGuard: [
+    async ({}, provide) => {
+      extraViolations.length = 0;
+      await provide();
+      expect(extraViolations.flat(), "CSP violations").toEqual([]);
+    },
+    { auto: true },
+  ],
 });
+
+/** Collects CSP violations reported in the page's console. */
+export function watchCsp(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) seen.push(m.text());
+  });
+  return seen;
+}
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
