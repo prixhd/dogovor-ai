@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/httpx"
@@ -194,6 +196,8 @@ const baseRules = `Ты: помощник сервиса договор.ai по 
 type chatReq struct {
 	Messages []ai.Message `json:"messages"`
 	Document *docContext  `json:"document"`
+	// ConversationID continues a saved dialog (signed-in users, no document).
+	ConversationID string `json:"conversationId"`
 }
 
 func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
@@ -217,6 +221,21 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	if len(msgs) == 0 || msgs[len(msgs)-1].Role != "user" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Пустой вопрос")
 		return
+	}
+	// History: only signed-in users, only the general chat (not a document).
+	sess := sessionFrom(r)
+	keep := sess != nil && req.Document == nil
+	var convID *uuid.UUID
+	if keep && req.ConversationID != "" {
+		id, err := uuid.Parse(req.ConversationID)
+		if err == nil {
+			_, _, err = s.Store.GetConversation(r.Context(), sess.User.ID, id)
+		}
+		if err != nil {
+			httpx.Error(w, http.StatusNotFound, "not_found", "Диалог не найден")
+			return
+		}
+		convID = &id
 	}
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAI(w, r, q)
@@ -286,7 +305,36 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		_ = send(map[string]string{"type": "error", "message": "ИИ сейчас недоступен. Конструктор продолжает работать, попробуйте позже"})
 		return
 	}
-	_ = send(map[string]any{"type": "done", "citations": s.AI.Knowledge.Citations(full.String()), "remaining": s.remaining(r.Context(), q), "limit": q.limit})
+	cites := s.AI.Knowledge.Citations(full.String())
+	done := map[string]any{"type": "done", "citations": cites, "remaining": s.remaining(r.Context(), q), "limit": q.limit}
+	if keep {
+		if id, err := s.saveChatTurn(r.Context(), sess.User.ID, convID, question, full.String(), cites); err == nil {
+			done["conversationId"] = id
+		} else {
+			s.Log.Error("save chat history", "err", err)
+		}
+	}
+	_ = send(done)
+}
+
+// saveChatTurn appends a question and its answer to the user's conversation,
+// creating it on the first turn. Texts are already masked.
+func (s *Server) saveChatTurn(ctx context.Context, owner uuid.UUID, convID *uuid.UUID, question, answer string, cites any) (uuid.UUID, error) {
+	if convID == nil {
+		c, err := s.Store.CreateConversation(ctx, owner, "chat", convTitle(question), nil)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		convID = &c.ID
+	}
+	cj, _ := json.Marshal(cites)
+	if err := s.Store.AddAIMessage(ctx, owner, *convID, "user", question, nil); err != nil {
+		return uuid.Nil, err
+	}
+	if err := s.Store.AddAIMessage(ctx, owner, *convID, "assistant", answer, cj); err != nil {
+		return uuid.Nil, err
+	}
+	return *convID, nil
 }
 
 // ---------- edit (structured diff) ----------
