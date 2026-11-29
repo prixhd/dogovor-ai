@@ -41,6 +41,12 @@ func TestCalc395Reference(t *testing.T) {
 	if r := c.do("POST", "/calc/395.docx", map[string]any{"amount": "100000", "from": "2024-01-01", "to": "2024-12-31"}); r.Code != 200 || !strings.Contains(r.Header.Get("Content-Type"), "wordprocessingml") {
 		t.Fatalf("docx: %d %s", r.Code, r.Body)
 	}
+	// A narrow no-break space (U+202F) is a valid group separator.
+	r = c.do("POST", "/calc/395", map[string]any{"amount": "100\u202f000", "from": "2024-01-01", "to": "2024-12-31"})
+	r.JSON(t, &res)
+	if res.Interest != "17500.01" {
+		t.Fatalf("narrow nbsp: %d %s", r.Code, r.Body)
+	}
 
 	for name, body := range map[string]map[string]any{
 		"no amount":   {"amount": "", "from": "2024-01-01", "to": "2024-01-31"},
@@ -48,6 +54,9 @@ func TestCalc395Reference(t *testing.T) {
 		"bad range":   {"amount": "1000", "from": "2024-02-01", "to": "2024-01-01"},
 		"future":      {"amount": "1000", "from": "2024-01-01", "to": "2999-01-01"},
 		"bad payment": {"amount": "1000", "from": "2024-01-01", "to": "2024-01-31", "payments": []map[string]string{{"date": "2024-03-01", "amount": "10"}}},
+		"signed frac": {"amount": "5.-1", "from": "2024-01-01", "to": "2024-01-31"},
+		"plus sign":   {"amount": "+5", "from": "2024-01-01", "to": "2024-01-31"},
+		"over max":    {"amount": "10000000000,01", "from": "2024-01-01", "to": "2024-01-31"},
 	} {
 		r := c.do("POST", "/calc/395", body)
 		if r.Code != 400 || !strings.Contains(r.Body, `"message"`) {
@@ -92,8 +101,34 @@ func TestAdminKeyRates(t *testing.T) {
 	if !found {
 		t.Fatalf("audit: %+v", audit.Entries[:min(3, len(audit.Entries))])
 	}
+	// The audit keeps the previous rate.
+	found = false
+	for _, e := range audit.Entries {
+		found = found || (e.Action == "key_rate.set" && e.Target == "2026-11-28")
+	}
+	var full struct {
+		Entries []struct {
+			Action, Target string
+			Details        map[string]any
+		}
+	}
+	admin.do("GET", "/admin/audit", nil).JSON(t, &full)
+	if full.Entries[0].Action != "key_rate.set" || full.Entries[0].Details["previous"] != "13.50" || full.Entries[0].Details["rate"] != "13.00" {
+		t.Fatalf("audit previous rate: %+v", full.Entries[0])
+	}
+	// Dates before 01.08.2016 are refused; the first rate cannot be deleted.
+	if r := admin.do("POST", "/admin/key-rates", map[string]string{"from": "2015-01-01", "rate": "17"}); r.Code != 400 {
+		t.Fatalf("early date: %d", r.Code)
+	}
+	if r := admin.do("DELETE", "/admin/key-rates/2016-08-01", nil); r.Code != 400 {
+		t.Fatalf("floor row delete: %d", r.Code)
+	}
 	if r := admin.do("DELETE", "/admin/key-rates/2026-11-28", nil); r.Code != 204 {
 		t.Fatalf("delete: %d", r.Code)
+	}
+	admin.do("GET", "/admin/audit", nil).JSON(t, &full)
+	if full.Entries[0].Action != "key_rate.delete" || full.Entries[0].Details["rate"] != "13.00" {
+		t.Fatalf("audit delete: %+v", full.Entries[0])
 	}
 	if r := admin.do("DELETE", "/admin/key-rates/2026-11-28", nil); r.Code != 404 {
 		t.Fatalf("delete twice: %d", r.Code)

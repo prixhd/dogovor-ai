@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// WriteTableDOCX writes a landscape DOCX with a title and a bordered table
-// (used for the contract risk table).
-func WriteTableDOCX(w io.Writer, title string, header []string, rows [][]string) error {
+// WriteTableDOCX writes a landscape DOCX with a title, a bordered table and
+// optional notes after it (contract risk table, interest calculation).
+func WriteTableDOCX(w io.Writer, title string, header []string, rows [][]string, notes ...string) error {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 		`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>`)
@@ -37,6 +37,9 @@ func WriteTableDOCX(w io.Writer, title string, header []string, rows [][]string)
 		row(r, false)
 	}
 	b.WriteString(`</w:tbl>`)
+	for _, n := range notes {
+		b.WriteString(para("Body", n, false))
+	}
 	b.WriteString(`<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`)
 	return writeDOCX(w, title, b.String())
 }

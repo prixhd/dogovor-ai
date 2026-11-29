@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +60,14 @@ var (
 	ErrBadMove   = errors.New("bad payment or increase")
 )
 
+// MinDate is the first day the calculator handles (art. 395 at the key rate);
+// it does not depend on which rates are stored.
+var MinDate = time.Date(2016, 8, 1, 0, 0, 0, 0, time.UTC)
+
+// MaxDebt caps the debt including increases (10 bn ₽): keeps the integer
+// arithmetic far from overflow.
+const MaxDebt int64 = 1_000_000_000_000
+
 // Moratorium on bankruptcy, 01.04.2022 – 01.10.2022 (both inclusive).
 var (
 	moratoriumFrom = time.Date(2022, 4, 1, 0, 0, 0, 0, time.UTC)
@@ -91,9 +100,14 @@ func ParseRates(b []byte) ([]Rate, error) {
 	return out, nil
 }
 
-// ParseBP turns "21.00" or "7,5" into basis points (2100, 750).
+var bpRe = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,2})?$`)
+
+// ParseBP turns "21.00" or "7,5" into basis points (2100, 750); digits only.
 func ParseBP(s string) (int, error) {
 	s = strings.ReplaceAll(strings.TrimSpace(s), ",", ".")
+	if !bpRe.MatchString(s) {
+		return 0, fmt.Errorf("rate %q", s)
+	}
 	whole, frac, _ := strings.Cut(s, ".")
 	if len(frac) > 2 {
 		return 0, fmt.Errorf("rate %q: more than 2 decimals", s)
@@ -110,13 +124,20 @@ func ParseBP(s string) (int, error) {
 // Compute splits the overdue period by rate changes, year boundaries, debt
 // changes and the moratorium, and sums the interest rounded per period.
 func Compute(in Input, rates []Rate) (Result, error) {
-	if in.Amount <= 0 {
+	if in.Amount <= 0 || in.Amount > MaxDebt {
 		return Result{}, ErrBadAmount
+	}
+	total := in.Amount
+	for _, m := range in.Increases {
+		total += m.Amount
+		if m.Amount > MaxDebt || total > MaxDebt {
+			return Result{}, ErrBadAmount
+		}
 	}
 	if in.To.Before(in.From) {
 		return Result{}, ErrBadRange
 	}
-	if len(rates) == 0 || in.From.Before(rates[0].From) {
+	if in.From.Before(MinDate) || len(rates) == 0 || in.From.Before(rates[0].From) {
 		return Result{}, ErrTooEarly
 	}
 	for _, m := range append(append([]Move{}, in.Payments...), in.Increases...) {
@@ -156,21 +177,37 @@ func Compute(in Input, rates []Rate) (Result, error) {
 	}
 	sort.Slice(points, func(i, j int) bool { return points[i].Before(points[j]) })
 
-	var res Result
+	// Debt changes in date order, never below zero: an overpayment is not
+	// netted against a later increase. An increase applies on its day, a
+	// payment from the next day; on the same effective day increases go first.
+	type change struct {
+		at     time.Time
+		amount int64 // + increase, − payment
+	}
+	changes := make([]change, 0, len(in.Payments)+len(in.Increases))
+	for _, m := range in.Increases {
+		changes = append(changes, change{m.Date, m.Amount})
+	}
+	for _, m := range in.Payments {
+		changes = append(changes, change{m.Date.Add(day), -m.Amount})
+	}
+	sort.SliceStable(changes, func(i, j int) bool {
+		if !changes[i].at.Equal(changes[j].at) {
+			return changes[i].at.Before(changes[j].at)
+		}
+		return changes[i].amount > changes[j].amount
+	})
 	debtOn := func(t time.Time) int64 {
 		debt := in.Amount
-		for _, m := range in.Increases {
-			if !m.Date.After(t) {
-				debt += m.Amount
+		for _, c := range changes {
+			if c.at.After(t) {
+				break
 			}
+			debt = max(debt+c.amount, 0)
 		}
-		for _, m := range in.Payments {
-			if m.Date.Before(t) {
-				debt -= m.Amount
-			}
-		}
-		return max(debt, 0)
+		return debt
 	}
+	var res Result
 	for i := 0; i+1 < len(points); i++ {
 		from, to := points[i], points[i+1].Add(-day)
 		debt := debtOn(from)

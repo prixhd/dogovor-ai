@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -66,19 +67,20 @@ func (s *Server) loadRates(r *http.Request) ([]calc.Rate, error) {
 func rub(k int64) string  { return fmt.Sprintf("%d.%02d", k/100, k%100) }
 func bpStr(bp int) string { return fmt.Sprintf("%d.%02d", bp/100, bp%100) }
 
-// parseRub reads "1234.56", "1 234,56" into kopecks.
+var rubRe = regexp.MustCompile(`^[0-9]{1,13}(\.[0-9]{1,2})?$`)
+
+// parseRub reads "1234.56", "1 234,56" (spaces, no-break and narrow no-break
+// spaces as group separators) into kopecks; digits only, at most 10 bn ₽.
 func parseRub(s string) (int64, bool) {
-	s = strings.NewReplacer(" ", "", " ", "", ",", ".").Replace(strings.TrimSpace(s))
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", ",", ".").Replace(strings.TrimSpace(s))
+	if !rubRe.MatchString(s) {
+		return 0, false
+	}
 	whole, frac, _ := strings.Cut(s, ".")
-	if whole == "" || len(frac) > 2 {
-		return 0, false
-	}
-	w, err1 := strconv.ParseInt(whole, 10, 64)
-	f, err2 := strconv.ParseInt((frac + "00")[:2], 10, 64)
-	if err1 != nil || err2 != nil || w < 0 || w > 10_000_000_000 {
-		return 0, false
-	}
-	return w*100 + f, true
+	w, _ := strconv.ParseInt(whole, 10, 64)
+	f, _ := strconv.ParseInt((frac + "00")[:2], 10, 64)
+	k := w*100 + f
+	return k, k <= calc.MaxDebt
 }
 
 func (s *Server) calcRates(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +94,33 @@ func (s *Server) calcRates(w http.ResponseWriter, r *http.Request) {
 		out[i] = map[string]string{"from": k.From.Format("2006-01-02"), "rate": bpStr(k.BP)}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"rates": out, "source": s.rateInfo.Source, "checked": s.rateInfo.Checked})
+	httpx.JSON(w, http.StatusOK, map[string]any{"rates": out, "source": s.rateInfo.Source, "checked": s.rateInfo.Checked, "editedAt": s.ratesEditedAt(r)})
+}
+
+// ratesEditedAt is the date of the latest admin change ("" if the rates are
+// exactly as verified): the page must not call edited rates «сверены».
+func (s *Server) ratesEditedAt(r *http.Request) string {
+	t, err := s.Store.KeyRatesEditedAt(r.Context())
+	if err != nil || t.IsZero() {
+		return ""
+	}
+	return t.In(moscow).Format("2006-01-02")
+}
+
+// ratesNote says where the rates come from, honestly after admin edits.
+func (s *Server) ratesNote(r *http.Request) string {
+	note := "ключевая ставка Банка России, источник cbr.ru"
+	if s.rateInfo.Checked != "" {
+		if t, err := time.Parse("2006-01-02", s.rateInfo.Checked); err == nil {
+			note += ", сверено на " + t.Format("02.01.2006")
+		}
+	}
+	if e := s.ratesEditedAt(r); e != "" {
+		if t, err := time.Parse("2006-01-02", e); err == nil {
+			note += "; изменены администратором " + t.Format("02.01.2006")
+		}
+	}
+	return note
 }
 
 type calcReq struct {
@@ -125,7 +153,7 @@ func (s *Server) parseCalc(w http.ResponseWriter, r *http.Request) (calc.Input, 
 	}
 	amount, ok := parseRub(req.Amount)
 	if !ok || amount <= 0 {
-		return bad("Укажите сумму долга, например 150000 или 150 000,50")
+		return bad("Укажите сумму долга от 0,01 до 10 000 000 000 ₽, например 150000 или 150 000,50")
 	}
 	from, err1 := time.Parse("2006-01-02", req.From)
 	to, err2 := time.Parse("2006-01-02", req.To)
@@ -162,7 +190,9 @@ func calcError(w http.ResponseWriter, err error) {
 	msg := "Проверьте данные расчёта"
 	switch {
 	case errors.Is(err, calc.ErrTooEarly):
-		msg = "Калькулятор считает с 01.08.2016: до этой даты проценты по ст. 395 ГК РФ определялись по другим ставкам"
+		msg = "Калькулятор считает проценты по ключевой ставке с 01.08.2016: укажите дату начала не раньше"
+	case errors.Is(err, calc.ErrBadAmount):
+		msg = "Долг вместе с увеличениями не может быть больше 10 000 000 000 ₽"
 	case errors.Is(err, calc.ErrBadRange):
 		msg = "Дата начала просрочки позже даты окончания"
 	case errors.Is(err, calc.ErrBadMove):
@@ -222,8 +252,30 @@ func (s *Server) calc395DOCX(w http.ResponseWriter, r *http.Request) {
 	}
 	rows = append(rows, []string{"Итого", "", "", "", "", rubRU(res.Interest)})
 	title := fmt.Sprintf("Расчёт процентов по ст. 395 ГК РФ: долг %s ₽, период %s – %s", rubRU(in.Amount), date(in.From), date(in.To))
+	// Everything needed to re-check the calculation goes into the file.
+	notes := []string{}
+	moves := func(label string, ms []calc.Move) {
+		if len(ms) == 0 {
+			return
+		}
+		parts := make([]string, len(ms))
+		for i, m := range ms {
+			parts[i] = date(m.Date) + " — " + rubRU(m.Amount) + " ₽"
+		}
+		notes = append(notes, label+": "+strings.Join(parts, "; ")+".")
+	}
+	moves("Частичные оплаты (день оплаты считается с прежним долгом)", in.Payments)
+	moves("Увеличение долга (с указанного дня)", in.Increases)
+	if in.ExcludeMoratorium {
+		notes = append(notes, "Период с 01.04.2022 по 01.10.2022 исключён из расчёта.")
+	}
+	notes = append(notes,
+		"Итого проценты: "+rubRU(res.Interest)+" ₽. Долг на конец периода: "+rubRU(res.DebtEnd)+" ₽.",
+		"Ставки: "+s.ratesNote(r)+".",
+		"Расчёт справочный: по ключевой ставке Банка России, дни считаются включительно, год 365 или 366 дней. Если договор или закон устанавливает другой размер процентов, считайте по нему.",
+	)
 	var buf bytes.Buffer
-	if err := tmpl.WriteTableDOCX(&buf, title, []string{"Период", "Дней", "Ставка", "Дней в году", "Долг, ₽", "Проценты, ₽"}, rows); err != nil {
+	if err := tmpl.WriteTableDOCX(&buf, title, []string{"Период", "Дней", "Ставка", "Дней в году", "Долг, ₽", "Проценты, ₽"}, rows, notes...); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -246,7 +298,7 @@ func (s *Server) adminKeyRates(w http.ResponseWriter, r *http.Request) {
 		out[i] = map[string]any{"from": k.From.Format("2006-01-02"), "rate": bpStr(k.BP), "updatedAt": k.UpdatedAt}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"rates": out, "source": s.rateInfo.Source, "checked": s.rateInfo.Checked})
+	httpx.JSON(w, http.StatusOK, map[string]any{"rates": out, "source": s.rateInfo.Source, "checked": s.rateInfo.Checked, "editedAt": s.ratesEditedAt(r)})
 }
 
 func (s *Server) adminSetKeyRate(w http.ResponseWriter, r *http.Request) {
@@ -257,8 +309,8 @@ func (s *Server) adminSetKeyRate(w http.ResponseWriter, r *http.Request) {
 	}
 	from, err := time.Parse("2006-01-02", req.From)
 	bp, berr := calc.ParseBP(req.Rate)
-	if err != nil || from.Before(time.Date(2013, 9, 13, 0, 0, 0, 0, time.UTC)) {
-		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите дату начала действия ставки")
+	if err != nil || from.Before(calc.MinDate) || from.After(time.Now().AddDate(1, 0, 0)) {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите дату начала действия ставки: не раньше 01.08.2016 и не позже чем через год")
 		return
 	}
 	if berr != nil || bp <= 0 || bp > 10000 {
@@ -266,11 +318,15 @@ func (s *Server) adminSetKeyRate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := sessionFrom(r).User.ID
+	details := map[string]any{"rate": bpStr(bp)}
+	if prev, err := s.Store.KeyRate(r.Context(), from); err == nil {
+		details["previous"] = bpStr(prev)
+	}
 	if err := s.Store.UpsertKeyRate(r.Context(), from, bp, actor); err != nil {
 		s.fail(w, err)
 		return
 	}
-	_ = s.Store.AddAudit(r.Context(), actor, "key_rate.set", req.From, map[string]any{"rate": bpStr(bp)})
+	_ = s.Store.AddAudit(r.Context(), actor, "key_rate.set", req.From, details)
 	s.adminKeyRates(w, r)
 }
 
@@ -280,9 +336,17 @@ func (s *Server) adminDeleteKeyRate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "not_found", "Ставка не найдена")
 		return
 	}
+	if from.Equal(calc.MinDate) {
+		httpx.Error(w, http.StatusBadRequest, "first_rate", "Ставку с 01.08.2016 удалить нельзя: с неё начинается расчёт. Её можно изменить")
+		return
+	}
+	prev, err := s.Store.KeyRate(r.Context(), from)
+	if s.storeErr(w, err, "Ставка не найдена") {
+		return
+	}
 	if s.storeErr(w, s.Store.DeleteKeyRate(r.Context(), from), "Ставка не найдена") {
 		return
 	}
-	_ = s.Store.AddAudit(r.Context(), sessionFrom(r).User.ID, "key_rate.delete", from.Format("2006-01-02"), nil)
+	_ = s.Store.AddAudit(r.Context(), sessionFrom(r).User.ID, "key_rate.delete", from.Format("2006-01-02"), map[string]any{"rate": bpStr(prev)})
 	w.WriteHeader(http.StatusNoContent)
 }

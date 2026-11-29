@@ -145,3 +145,21 @@ func TestTakeDailyN(t *testing.T) {
 		t.Fatal("cost above the limit must fail on a fresh counter")
 	}
 }
+
+func TestSeedKeyRatesOnce(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	// The shared test DB is seeded by server tests; the flag must make any
+	// later seed a no-op, even after the table is emptied by an admin.
+	_, _ = s.SeedKeyRates(ctx, map[time.Time]int{time.Date(2016, 8, 1, 0, 0, 0, 0, time.UTC): 1050})
+	n, err := s.SeedKeyRates(ctx, map[time.Time]int{time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC): 100})
+	if err != nil || n != 0 {
+		t.Fatalf("second seed must insert nothing: %d %v", n, err)
+	}
+	list, _ := s.ListKeyRates(ctx)
+	for _, k := range list {
+		if k.From.Year() == 2099 {
+			t.Fatal("second seed inserted a rate")
+		}
+	}
+}
