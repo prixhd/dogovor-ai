@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"github.com/dogovor-ai/api/internal/tmpl"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -120,5 +121,32 @@ func TestTemplatesCiteOnlyKnownNorms(t *testing.T) {
 				t.Errorf("%s cites %s which is not in knowledge/", filepath.Base(f), c.Ref)
 			}
 		}
+	}
+}
+
+// TestHintsCiteOnlyKnownNorms: clause hints shown on the site may only cite
+// articles that exist in knowledge/.
+func TestHintsCiteOnlyKnownNorms(t *testing.T) {
+	k := kb(t)
+	reg, err := tmpl.LoadDir(filepath.Join("..", "..", "..", "..", "templates"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, tp := range reg.List() {
+		for _, b := range tp.Body {
+			if b.Hint == "" {
+				continue
+			}
+			n++
+			for _, c := range k.Citations(b.Hint) {
+				if !c.Verified {
+					t.Errorf("%s/%s hint cites %s which is not in knowledge/", tp.Slug, b.ID, c.Ref)
+				}
+			}
+		}
+	}
+	if n < 20 {
+		t.Fatalf("expected draft hints in templates, found %d", n)
 	}
 }
