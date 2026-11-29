@@ -43,6 +43,7 @@ test("calculator: admin adds and removes a key rate", async ({ page }) => {
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill("e2e-rates-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });

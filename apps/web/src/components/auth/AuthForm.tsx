@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Field";
+import { Checkbox, Input } from "@/components/ui/Field";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -24,6 +24,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { refresh } = useAuth();
   const next = safeNext(params.get("next"));
   const [form, setForm] = useState({ email: "", password: "", name: "" });
+  const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState(oauthErrors[params.get("error") ?? ""] ?? "");
   const [busy, setBusy] = useState(false);
@@ -34,7 +35,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrors({});
     setMessage("");
     try {
-      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : form });
+      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : { ...form, consent } });
       await refresh();
       router.push(next);
     } catch (err) {
@@ -80,6 +81,20 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           error={errors.password}
           hint={isLogin ? undefined : "Не короче 8 символов"}
         />
+        {isLogin && (
+          <Link href="/forgot" className="-mt-2 self-end text-sm text-text-2 hover:text-text hover:underline">Забыли пароль?</Link>
+        )}
+        {!isLogin && (
+          <div className="flex flex-col gap-1">
+            <label className="flex items-start gap-3 text-sm leading-snug">
+              <Checkbox className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent || undefined} />
+              <span>
+                Принимаю <Link href="/legal/terms" target="_blank" className="text-accent hover:underline">пользовательское соглашение</Link> и даю согласие на обработку персональных данных по <Link href="/legal/privacy" target="_blank" className="text-accent hover:underline">политике</Link>
+              </span>
+            </label>
+            {errors.consent && <p className="text-[13px] text-danger">{errors.consent}</p>}
+          </div>
+        )}
         {message && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{message}</p>}
         <Button type="submit" size="lg" loading={busy} className="mt-1">{isLogin ? "Войти" : "Зарегистрироваться"}</Button>
       </form>

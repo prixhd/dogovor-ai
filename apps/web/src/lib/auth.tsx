@@ -21,7 +21,7 @@ function rememberSession(signedIn: boolean) {
   }
 }
 
-export type User = { id: string; email: string; name: string; role: Role };
+export type User = { id: string; email: string; name: string; role: Role; emailVerified: boolean; hasPassword: boolean };
 
 type AuthState = { user: User | null; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 

@@ -24,6 +24,7 @@ test("sign-out removes questionnaire drafts from the browser", async ({ page }) 
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill("e2e-drafts-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   await page.evaluate(() => {

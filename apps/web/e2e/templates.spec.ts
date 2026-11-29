@@ -11,6 +11,7 @@ async function staff(browser: Browser, email: string, role: string): Promise<Pag
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", role], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });

@@ -10,6 +10,7 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill("e2e-editor-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "editor"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });

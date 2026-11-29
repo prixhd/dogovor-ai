@@ -31,6 +31,7 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.goto("/register");
   await page.getByLabel("Почта").fill(`e2e-home-${Date.now()}@example.test`);
   await page.getByLabel("Пароль").fill("e2e-home-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
 

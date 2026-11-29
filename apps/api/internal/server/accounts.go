@@ -12,6 +12,7 @@ import (
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
+	"github.com/dogovor-ai/api/internal/validate"
 )
 
 // Lifetimes of the links sent by email.
@@ -116,6 +117,11 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	var req forgotReq
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
+		return
+	}
+	if validate.Email(strings.TrimSpace(req.Email)) != nil {
+		// Says nothing about accounts: only that the address is malformed.
+		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": map[string]string{"email": "Введите корректный адрес почты"}})
 		return
 	}
 	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)

@@ -26,6 +26,7 @@ test("tariffs: a signed-in user is offered to create a document", async ({ page 
   await page.goto("/register");
   await page.getByLabel("Почта").fill(`e2e-tariffs-${Date.now()}@example.test`);
   await page.getByLabel("Пароль").fill("e2e-tariffs-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
   await page.goto("/tariffs");

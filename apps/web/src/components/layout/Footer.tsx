@@ -18,7 +18,11 @@ export function Footer() {
       </div>
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-[1240px] flex-col gap-2 px-4 py-5 text-[13px] text-text-2 sm:flex-row sm:justify-between sm:px-6">
-          <span>© {new Date().getFullYear()} договор.ai</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>© {new Date().getFullYear()} договор.ai</span>
+            <Link href="/legal/terms" className="hover:text-text">Пользовательское соглашение</Link>
+            <Link href="/legal/privacy" className="hover:text-text">Политика обработки данных</Link>
+          </span>
           <span>Шаблоны в статусе «черновик»: не проверены юристом</span>
         </div>
       </div>

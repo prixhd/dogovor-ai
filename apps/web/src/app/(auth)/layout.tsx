@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { HeroSheet } from "@/components/landing/HeroSheet";
@@ -13,7 +14,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <main id="main" className="flex flex-1 items-center justify-center py-12">
           <div className="w-full max-w-[420px]">{children}</div>
         </main>
-        <p className="text-center text-xs text-text-2">Продолжая, вы соглашаетесь с обработкой данных для работы сервиса. Документы видны только вам.</p>
+        <p className="text-center text-xs text-text-2">
+          Входя через Яндекс, вы принимаете <Link href="/legal/terms" className="underline hover:text-text">пользовательское соглашение</Link> и <Link href="/legal/privacy" className="underline hover:text-text">политику обработки персональных данных</Link>. Документы видны только вам.
+        </p>
       </div>
       <aside aria-hidden className="relative hidden overflow-hidden border-l border-line bg-surface-2 p-12 text-text lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute -right-32 -top-32 size-[520px] rounded-full bg-accent/15 blur-3xl" />

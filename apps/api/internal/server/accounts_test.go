@@ -111,6 +111,9 @@ func TestPasswordReset(t *testing.T) {
 	if r := other.do("POST", "/auth/password/forgot", map[string]string{"email": "nobody-" + uuid.NewString()[:6] + "@test.ru"}); r.Code != 204 {
 		t.Fatalf("unknown address must look the same: %d", r.Code)
 	}
+	if r := other.do("POST", "/auth/password/forgot", map[string]string{"email": ""}); r.Code != 422 {
+		t.Fatalf("empty address: %d", r.Code)
+	}
 	tok := waitMail(t, c, email, "Сброс")
 	if r := other.do("POST", "/auth/password/reset", map[string]string{"token": tok, "password": "123"}); r.Code != 422 {
 		t.Fatalf("weak password: %d", r.Code)

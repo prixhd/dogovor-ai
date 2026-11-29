@@ -43,6 +43,7 @@ export function readyPage(page: Page): Page {
 export async function newReadyPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
   const page = await (await browser.newContext(options)).newPage();
   guarded?.push(watchCsp(page));
+  await skipCookieNotice(page);
   return readyPage(page);
 }
 
@@ -66,6 +67,7 @@ export const test = base.extend<{ cspGuard: string[][]; page: Page }>({
   // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
   page: async ({ page, cspGuard }, provide) => {
     cspGuard.push(watchCsp(page));
+    await skipCookieNotice(page);
     await provide(readyPage(page));
   },
 });
@@ -103,4 +105,41 @@ export async function enrollMfa(page: Page): Promise<string[]> {
   const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret) }, headers });
   if (enable.status() !== 200) throw new Error(`mfa enable: ${enable.status()} ${await enable.text()}`);
   return (await enable.json()).backupCodes;
+}
+
+const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8025";
+
+/** The token of the latest link sent to an address (read from Mailpit). */
+export async function mailToken(to: string, subject: RegExp): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const res = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+    const { messages = [] } = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
+    const m = messages.find((x) => subject.test(x.Subject));
+    if (m) {
+      const full = (await (await fetch(`${mailpit}/api/v1/message/${m.ID}`)).json()) as { Text: string };
+      const tok = /token=([A-Za-z0-9_-]+)/.exec(full.Text)?.[1];
+      if (tok) return tok;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no "${subject}" email to ${to} in Mailpit`);
+}
+
+/** Confirms the signed-in user's address through the link in the email. */
+export async function confirmEmail(page: Page, email: string) {
+  const token = await mailToken(email, /Подтвердите/);
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const res = await page.request.post("/api/auth/verify", { data: { token }, headers: { "X-CSRF-Token": csrf } });
+  if (res.status() !== 200) throw new Error(`verify: ${res.status()} ${await res.text()}`);
+}
+
+/** Hides the cookie notice (tests that are not about it). */
+export async function skipCookieNotice(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("cookie-notice", "1");
+    } catch {
+      /* blocked */
+    }
+  });
 }

@@ -1,14 +1,17 @@
 import path from "node:path";
-import { expect, test } from "./fixtures";
+import { confirmEmail, expect, test } from "./fixtures";
 
 const contract = path.resolve(__dirname, "fixtures/contract.docx");
 
 test("contract check: upload, risk table, edits, downloads, history", async ({ page }) => {
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(`e2e-check-${Date.now()}@example.test`);
+  const email = `e2e-check-${Date.now()}@example.test`;
+  await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill("e2e-check-password");
+  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page).toHaveURL(/\/account/);
+  await confirmEmail(page, email); // downloads need a confirmed address
 
   // Wrong files get a clear message: by extension in the browser, by content on the server.
   await page.goto("/check");

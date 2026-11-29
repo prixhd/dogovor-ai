@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { adminHome } from "@/lib/roles";
+import { ResendButton } from "@/components/auth/AccountFlows";
 
 const nav = [
   { href: "/account", label: "Документы", icon: FileText },
@@ -91,7 +92,16 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
           <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>
           <Logo />
         </div>
-        <main id="main" className="flex-1">{loading || !user ? <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div> : children}</main>
+        <main id="main" className="flex-1">
+          {loading || !user ? (
+            <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>
+          ) : (
+            <>
+              {!user.emailVerified && <VerifyBanner email={user.email} />}
+              {children}
+            </>
+          )}
+        </main>
       </div>
     </div>
   );
@@ -116,3 +126,16 @@ export function PageHead({ crumbs, title, actions }: { crumbs: string[]; title: 
     </>
   );
 }
+
+/** Reminds to confirm the address: downloads wait for it. */
+function VerifyBanner({ email }: { email: string }) {
+  return (
+    <div role="status" className="mx-5 mt-5 flex flex-col gap-3 rounded-2xl border border-accent/30 bg-accent/5 p-4 sm:mx-8 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[15px]">
+        <b>Подтвердите почту.</b> Мы отправили ссылку на {email}. Без подтверждения документы нельзя скачать.
+      </p>
+      <ResendButton size="sm" />
+    </div>
+  );
+}
+
