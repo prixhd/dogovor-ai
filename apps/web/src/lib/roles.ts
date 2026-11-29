@@ -1,7 +1,7 @@
 /** Account roles and what each can see in the admin area. */
 
 export type Role = "user" | "editor" | "lawyer" | "admin";
-export type AdminSection = "overview" | "users" | "audit" | "templates" | "articles";
+export type AdminSection = "overview" | "users" | "audit" | "templates" | "rates" | "articles";
 
 export const roleLabels: Record<Role, string> = {
   user: "Пользователь",
@@ -11,7 +11,7 @@ export const roleLabels: Record<Role, string> = {
 };
 
 const access: Record<Role, AdminSection[]> = {
-  admin: ["overview", "users", "audit", "templates", "articles"],
+  admin: ["overview", "users", "audit", "templates", "rates", "articles"],
   lawyer: ["templates"],
   editor: ["articles"],
   user: [],
@@ -30,11 +30,12 @@ export const sectionPaths: Record<AdminSection, string> = {
   users: "/admin/users",
   audit: "/admin/audit",
   templates: "/admin/templates",
+  rates: "/admin/key-rates",
   articles: "/admin/articles",
 };
 
 /** Sections whose pages exist. Articles (P10) come later. */
-export const readySections: AdminSection[] = ["overview", "users", "audit", "templates"];
+export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates"];
 
 /** Where the "Админка" entry leads for this role, or null to hide it. */
 export function adminHome(role?: Role): string | null {

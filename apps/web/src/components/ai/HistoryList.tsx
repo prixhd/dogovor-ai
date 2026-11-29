@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FileSearch, FileText, History, MessageSquare, Trash2 } from "lucide-react";
 import { LinkButton } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -17,13 +17,18 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
   const toast = useToast();
   const [list, setList] = useState<Conversation[] | null>(null);
   const [error, setError] = useState("");
+  // A list request started before a deletion must not bring the deleted item back.
+  const seq = useRef(0);
 
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     try {
-      setList((await api<{ conversations: Conversation[] }>("/ai/conversations")).conversations);
+      const r = await api<{ conversations: Conversation[] }>("/ai/conversations");
+      if (mine !== seq.current) return;
+      setList(r.conversations);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка загрузки");
+      if (mine === seq.current) setError(e instanceof Error ? e.message : "Ошибка загрузки");
     }
   }, []);
   useEffect(() => {
@@ -43,6 +48,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
   }
 
   const remove = async (c: Conversation) => {
+    seq.current++;
     try {
       await api(`/ai/conversations/${c.id}`, { method: "DELETE" });
       setList((xs) => (xs ?? []).filter((x) => x.id !== c.id));
