@@ -74,8 +74,21 @@ func TestValidateHint(t *testing.T) {
 	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "в пояснении к пункту b2 нельзя использовать {{…}}") {
 		t.Fatalf("placeholder in hint: %v", err)
 	}
+	tp.Body[1].Hint = "  \n "
+	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "пояснение к пункту b2 пустое") {
+		t.Fatalf("blank hint: %v", err)
+	}
+	tp.Body[1].Hint = HintPlaceholder
+	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "замените заготовку пояснения к пункту b2") {
+		t.Fatalf("placeholder hint: %v", err)
+	}
 	tp.Body[1].Hint = "Обычное пояснение"
 	if err := Validate(tp); err != nil {
 		t.Fatal(err)
+	}
+	tp.Body[0].Hint = "Не будет видно"
+	tp.Body[0].Style = "title"
+	if err := Validate(tp); err == nil || !strings.Contains(err.Error(), "у пункта b1 со стилем title пояснение не показывается") {
+		t.Fatalf("hint on title: %v", err)
 	}
 }

@@ -117,6 +117,15 @@ func Validate(t *Template) error {
 			add(b.ID, "пункт %s: неизвестный стиль %q", b.ID, b.Style)
 		}
 		checkCond(b.ID, b.If)
+		if b.Hint != "" && strings.TrimSpace(b.Hint) == "" {
+			add(b.ID, "пояснение к пункту %s пустое", b.ID)
+		}
+		if strings.TrimSpace(b.Hint) == HintPlaceholder {
+			add(b.ID, "замените заготовку пояснения к пункту %s своим текстом", b.ID)
+		}
+		if b.Hint != "" && !hintStyles[b.Style] {
+			add(b.ID, "у пункта %s со стилем %s пояснение не показывается", b.ID, b.Style)
+		}
 		if utf8.RuneCountInString(b.Hint) > 500 {
 			add(b.ID, "пояснение к пункту %s длиннее 500 символов", b.ID)
 		}

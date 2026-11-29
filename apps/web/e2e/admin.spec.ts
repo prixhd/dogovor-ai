@@ -48,7 +48,8 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await admin.getByLabel(`Роль ${userEmail}`).selectOption("lawyer");
   await expect(admin.getByText("Роль изменена: Юрист")).toBeVisible();
   await admin.getByRole("link", { name: "Журнал" }).click();
-  await expect(admin.getByRole("row").nth(1)).toContainText("Смена роли");
+  // Other specs write to the shared audit log in parallel: find this change by its actor (this admin).
+  await expect(admin.getByRole("row").filter({ hasText: "Смена роли" }).filter({ hasText: adminEmail })).toHaveCount(1);
 
   // Block the first user: their session ends and sign-in is refused.
   await admin.getByRole("link", { name: "Пользователи" }).click();

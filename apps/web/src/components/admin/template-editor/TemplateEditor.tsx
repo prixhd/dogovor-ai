@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { statusLabels, type CheckResult, type VersionInfo, type VersionStatus } from "@/lib/adminTemplates";
 import { withDefaults, type Data } from "@/lib/template";
-import { addHintToLine, clauseInsertLine, clauseSnippetFor, conditionSnippet, declaredFields, fieldSnippet, joinSource, nextClauseId, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
+import { addHintToLine, clauseInsertLine, HINT_PLACEHOLDER, clauseSnippetFor, conditionSnippet, declaredFields, fieldSnippet, joinSource, nextClauseId, splitSource, toEditorLine, type TemplateMeta } from "@/lib/templateSource";
 import { Diagnostics } from "./Diagnostics";
 import { MetaForm } from "./MetaForm";
 import { PreviewPane } from "./PreviewPane";
@@ -244,7 +244,10 @@ export function TemplateEditor({ slug }: { slug: string }) {
                       const n = ed.cursorLine();
                       const next = addHintToLine(ed.lineText(n));
                       if (next === null) toast("Поставьте курсор на строку пункта в разделе body без пояснения", "info");
-                      else ed.replaceLine(n, next);
+                      else {
+                        const at = next.lastIndexOf(HINT_PLACEHOLDER);
+                        ed.replaceLine(n, next, [at, at + HINT_PLACEHOLDER.length]);
+                      }
                     }}
                   >
                     <HelpCircle className="size-4" />Добавить пояснение

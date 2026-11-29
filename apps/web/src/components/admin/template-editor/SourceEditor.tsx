@@ -9,7 +9,8 @@ export type SourceEditorHandle = {
   insertAfterLine: (line: number, text: string) => void;
   cursorLine: () => number;
   lineText: (line: number) => string;
-  replaceLine: (line: number, text: string) => void;
+  /** Replaces the line; `select` is a [from, to) column range to select afterwards. */
+  replaceLine: (line: number, text: string, select?: [number, number]) => void;
   gotoLine: (line: number) => void;
 };
 
@@ -49,11 +50,14 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
       if (!view || n < 1 || n > view.state.doc.lines) return "";
       return view.state.doc.line(n).text;
     },
-    replaceLine(n, text) {
+    replaceLine(n, text, select) {
       const view = cm.current?.view;
       if (!view || n < 1 || n > view.state.doc.lines) return;
       const line = view.state.doc.line(n);
-      view.dispatch({ changes: { from: line.from, to: line.to, insert: text } });
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: text },
+        selection: select ? { anchor: line.from + select[0], head: line.from + select[1] } : undefined,
+      });
       view.focus();
     },
     cursorLine() {

@@ -2,12 +2,13 @@ package ai
 
 import (
 	"context"
-	"github.com/dogovor-ai/api/internal/tmpl"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/dogovor-ai/api/internal/tmpl"
 )
 
 func kb(t *testing.T) *Knowledge {

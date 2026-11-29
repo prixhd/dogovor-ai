@@ -15,6 +15,13 @@ type Props = {
 };
 
 /** The white A4-like "sheet" with live document text. */
+/** Screen-reader label for the "?" button: the clause number, or the first words of an unnumbered block. */
+function hintLabel(b: RenderedBlock): string {
+  if (b.num) return `Пояснение к пункту ${b.num.replace(/\.$/, "")}`;
+  const words = (b.segments ?? []).map((s) => s.t).join("").trim().split(/\s+/).slice(0, 5).join(" ");
+  return words ? `Пояснение к абзацу «${words}…»` : "Пояснение к абзацу";
+}
+
 export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtra }: Props) {
   if (!doc) {
     return (
@@ -46,7 +53,7 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
     <article aria-label="Предпросмотр документа" className="doc-sheet mx-auto w-full max-w-[760px] rounded-lg px-6 py-10 text-[14.5px] leading-[1.65] shadow-lift sm:px-14 sm:py-14">
       {doc.blocks.map((b) => {
         const hl = highlight?.[b.id];
-        const hint = b.hint ? <ClauseHint text={b.hint} label={`Пояснение к пункту ${b.num ?? ""}`.trim()} /> : null;
+        const hint = b.hint ? <ClauseHint text={b.hint} label={hintLabel(b)} /> : null;
         const cls = cn(
           "relative rounded transition-colors",
           hl === "add" && "bg-[#dcf3e9] outline outline-2 outline-[#2fa67a]/40",

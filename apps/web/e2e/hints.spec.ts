@@ -6,7 +6,7 @@ const stamp = Date.now();
 const copySlug = `zaym-hint-${stamp}`;
 const hint = "Тестовое пояснение e2e к предмету договора";
 
-test("clause hints: «?» shows an explanation on hover and keyboard focus", async ({ page }) => {
+test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, browser }) => {
   // An admin publishes a copy of «zaym» with a hint on subject-1.
   const email = `e2e-hints-${stamp}@example.test`;
   await page.goto("/register");
@@ -19,31 +19,73 @@ test("clause hints: «?» shows an explanation on hover and keyboard focus", asy
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const headers = { "X-CSRF-Token": csrf };
   expect((await page.request.post("/api/admin/templates/zaym/duplicate", { data: { slug: copySlug }, headers })).status()).toBe(201);
-  const { source } = await (await page.request.get(`/api/admin/templates/${copySlug}`)).json();
-  const withHint = (source as string)
-    .split("\n")
-    .map((l) => (/\{\s*id: subject-1,/.test(l) && !l.includes("hint:") ? l.replace(/\s*\}\s*$/, `, hint: "${hint}" }`) : l))
-    .join("\n");
-  const saved = await page.request.post(`/api/admin/templates/${copySlug}/versions`, { data: { source: withHint, baseVersion: 1 }, headers });
-  expect(saved.status()).toBe(201);
-  const version = (await saved.json()).version.version;
-  expect((await page.request.post(`/api/admin/templates/${copySlug}/publish`, { data: { version }, headers })).status()).toBe(200);
+  let published = false;
+  try {
+    const { source } = await (await page.request.get(`/api/admin/templates/${copySlug}`)).json();
+    const withHint = (source as string)
+      .split("\n")
+      .map((l) => (/\{\s*id: subject-1,/.test(l) && !l.includes("hint:") ? l.replace(/\s*\}\s*$/, `, hint: "${hint}" }`) : l))
+      .join("\n");
+    const saved = await page.request.post(`/api/admin/templates/${copySlug}/versions`, { data: { source: withHint, baseVersion: 1 }, headers });
+    expect(saved.status()).toBe(201);
+    const version = (await saved.json()).version.version;
+    expect((await page.request.post(`/api/admin/templates/${copySlug}/publish`, { data: { version }, headers })).status()).toBe(200);
+    published = true;
 
-  // Hover shows the explanation.
-  await page.goto(`/c/${copySlug}`);
-  const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
-  const button = sheet.getByRole("button", { name: /Пояснение к пункту 1\.1/ });
-  await button.hover();
-  await expect(sheet.getByRole("tooltip")).toHaveText(hint);
-  await page.mouse.move(0, 0);
-  await expect(sheet.getByRole("tooltip")).toHaveCount(0);
+    await page.goto(`/c/${copySlug}`);
+    const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
+    const button = sheet.getByRole("button", { name: /Пояснение к пункту 1\.1/ });
+    const tooltip = sheet.getByRole("tooltip");
 
-  // Keyboard: focus opens, Escape closes.
-  await button.focus();
-  await expect(sheet.getByRole("tooltip")).toHaveText(hint);
-  await page.keyboard.press("Escape");
-  await expect(sheet.getByRole("tooltip")).toHaveCount(0);
+    // Hover shows it; the pointer can travel onto the tooltip; leaving closes it.
+    await button.hover();
+    await expect(tooltip).toHaveText(hint);
+    await tooltip.hover();
+    await page.waitForTimeout(500);
+    await expect(tooltip).toHaveText(hint);
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toHaveCount(0);
 
-  // Clean up.
-  expect((await page.request.post(`/api/admin/templates/${copySlug}/unpublish`, { headers })).status()).toBe(204);
+    // A click after hover pins it (it stays after the pointer leaves); a second click closes it.
+    await button.hover();
+    await button.click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(500);
+    await expect(tooltip).toHaveText(hint);
+    await button.click();
+    await expect(tooltip).toHaveCount(0);
+
+    // Keyboard: Tab focus opens, Enter keeps it open, Escape closes. Real key
+    // presses are needed: a programmatic focus after a click is not :focus-visible.
+    await page.mouse.move(0, 0);
+    await button.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(tooltip).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    await expect(tooltip).toHaveText(hint);
+    await page.keyboard.press("Enter");
+    await expect(tooltip).toHaveText(hint);
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+
+    // Phone: a tap opens it, a tap outside closes it.
+    const phone = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+    try {
+      const m = await phone.newPage();
+      await m.goto(`/c/${copySlug}`);
+      await m.getByRole("tab", { name: "Документ" }).tap();
+      const mSheet = m.getByRole("article", { name: "Предпросмотр документа" });
+      await mSheet.getByRole("button", { name: /Пояснение к пункту 1\.1/ }).tap();
+      await m.waitForTimeout(300);
+      await expect(mSheet.getByRole("tooltip")).toHaveText(hint);
+      await mSheet.getByRole("heading").first().tap();
+      await expect(mSheet.getByRole("tooltip")).toHaveCount(0);
+    } finally {
+      await phone.close();
+    }
+  } finally {
+    // The shared dev database must not keep a published test copy.
+    if (published) expect((await page.request.post(`/api/admin/templates/${copySlug}/unpublish`, { headers })).status()).toBe(204);
+  }
 });

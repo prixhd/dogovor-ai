@@ -3,7 +3,7 @@
  * and the template text (roles, steps, body; edited in the code editor).
  * The server always receives one YAML document built by joinSource.
  */
-import { parse } from "yaml";
+import { isMap, isSeq, parse, parseDocument } from "yaml";
 
 export type TemplateMeta = {
   slug: string;
@@ -119,12 +119,22 @@ export function clauseInsertLine(body: string, cursorLine: number): number {
   return bodyStart > 0 && cursorLine > bodyStart ? Math.min(cursorLine, lines.length) : lines.length;
 }
 
+/** Text «Добавить пояснение» inserts; the API refuses to save it unchanged (tmpl.HintPlaceholder). */
+export const HINT_PLACEHOLDER = "Пояснение для пользователя";
+
 /**
  * Adds `hint: "…"` to a one-line body item ("- { id: …, style: …, … }").
- * Returns null for lines that are not body items or already have a hint.
+ * The line is parsed as YAML, so braces, "#" or the word "hint" inside quoted
+ * text do not confuse it. Returns null for lines that are not one-line body
+ * items, are not valid YAML, or already have a hint.
  */
 export function addHintToLine(line: string): string | null {
-  const m = line.match(/^(\s*-\s*\{.*\bstyle:\s*[a-z]+.*?)\s*\}(\s*#.*)?$/);
-  if (!m || /\bhint:/.test(line)) return null;
-  return `${m[1]}, hint: "Пояснение для пользователя" }${m[2] ?? ""}`;
+  const doc = parseDocument(line);
+  if (doc.errors.length > 0 || !isSeq(doc.contents) || doc.contents.items.length !== 1) return null;
+  const item = doc.contents.items[0];
+  if (!isMap(item) || !item.flow || !item.range || !item.has("style") || item.has("hint")) return null;
+  const close = line.lastIndexOf("}", item.range[1] - 1);
+  if (close < 0) return null;
+  const head = line.slice(0, close).replace(/\s+$/, "");
+  return `${head}, hint: "${HINT_PLACEHOLDER}" }${line.slice(close + 1)}`;
 }

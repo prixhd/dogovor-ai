@@ -100,6 +100,14 @@ var blockStyles = map[string]bool{
 	"title": true, "subtitle": true, "heading": true, "clause": true, "para": true, "right": true, "cols": true,
 }
 
+// hintStyles are block styles whose "?" hint is shown in the preview.
+var hintStyles = map[string]bool{"heading": true, "clause": true, "para": true, "right": true}
+
+// HintPlaceholder is the text the template editor inserts with «Добавить
+// пояснение»; it must be replaced before saving. Keep in sync with
+// HINT_PLACEHOLDER in apps/web/src/lib/templateSource.ts.
+const HintPlaceholder = "Пояснение для пользователя"
+
 // Data is questionnaire input keyed by field id.
 type Data map[string]any
 

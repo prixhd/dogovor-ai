@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { addHintToLine, BODY_LINE_OFFSET, clauseInsertLine, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, nextClauseId, splitSource, toEditorLine } from "./templateSource";
+import { addHintToLine, BODY_LINE_OFFSET, HINT_PLACEHOLDER, clauseInsertLine, clauseSnippet, conditionSnippet, declaredFields, fieldSnippet, insertAt, joinSource, nextClauseId, splitSource, toEditorLine } from "./templateSource";
 
 const dir = path.resolve(__dirname, "../../../../templates");
 const read = (slug: string) => readFileSync(path.join(dir, `${slug}.yaml`), "utf8");
@@ -91,4 +91,16 @@ describe("addHintToLine", () => {
     expect(addHintToLine('      - { id: amount, label: "Сумма", type: money }')).toBeNull();
     expect(addHintToLine("body:")).toBeNull();
   });
+  it("handles quoted text with braces, hashes and the word hint", () => {
+    const line = '  - { id: a, style: clause, text: "см. {x} # и hint: тут" } # c';
+    expect(addHintToLine(line)).toBe('  - { id: a, style: clause, text: "см. {x} # и hint: тут", hint: "Пояснение для пользователя" } # c');
+  });
+  it("accepts a quoted style key", () =>
+    expect(addHintToLine('  - { id: a, "style": clause, text: x }')).toBe('  - { id: a, "style": clause, text: x, hint: "Пояснение для пользователя" }'));
+  it("refuses broken lines and block-style items", () => {
+    expect(addHintToLine('  - { id: a, style: clause, text: "x }')).toBeNull();
+    expect(addHintToLine("  - id: a")).toBeNull();
+  });
+  it("exports the placeholder so the editor can select it", () =>
+    expect(addHintToLine('  - { id: a, style: clause }')).toContain(`"${HINT_PLACEHOLDER}"`));
 });
