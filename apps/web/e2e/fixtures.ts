@@ -43,7 +43,8 @@ export async function newReadyPage(browser: Browser, options?: BrowserContextOpt
 }
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
-    await use(readyPage(page));
+  // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
+  page: async ({ page }, provide) => {
+    await provide(readyPage(page));
   },
 });
