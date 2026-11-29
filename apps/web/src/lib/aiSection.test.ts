@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docHref, tabFromParams } from "./aiSection";
+import { docHref, tabFromParams, tabQuery } from "./aiSection";
 
 describe("tabFromParams", () => {
   it("opens drafting from the catalog link", () => expect(tabFromParams("draft", undefined)).toBe("draft"));
@@ -7,6 +7,15 @@ describe("tabFromParams", () => {
   it("defaults to questions", () => {
     expect(tabFromParams(undefined, undefined)).toBe("ask");
     expect(tabFromParams("weird", "nope")).toBe("ask");
+  });
+});
+
+describe("tabQuery", () => {
+  it("round-trips with tabFromParams", () => {
+    expect(tabQuery("draft")).toBe("mode=draft");
+    expect(tabQuery("history")).toBe("tab=history");
+    expect(tabQuery("ask")).toBe("");
+    expect(tabQuery("ask", "a b")).toBe("c=a%20b");
   });
 });
 

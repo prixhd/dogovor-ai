@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Download } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AIPanel } from "@/components/constructor/AIPanel";
 import { DocSheet } from "@/components/constructor/DocSheet";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
+import type { Citation } from "@/lib/ai";
 import { useAuth } from "@/lib/auth";
 import type { Edits, RenderedDoc } from "@/lib/template";
 
@@ -29,6 +30,11 @@ export function AIDocument({ id }: { id: string }) {
   const [title, setTitle] = useState("");
   const [edits, setEdits] = useState<Edits>({});
   const [sheet, setSheet] = useState<RenderedDoc | null>(null);
+  const [citations, setCitations] = useState<Citation[]>([]);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const previewSeq = useRef(0);
+  const savedTitle = useRef("");
   const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
   const [busy, setBusy] = useState(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -47,40 +53,72 @@ export function AIDocument({ id }: { id: string }) {
         }
         setDoc(d);
         setTitle(d.title);
+        savedTitle.current = d.title;
         setEdits(d.edits ?? {});
       })
       .catch((e) => setFailed(e instanceof ApiError ? e.message : "Документ не открылся"));
   }, [user, id, router]);
 
-  // Server-rendered preview of the blocks with the current edits.
+  // Server-rendered preview of the blocks with the current edits; a stale
+  // response (an older request finishing later) never overwrites a newer one.
+  const loadPreview = useCallback(() => {
+    const seq = ++previewSeq.current;
+    api<{ document: RenderedDoc; citations?: Citation[] }>(`/documents/${id}/preview`, { method: "POST", json: { edits } })
+      .then((r) => {
+        if (seq !== previewSeq.current) return;
+        setSheet(r.document);
+        setCitations(r.citations ?? []);
+        setPreviewFailed(false);
+      })
+      .catch(() => seq === previewSeq.current && setPreviewFailed(true));
+  }, [id, edits]);
   useEffect(() => {
     if (!doc) return;
-    const h = setTimeout(() => {
-      api<{ document: RenderedDoc }>(`/documents/${id}/preview`, { method: "POST", json: { edits } })
-        .then((r) => setSheet(r.document))
-        .catch(() => {});
-    }, 120);
+    const h = setTimeout(loadPreview, 120);
     return () => clearTimeout(h);
-  }, [doc, edits, id]);
+  }, [doc, loadPreview]);
 
+  // Saves run one after another; a failure stays on screen until a save works.
   const save = useCallback(
     (patch: { title?: string; edits?: Edits }) => {
-      saving.current = saving.current.then(() =>
-        api(`/documents/${id}`, { method: "PATCH", json: patch }).catch(() => toast("Не удалось сохранить", "error")),
-      );
-      return saving.current;
+      const run = saving.current.then(async () => {
+        try {
+          await api(`/documents/${id}`, { method: "PATCH", json: patch });
+          if (patch.title !== undefined) savedTitle.current = patch.title;
+          setSaveFailed(false);
+          return true;
+        } catch {
+          setSaveFailed(true);
+          return false;
+        }
+      });
+      saving.current = run;
+      return run;
     },
-    [id, toast],
+    [id],
   );
   const changeEdits = (e: Edits) => {
     setEdits(e);
     save({ edits: e });
   };
+  const commitTitle = () => {
+    const t = title.trim();
+    if (!t) {
+      setTitle(savedTitle.current);
+      return;
+    }
+    if (t !== savedTitle.current) save({ title: t });
+  };
 
   const download = async () => {
     setBusy(true);
     try {
-      await saving.current;
+      // The file must match the screen: save the current state first.
+      const t = title.trim() || savedTitle.current;
+      if (!(await save({ title: t, edits }))) {
+        toast("Не удалось сохранить изменения, файл не скачан. Попробуйте ещё раз", "error");
+        return;
+      }
       const blob = await api<Blob>(`/documents/${id}/export?format=docx`);
       const url = URL.createObjectURL(blob);
       Object.assign(document.createElement("a"), { href: url, download: `${title || "Документ"}.docx` }).click();
@@ -115,7 +153,8 @@ export function AIDocument({ id }: { id: string }) {
               aria-label="Название документа"
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 200))}
-              onBlur={() => title.trim() && title !== doc.title && save({ title: title.trim() })}
+              onBlur={commitTitle}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               className="w-full min-w-0 truncate rounded-md bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
             />
             <Tag tone="amber" className="h-5 px-2 text-[10px]">Составлено ИИ, юристом не проверено</Tag>
@@ -129,8 +168,36 @@ export function AIDocument({ id }: { id: string }) {
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
             <p>Документ составлен ИИ по вашему описанию и не проверен юристом. Проверьте условия и заполните пропуски «__________» перед подписанием.</p>
           </div>
+          {saveFailed && (
+            <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">
+              Последние изменения не сохранились.
+              <button type="button" onClick={() => save({ title: title.trim() || savedTitle.current, edits })} className="font-semibold underline">Сохранить ещё раз</button>
+            </p>
+          )}
+          {citations.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="Ссылки на нормы в документе">
+              <span className="mr-1 text-text-2">Ссылки на нормы:</span>
+              {citations.map((c) => (
+                <span
+                  key={c.ref}
+                  title={c.verified ? `${c.title}: есть в базе норм` : "Нормы нет в нашей базе: не подтверждено"}
+                  className={c.verified ? "inline-flex items-center gap-1 rounded-full bg-[#dcf3e9] px-2.5 py-1 font-semibold text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]" : "inline-flex items-center gap-1 rounded-full bg-[#fde3df] px-2.5 py-1 font-semibold text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]"}
+                >
+                  {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
+                  {c.ref}
+                  {!c.verified && " · не подтверждено"}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
-            {sheet ? <DocSheet doc={sheet} highlight={highlight} /> : <Skeleton className="h-[60vh]" />}
+            {sheet ? (
+              <DocSheet doc={sheet} highlight={highlight} />
+            ) : previewFailed ? (
+              <p role="alert" className="py-16 text-center text-text-2">Лист не загрузился. <button type="button" onClick={loadPreview} className="font-semibold text-accent underline">Повторить</button></p>
+            ) : (
+              <Skeleton className="h-[60vh]" />
+            )}
           </div>
         </section>
         <AIPanel context={{ documentId: id }} roles={[]} doc={sheet} edits={edits} setEdits={changeEdits} setHighlight={setHighlight} />

@@ -8,6 +8,13 @@ export function tabFromParams(mode?: string, tab?: string): AITab {
   return "ask";
 }
 
+/** Query string for a tab (and the open dialog): "", "mode=draft", "tab=history", "c=<id>". */
+export function tabQuery(tab: AITab, conversationId?: string): string {
+  if (tab === "draft") return "mode=draft";
+  if (tab === "history") return "tab=history";
+  return conversationId ? `c=${encodeURIComponent(conversationId)}` : "";
+}
+
 /** Where a saved document opens: AI documents have no template. */
 export function docHref(d: { id: string; templateSlug: string }): string {
   return d.templateSlug ? `/c/${d.templateSlug}?doc=${d.id}` : `/d/${d.id}`;

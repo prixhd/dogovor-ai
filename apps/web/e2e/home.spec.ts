@@ -43,8 +43,9 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.getByRole("button", { name: "Спросить ИИ" }).click();
   await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
-  // The question is dropped from the URL, so a reload does not ask again.
-  await expect(page).toHaveURL(/\/ai$/);
+  // The question is dropped from the URL, so a reload does not ask again; a
+  // signed-in user gets the saved dialog id instead (?c=), which reopens it.
+  await expect(page).toHaveURL(/\/ai(\?c=[0-9a-f-]{36})?$/);
   expect(chatRequests).toBe(1);
   // Going away and back does not resend it either (the Next router state is updated too).
   await page.getByRole("banner").getByRole("link", { name: "Шаблоны" }).click();

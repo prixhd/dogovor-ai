@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Задайте вопрос по трудовому или гражданскому праву или опишите документ, и ИИ его составит. Ответы со ссылками на статьи из базы норм.",
 };
 
-type Props = { searchParams: Promise<{ q?: string | string[]; mode?: string | string[]; tab?: string | string[] }> };
+type Props = { searchParams: Promise<{ q?: string | string[]; mode?: string | string[]; tab?: string | string[]; c?: string | string[] }> };
 
 /** AI section: questions about norms, drafting a document, history. */
 export default async function AIPage({ searchParams }: Props) {
@@ -30,7 +30,7 @@ export default async function AIPage({ searchParams }: Props) {
         <p className="text-sm text-text-2">ИИ помогает разобраться, но не заменяет консультацию юриста.</p>
       </div>
       <div className="order-1 lg:order-2">
-        <AISection initialTab={tab} q={q} />
+        <AISection initialTab={tab} q={q} initialConversation={firstParam(sp.c) || undefined} />
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ type Props = {
   initialQuestion?: string;
   /** A saved dialog from history to continue (signed-in users). */
   conversation?: { id: string; items: ThreadItem[] } | null;
+  /** Called when the server assigns or keeps the conversation id. */
+  onConversation?: (id: string) => void;
   tall?: boolean;
 };
 
@@ -23,7 +25,7 @@ type Props = {
  * signed-in users the server keeps the dialog in history and returns its id,
  * which the next questions carry so they land in the same conversation.
  */
-export function PublicChat({ initialQuestion, conversation, tall }: Props = {}) {
+export function PublicChat({ initialQuestion, conversation, onConversation, tall }: Props = {}) {
   const [items, setItems] = useState<ThreadItem[]>(conversation?.items ?? []);
   const convId = useRef<string | undefined>(conversation?.id);
   const [input, setInput] = useState("");
@@ -70,7 +72,10 @@ export function PublicChat({ initialQuestion, conversation, tall }: Props = {}) 
         onDone: (d) => {
           setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
           setQuota({ remaining: d.remaining, limit: d.limit });
-          if (d.conversationId) convId.current = d.conversationId;
+          if (d.conversationId) {
+            convId.current = d.conversationId;
+            onConversation?.(d.conversationId);
+          }
         },
       });
     } catch (e) {

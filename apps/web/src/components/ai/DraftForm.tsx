@@ -24,7 +24,8 @@ export function DraftForm({ initial }: { initial: string }) {
 
   if (loading) return null;
   if (!user) {
-    const next = encodeURIComponent("/ai?mode=draft");
+    // Keep the description through sign-in.
+    const next = encodeURIComponent(`/ai?mode=draft${text.trim() ? `&q=${encodeURIComponent(text.trim().slice(0, 1000))}` : ""}`);
     return (
       <div className="flex flex-col items-start gap-4 rounded-3xl border border-line bg-surface p-6 shadow-soft" data-testid="draft-login">
         <span className="grid size-11 place-items-center rounded-2xl bg-ai-soft text-ai-strong"><FilePlus2 className="size-5" /></span>

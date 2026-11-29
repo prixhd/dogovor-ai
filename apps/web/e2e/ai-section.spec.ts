@@ -13,6 +13,9 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await page.getByLabel("Вопрос ИИ-помощнику").fill(question);
   await page.getByRole("button", { name: "Отправить" }).click();
   await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
+  // The dialog is saved: «Новый диалог» appears and the URL points at it.
+  await expect(page.getByRole("button", { name: "Новый диалог" })).toBeVisible();
+  await expect(page).toHaveURL(/\/ai\?c=[0-9a-f-]{36}$/);
 
   // Drafting: the document opens on its own page with the AI mark.
   await page.getByRole("tab", { name: "Составить документ" }).click();
@@ -23,6 +26,8 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await expect(sheet).toContainText("ХРАНЕНИЯ ВЕЛОСИПЕДА");
   await expect(sheet).toContainText("1.1.");
   await expect(page.getByText("Составлено ИИ, юристом не проверено")).toBeVisible();
+  // Every cited article is checked against the norms base.
+  await expect(page.getByLabel("Ссылки на нормы в документе")).toContainText("ГК РФ");
   const docUrl = page.url();
 
   // DOCX download.
@@ -31,8 +36,9 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
 
   // The cabinet lists it as an AI document and opens it on its page.
   await page.goto("/account");
-  await expect(page.getByText("Составлено ИИ").first()).toBeVisible();
-  await page.getByRole("link", { name: /хранения велосипеда/ }).first().click();
+  const row = page.getByRole("row", { name: /хранения велосипеда/ });
+  await expect(row).toContainText("Составлено ИИ");
+  await row.getByRole("link", { name: /хранения велосипеда/ }).click();
   await expect(page).toHaveURL(docUrl);
 
   // History: the dialog and the document; the dialog continues.
@@ -47,6 +53,9 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await page.getByLabel("Вопрос ИИ-помощнику").fill("А для руководителя?");
   await page.getByRole("button", { name: "Отправить" }).click();
   await expect(chatPanel.getByText("А для руководителя?", { exact: true })).toBeVisible();
+  // Wait for the answer, so the turn is saved in the same conversation.
+  await expect(chatPanel.getByText(/^Коротко:/)).toHaveCount(2, { timeout: 20_000 });
+  await expect(chatPanel.getByRole("textbox")).toBeEnabled();
 
   // Deleting a dialog removes it from history.
   await page.getByRole("tab", { name: "История" }).click();

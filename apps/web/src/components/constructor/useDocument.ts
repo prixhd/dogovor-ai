@@ -43,6 +43,11 @@ export function useDocument(t: Template, docId: string | null) {
         try {
           const r = await api<{ document: SavedDoc }>(`/documents/${docId}`);
           if (cancelled) return;
+          if (r.document.templateSlug !== t.slug) {
+            // Never load (and later autosave over) a document of another template.
+            setLoadError("Документ составлен не по этому шаблону");
+            return;
+          }
           setData(withDefaults(t, r.document.data));
           setEdits(r.document.edits ?? {});
           setTitle(r.document.title);

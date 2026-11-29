@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { LinkButton } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Card";
 import { api } from "@/lib/api";
+import { docHref } from "@/lib/aiSection";
 import { needsVersion, type Template } from "@/lib/template";
 import { Constructor, type Mode } from "./Constructor";
 
@@ -18,13 +20,19 @@ type Props = { template: Template | null; slug: string; docId: string | null; in
 export function ConstructorLoader({ template, slug, docId, initialMode }: Props) {
   const [tpl, setTpl] = useState<Template | null>(docId ? null : template);
   const [error, setError] = useState("");
+  const router = useRouter();
 
   useEffect(() => {
     if (!docId) return;
     let cancelled = false;
     (async () => {
       try {
-        const { document } = await api<{ document: { templateVersion: number } }>(`/documents/${docId}`);
+        const { document } = await api<{ document: { id: string; templateSlug: string; templateVersion: number } }>(`/documents/${docId}`);
+        if (document.templateSlug !== slug) {
+          // An AI document or another template: open it where it belongs.
+          if (!cancelled) router.replace(docHref(document));
+          return;
+        }
         const v = needsVersion(template, document);
         if (v === null && template) {
           if (!cancelled) setTpl(template);
@@ -48,7 +56,7 @@ export function ConstructorLoader({ template, slug, docId, initialMode }: Props)
     return () => {
       cancelled = true;
     };
-  }, [docId, template, slug]);
+  }, [docId, template, slug, router]);
 
   if (error) {
     return (

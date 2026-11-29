@@ -131,7 +131,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
             <legend className="mb-2 text-sm font-medium">Чью сторону занять</legend>
             <div className="flex flex-wrap gap-1.5">
               {[{ id: "neutral", label: "Нейтрально" }, ...roles.map((r) => ({ id: r.id, label: `В пользу: ${r.label.toLowerCase()}` }))].map((o) => (
-                <button key={o.id} type="button" aria-pressed={side === o.id} onClick={() => setSide(o.id)} className={cn("h-8 rounded-full border px-3 text-[13px] font-medium transition-colors", side === o.id ? "border-ai bg-ai text-white" : "border-line text-text-2 hover:text-text")}>{o.label}</button>
+                <button key={o.id} type="button" aria-pressed={side === o.id} onClick={() => setSide(o.id)} className={cn("h-8 rounded-full border px-3 text-[13px] font-medium transition-colors", side === o.id ? "border-ai-strong bg-ai-strong text-surface" : "border-line text-text-2 hover:text-text")}>{o.label}</button>
               ))}
             </div>
           </fieldset>
