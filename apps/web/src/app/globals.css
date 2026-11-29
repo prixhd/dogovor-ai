@@ -147,3 +147,18 @@ body {
   }
   .topic-head { position: static; }
 }
+
+/* Article text rendered from Markdown on the server. */
+.article-body { font-size: 17px; line-height: 1.7; }
+.article-body > * + * { margin-top: 1em; }
+.article-body h2 { margin-top: 1.8em; font-family: var(--font-manrope), sans-serif; font-size: 1.5em; font-weight: 800; line-height: 1.25; scroll-margin-top: 96px; }
+.article-body h3 { margin-top: 1.4em; font-family: var(--font-manrope), sans-serif; font-size: 1.2em; font-weight: 700; scroll-margin-top: 96px; }
+.article-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.article-body ul { list-style: disc; padding-left: 1.4em; }
+.article-body ol { list-style: decimal; padding-left: 1.4em; }
+.article-body li + li { margin-top: 0.3em; }
+.article-body blockquote { border-left: 3px solid var(--ai-strong); padding: 0.2em 0 0.2em 1em; color: var(--text-2); }
+.article-body img { max-width: 100%; height: auto; border-radius: 16px; }
+.article-body code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 6px; font-size: 0.9em; }
+.article-body table { display: block; overflow-x: auto; border-collapse: collapse; }
+.article-body th, .article-body td { border: 1px solid var(--line); padding: 0.4em 0.7em; text-align: left; }

@@ -18,6 +18,12 @@ const actions: Record<string, string> = {
   "user.role.cli": "Роль через консоль",
   "key_rate.set": "Ключевая ставка",
   "key_rate.delete": "Удаление ставки",
+  "article.create": "Новая статья",
+  "article.save": "Статья сохранена",
+  "article.publish": "Статья опубликована",
+  "article.unpublish": "Статья снята",
+  "article.delete": "Статья удалена",
+  upload: "Загрузка картинки",
 };
 const fmt = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const role = (r?: string) => (r && r in roleLabels ? roleLabels[r as Role] : r ?? "");

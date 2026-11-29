@@ -5,9 +5,20 @@ import { fetchCatalog } from "@/lib/catalog";
 // without a running API must not bake an empty catalog into the page.
 export const dynamic = "force-dynamic";
 
+async function fetchArticleSlugs(): Promise<{ slug: string; publishedAt?: string }[]> {
+  const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
+  try {
+    const res = await fetch(`${base}/articles`, { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    return res.ok ? ((await res.json()) as { articles: { slug: string; publishedAt?: string }[] }).articles : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.APP_URL ?? "http://localhost:3000";
   const templates = await fetchCatalog();
+  const articles = await fetchArticleSlugs();
   return [
     { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${base}/catalog`, changeFrequency: "weekly", priority: 0.9 },
@@ -15,6 +26,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/check`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${base}/tariffs`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/calculator`, changeFrequency: "monthly", priority: 0.7 },
+    { url: `${base}/articles`, changeFrequency: "weekly", priority: 0.6 },
+    ...articles.map((a) => ({ url: `${base}/articles/${a.slug}`, lastModified: a.publishedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
     ...templates.map((t) => ({ url: `${base}/c/${t.slug}`, changeFrequency: "monthly" as const, priority: 0.8 })),
   ];
 }

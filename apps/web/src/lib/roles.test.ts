@@ -31,8 +31,8 @@ describe("isStaff", () => {
 describe("adminHome", () => {
   it("leads admins to the overview", () => expect(adminHome("admin")).toBe("/admin"));
   it("leads lawyers straight to templates", () => expect(adminHome("lawyer")).toBe("/admin/templates"));
-  it("hides the admin entry while a role has no finished section", () => {
-    expect(adminHome("editor")).toBeNull();
+  it("leads editors to articles", () => expect(adminHome("editor")).toBe("/admin/articles"));
+  it("hides the admin entry for users", () => {
     expect(adminHome("user")).toBeNull();
     expect(adminHome(undefined)).toBeNull();
   });

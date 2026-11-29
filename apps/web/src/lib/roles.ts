@@ -35,7 +35,7 @@ export const sectionPaths: Record<AdminSection, string> = {
 };
 
 /** Sections whose pages exist. Articles (P10) come later. */
-export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates"];
+export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates", "articles"];
 
 /** Where the "Админка" entry leads for this role, or null to hide it. */
 export function adminHome(role?: Role): string | null {
