@@ -1,4 +1,5 @@
 import type { EditOp } from "./edits";
+import type { Edits } from "./template";
 
 export type Severity = "high" | "medium" | "low";
 
@@ -12,6 +13,8 @@ export type Finding = {
   text?: string;
   norm?: string;
   verified?: boolean;
+  /** Every article the finding mentions, checked against the norms base. */
+  citations?: { ref: string; title: string; verified: boolean }[];
 };
 
 export type Decision = "accepted" | "rejected";
@@ -34,6 +37,34 @@ export function findingToOp(f: Finding, index: number): EditOp | null {
     default:
       return null;
   }
+}
+
+/** Undoes an accepted finding's edit (the paragraph returns to the original). */
+export function revertOp(e: Edits, op: EditOp): Edits {
+  const replaced = { ...(e.replaced ?? {}) };
+  let inserted = [...(e.inserted ?? [])];
+  let deleted = [...(e.deleted ?? [])];
+  if (op.op === "replace") delete replaced[op.id];
+  if (op.op === "insert") inserted = inserted.filter((b) => b.id !== op.id);
+  if (op.op === "delete") deleted = deleted.filter((id) => id !== op.id);
+  return { replaced, inserted, deleted };
+}
+
+/**
+ * Findings that can no longer be accepted: another accepted finding already
+ * rewrote or deleted the same paragraph (accepting both would silently undo
+ * the first one). Inserts after a paragraph never conflict.
+ */
+export function blockedFindings(findings: Finding[], decisions: Record<string, Decision>): Set<number> {
+  const changed = new Set<string>();
+  findings.forEach((f, i) => {
+    if (decisions[String(i)] === "accepted" && (f.op === "replace" || f.op === "delete")) changed.add(f.block);
+  });
+  const blocked = new Set<number>();
+  findings.forEach((f, i) => {
+    if (!decisions[String(i)] && (f.op === "replace" || f.op === "delete") && changed.has(f.block)) blocked.add(i);
+  });
+  return blocked;
 }
 
 const maxSize = 10 * 1024 * 1024;

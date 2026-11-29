@@ -73,6 +73,7 @@ export function CheckUpload() {
         }}
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-10 text-center transition-colors",
+          "focus-within:border-ai focus-within:ring-4 focus-within:ring-ai/20",
           drag ? "border-ai bg-ai-soft" : "border-line hover:border-ai/60 hover:bg-ai-soft/40",
         )}
       >
@@ -102,7 +103,7 @@ export function CheckUpload() {
       {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ai" onClick={submit} loading={busy} disabled={!file}><FileSearch className="size-4" />{busy ? "Проверяю договор…" : "Проверить договор"}</Button>
-        <span className="text-xs text-text-2">{busy ? "Обычно это занимает до минуты" : "Стоит 5 вопросов из дневного лимита"}</span>
+        <span className="text-xs text-text-2" aria-live="polite">{busy ? "Проверяю договор, обычно это занимает до минуты" : "Стоит 5 вопросов из дневного лимита"}</span>
       </div>
       <p className="text-xs text-text-2">Файл не сохраняется: из него берётся только текст. Паспортные данные и телефоны скрываются перед отправкой в ИИ.</p>
     </div>

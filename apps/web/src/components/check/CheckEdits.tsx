@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, RotateCcw, X } from "lucide-react";
-import { NormChip } from "./NormChip";
+import { Check, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
+import { Norms } from "./Norms";
 import { DocSheet } from "@/components/constructor/DocSheet";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
-import { findingToOp, severityLabel, type Decision, type Finding } from "@/lib/check";
+import { blockedFindings, findingToOp, severityLabel, type Decision, type Finding } from "@/lib/check";
 import type { RenderedDoc } from "@/lib/template";
 
 type Props = {
@@ -13,12 +13,16 @@ type Props = {
   decisions: Record<string, Decision>;
   sheet: RenderedDoc | null;
   highlight: Record<string, "add" | "change" | "remove">;
-  onFocus: (i: number) => void;
+  /** Highlight the paragraph; scroll to it only on an explicit request. */
+  onFocus: (i: number, scroll: boolean) => void;
   onDecide: (i: number, d: Decision | null) => void;
 };
 
+const short = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
+
 /** «Правки в договоре»: the contract with proposed changes to accept or reject. */
 export function CheckEdits({ findings, decisions, sheet, highlight, onFocus, onDecide }: Props) {
+  const blocked = blockedFindings(findings, decisions);
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="min-w-0 rounded-3xl bg-surface-2/60 p-3 sm:p-8">{sheet ? <DocSheet doc={sheet} highlight={highlight} /> : <Skeleton className="h-[60vh]" />}</div>
@@ -26,18 +30,13 @@ export function CheckEdits({ findings, decisions, sheet, highlight, onFocus, onD
         {findings.map((f, i) => {
           const op = findingToOp(f, i);
           const d = decisions[String(i)];
+          const name = short(f.risk);
           return (
-            <article
-              key={i}
-              onMouseEnter={() => onFocus(i)}
-              onFocus={() => onFocus(i)}
-              className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4"
-              data-testid="check-finding"
-            >
+            <article key={i} onMouseEnter={() => onFocus(i, false)} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4" data-testid="check-finding">
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={f.severity === "high" ? "coral" : f.severity === "medium" ? "amber" : "gray"}>{severityLabel(f.severity)}</Tag>
-                {f.norm && <NormChip norm={f.norm} verified={f.verified} />}
-                {d && <span className="ml-auto text-xs font-semibold text-text-2">{d === "accepted" ? "Принято" : "Отклонено"}</span>}
+                <Norms f={f} />
+                {d && <span className="ml-auto text-xs font-semibold text-text-2" aria-live="polite">{d === "accepted" ? "Принято" : "Отклонено"}</span>}
               </div>
               <p className="text-sm font-medium">{f.risk}</p>
               <p className="text-sm text-text-2">{f.suggestion}</p>
@@ -48,15 +47,22 @@ export function CheckEdits({ findings, decisions, sheet, highlight, onFocus, onD
                 </p>
               )}
               {op?.op === "delete" && <p className="text-[13px] text-text-2">Предлагается удалить этот пункт.</p>}
-              {op && !d && (
-                <div className="flex gap-2 pt-1">
-                  <Button size="sm" variant="secondary" onClick={() => onDecide(i, "accepted")}><Check className="size-4" />Принять</Button>
-                  <Button size="sm" variant="ghost" onClick={() => onDecide(i, "rejected")}><X className="size-4" />Отклонить</Button>
-                </div>
-              )}
-              {op && d === "rejected" && (
-                <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 self-start text-[13px] text-text-2 hover:text-text"><RotateCcw className="size-3.5" />Вернуть к рассмотрению</button>
-              )}
+              {op && !d && blocked.has(i) && <p className="text-[13px] text-text-2">Этот пункт уже изменён другой принятой правкой. Отмените её, чтобы принять эту.</p>}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {op && !d && !blocked.has(i) && (
+                  <Button size="sm" variant="secondary" onClick={() => onDecide(i, "accepted")} aria-label={`Принять правку: ${name}`}><Check className="size-4" />Принять</Button>
+                )}
+                {op && !d && (
+                  <Button size="sm" variant="ghost" onClick={() => onDecide(i, "rejected")} aria-label={`Отклонить правку: ${name}`}><X className="size-4" />Отклонить</Button>
+                )}
+                {d === "accepted" && op && (
+                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-[13px] text-text-2 hover:text-text" aria-label={`Отменить правку: ${name}`}><Undo2 className="size-3.5" />Отменить</button>
+                )}
+                {d === "rejected" && (
+                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-[13px] text-text-2 hover:text-text" aria-label={`Вернуть к рассмотрению: ${name}`}><RotateCcw className="size-3.5" />Вернуть к рассмотрению</button>
+                )}
+                <button type="button" onClick={() => onFocus(i, true)} className="ml-auto flex items-center gap-1.5 text-[13px] text-ai-strong hover:underline" aria-label={`Показать в договоре: ${name}`}><Crosshair className="size-3.5" />Показать</button>
+              </div>
             </article>
           );
         })}

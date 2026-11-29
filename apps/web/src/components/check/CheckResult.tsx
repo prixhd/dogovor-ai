@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
 import { docHref } from "@/lib/aiSection";
 import { useAuth } from "@/lib/auth";
-import { findingToOp, type Decision, type Finding } from "@/lib/check";
+import { findingToOp, revertOp, type Decision, type Finding } from "@/lib/check";
 import { cn } from "@/lib/cn";
 import { applyOp } from "@/lib/edits";
 import type { Edits, RenderedDoc } from "@/lib/template";
@@ -77,13 +77,13 @@ export function CheckResult({ id }: { id: string }) {
   const blocks = useMemo(() => Object.fromEntries((doc?.body ?? []).map((b) => [b.id, b.text ?? ""])), [doc]);
   const counts = useMemo(() => ({ high: findings.filter((f) => f.severity === "high").length, medium: findings.filter((f) => f.severity === "medium").length, low: findings.filter((f) => f.severity === "low").length }), [findings]);
 
-  // Saves run one after another; a failure stays visible until a save works.
+  // Saves run one after another; decisions and edits go in one request, so
+  // they can never diverge. A failure stays visible until a save works.
   const persist = useCallback(
     (nextEdits: Edits, nextDecisions: Record<string, Decision>) => {
       const run = saving.current.then(async () => {
         try {
-          await api(`/documents/${id}`, { method: "PATCH", json: { edits: nextEdits } });
-          await api(`/documents/${id}/check`, { method: "PATCH", json: { decisions: nextDecisions } });
+          await api(`/documents/${id}/check`, { method: "PATCH", json: { decisions: nextDecisions, edits: nextEdits } });
           setSaveFailed(false);
           return true;
         } catch {
@@ -102,6 +102,8 @@ export function CheckResult({ id }: { id: string }) {
     const op = findingToOp(f, i);
     let nextEdits = edits;
     if (d === "accepted" && op) nextEdits = applyOp(edits, op);
+    // Undoing an accepted finding restores the original paragraph.
+    if (d === null && decisions[String(i)] === "accepted" && op) nextEdits = revertOp(edits, op);
     const nextDecisions = { ...decisions };
     if (d) nextDecisions[String(i)] = d;
     else delete nextDecisions[String(i)];
@@ -109,18 +111,20 @@ export function CheckResult({ id }: { id: string }) {
     setDecisions(nextDecisions);
     persist(nextEdits, nextDecisions);
   };
-  const focus = (i: number) => {
+  const focus = (i: number, scroll: boolean) => {
     const f = findings[i];
     if (!f) return;
     setHighlight({ [f.block]: f.op === "delete" ? "remove" : f.op === "insert" ? "add" : "change" });
-    document.getElementById(`blk-${f.block}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (scroll) document.getElementById(`blk-${f.block}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
   const get = async (kind: "contract" | "table") => {
     if (!doc) return;
     setBusy(kind);
     try {
-      if (!(await saving.current) || !(await persist(edits, decisions))) {
+      // The file must match the screen: save the current state (it also
+      // retries after an earlier failed save) before downloading.
+      if (!(await persist(edits, decisions))) {
         toast("Не удалось сохранить правки, файл не скачан. Попробуйте ещё раз", "error");
         return;
       }

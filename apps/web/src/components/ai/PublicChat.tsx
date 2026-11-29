@@ -98,7 +98,8 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
     const key = `ai-asked:${initialQuestion.trim()}`;
     let seen = false;
     try {
-      seen = sessionStorage.getItem(key) !== null;
+      // The guard expires after 10 minutes: asking the same again later works.
+      seen = Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 10 * 60 * 1000;
       sessionStorage.setItem(key, String(Date.now()));
     } catch {
       /* storage blocked: send as usual */

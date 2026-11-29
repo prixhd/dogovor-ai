@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkFileError, findingToOp, severityLabel, type Finding } from "./check";
+import { blockedFindings, checkFileError, findingToOp, revertOp, severityLabel, type Finding } from "./check";
+import { applyOp } from "./edits";
 
 const f = (over: Partial<Finding>): Finding => ({ block: "b3", risk: "р", severity: "high", suggestion: "с", op: "replace", text: "новый текст", ...over });
 
@@ -28,4 +29,30 @@ describe("checkFileError", () => {
     expect(checkFileError({ name: "a.docx", size: 10 * 1024 * 1024 + 1 })).toMatch(/10 МБ/);
     expect(checkFileError({ name: "a.docx", size: 0 })).toMatch(/пуст/);
   });
+});
+
+describe("applyOp / revertOp", () => {
+  it("does not insert the same paragraph twice", () => {
+    const op = findingToOp(f({ op: "insert" }), 2)!;
+    const e = applyOp(applyOp({}, op), op);
+    expect(e.inserted).toHaveLength(1);
+  });
+  it("undoes each kind of edit", () => {
+    for (const kind of ["replace", "insert", "delete"] as const) {
+      const op = findingToOp(f({ op: kind }), 0)!;
+      const back = revertOp(applyOp({}, op), op);
+      expect(back.replaced ?? {}).toEqual({});
+      expect(back.inserted ?? []).toEqual([]);
+      expect(back.deleted ?? []).toEqual([]);
+    }
+  });
+});
+
+describe("blockedFindings", () => {
+  it("blocks other rewrites of a paragraph that is already changed", () => {
+    const list = [f({}), f({ op: "delete", text: undefined }), f({ op: "insert" }), f({ block: "b9" })];
+    const blocked = blockedFindings(list, { "0": "accepted" });
+    expect([...blocked]).toEqual([1]);
+  });
+  it("blocks nothing while nothing is accepted", () => expect(blockedFindings([f({}), f({})], { "1": "rejected" }).size).toBe(0));
 });

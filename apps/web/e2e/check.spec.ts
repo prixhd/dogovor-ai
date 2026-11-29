@@ -34,13 +34,19 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
   // Edits in the contract: accept the penalty fix; it survives a reload.
   await page.getByRole("tab", { name: "Правки в договоре" }).click();
   const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
-  const first = page.getByTestId("check-finding").first();
-  await first.getByRole("button", { name: "Принять" }).click();
-  await expect(first).toContainText("Принято");
+  // Find the penalty finding by its text, not by position.
+  const penalty = page.getByTestId("check-finding").filter({ hasText: "неустойк" });
+  await penalty.getByRole("button", { name: /^Принять правку/ }).click();
+  await expect(penalty).toContainText("Принято");
   await expect(sheet).toContainText("не может превышать 10%");
   await page.reload();
   await page.getByRole("tab", { name: "Правки в договоре" }).click();
-  await expect(page.getByTestId("check-finding").first()).toContainText("Принято");
+  await expect(penalty).toContainText("Принято");
+  await expect(sheet).toContainText("не может превышать 10%");
+  // Undo restores the original paragraph; accept again for the download.
+  await penalty.getByRole("button", { name: /^Отменить правку/ }).click();
+  await expect(sheet).not.toContainText("не может превышать 10%");
+  await penalty.getByRole("button", { name: /^Принять правку/ }).click();
   await expect(sheet).toContainText("не может превышать 10%");
 
   // Both files download.
