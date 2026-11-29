@@ -16,6 +16,8 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  // Without a document the server keeps the dialog in history (signed-in users).
+  const convId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
@@ -30,11 +32,12 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
     setItems([...history, { role: "assistant", content: "", pending: true }]);
     setBusy(true);
     try {
-      await streamChat({ messages: history.slice(-8), document }, {
+      await streamChat({ messages: history.slice(-8), document, conversationId: document ? undefined : convId.current }, {
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
         onDone: (d) => {
           setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
           onQuota?.({ remaining: d.remaining, limit: d.limit });
+          if (d.conversationId) convId.current = d.conversationId;
         },
       });
     } catch (e) {

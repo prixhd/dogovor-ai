@@ -11,13 +11,14 @@ import { Modal } from "@/components/ui/Modal";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
+import { docHref } from "@/lib/aiSection";
 import { categories } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 
 type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string };
 
 const fmt = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
-const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]" };
+const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]", ai: "from-[#8fa2ff] to-[#3a56e8]" };
 
 export default function DocumentsPage() {
   const [docs, setDocs] = useState<Doc[] | null>(null);
@@ -101,7 +102,7 @@ export default function DocumentsPage() {
               <h2 id="recent" className="mb-4 text-[15px] font-semibold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {docs!.slice(0, 4).map((d) => (
-                  <Link key={d.id} href={`/c/${d.templateSlug}?doc=${d.id}`} className="group rounded-2xl border border-line bg-surface p-2 transition-all hover:-translate-y-0.5 hover:shadow-lift">
+                  <Link key={d.id} href={docHref(d)} className="group rounded-2xl border border-line bg-surface p-2 transition-all hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="grid h-32 place-items-center rounded-xl bg-surface-2/70">
                       <div className={cn("relative h-16 w-20 rounded-lg bg-gradient-to-b shadow-soft transition-transform group-hover:-translate-y-1", folderTints[d.category] ?? folderTints.power)}>
                         <span className="absolute -top-2 left-0 h-4 w-9 rounded-t-md bg-inherit opacity-90" />
@@ -142,14 +143,14 @@ export default function DocumentsPage() {
                     {list.map((d) => (
                       <tr key={d.id} className={cn("transition-colors hover:bg-surface-2/40", selected.has(d.id) && "bg-surface-2/40")}>
                         <Td><Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} /></Td>
-                        <Td><Link href={`/c/${d.templateSlug}?doc=${d.id}`} className="font-medium hover:text-accent">{d.title}</Link></Td>
+                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent">{d.title}</Link></Td>
                         <Td className="hidden md:table-cell">{categories[d.category] ? <Tag tone={categories[d.category].tone}>{d.templateTitle}</Tag> : d.templateTitle}</Td>
                         <Td className="whitespace-nowrap text-text-2">{fmt.format(new Date(d.updatedAt))}</Td>
                         <Td className="relative">
                           <button onClick={() => setMenu(menu === d.id ? null : d.id)} aria-label={`Действия с «${d.title}»`} aria-expanded={menu === d.id} className="grid size-9 place-items-center rounded-full hover:bg-surface-2"><MoreHorizontal className="size-4" /></button>
                           {menu === d.id && (
                             <div className="absolute right-4 top-12 z-20 w-48 animate-rise rounded-2xl border border-line bg-surface p-1.5 shadow-lift" onMouseLeave={() => setMenu(null)}>
-                              <Link href={`/c/${d.templateSlug}?doc=${d.id}`} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-surface-2"><ExternalLink className="size-4" />Открыть</Link>
+                              <Link href={docHref(d)} className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-surface-2"><ExternalLink className="size-4" />Открыть</Link>
                               <button onClick={() => duplicate(d.id)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-surface-2"><Copy className="size-4" />Дублировать</button>
                               <button onClick={() => { setMenu(null); setConfirm([d.id]); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-danger hover:bg-surface-2"><Trash2 className="size-4" />Удалить</button>
                             </div>
@@ -164,7 +165,7 @@ export default function DocumentsPage() {
                   {list.map((d) => (
                     <div key={d.id} className="flex flex-col gap-3 rounded-2xl border border-line p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <Link href={`/c/${d.templateSlug}?doc=${d.id}`} className="font-semibold hover:text-accent">{d.title}</Link>
+                        <Link href={docHref(d)} className="font-semibold hover:text-accent">{d.title}</Link>
                         <Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
                       </div>
                       <p className="text-sm text-text-2">{d.templateTitle} · {fmt.format(new Date(d.updatedAt))}</p>

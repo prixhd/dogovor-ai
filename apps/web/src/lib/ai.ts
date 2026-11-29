@@ -2,7 +2,7 @@ import { ApiError } from "./api";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
-export type ChatDone = { citations: Citation[]; remaining: number; limit: number };
+export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string };
 
 type StreamHandlers = { onDelta: (text: string) => void; onDone: (d: ChatDone) => void };
 

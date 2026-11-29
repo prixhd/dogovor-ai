@@ -49,7 +49,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{
 		Task: ai.TaskDraft, System: sys, MaxTokens: 3500,
-		Messages: []ai.Message{{Role: "user", Content: "Описание документа: " + desc}},
+		Messages: []ai.Message{{Role: "user", Content: ai.DraftPrompt + " " + desc}},
 	})
 	s.logAI(ai.TaskDraft, start, usage, q, err)
 	if err != nil {

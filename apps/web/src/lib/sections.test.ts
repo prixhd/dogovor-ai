@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiDraftHref, aiQuestionHref, draftPrompt, firstParam, isActiveSection, siteSections } from "./sections";
+import { aiDraftHref, aiQuestionHref, firstParam, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
   it("lists the sections from the brief in order", () => {
@@ -50,20 +50,5 @@ describe("aiDraftHref", () => {
   it("cuts very long text", () => {
     const q = new URLSearchParams(aiDraftHref("б".repeat(1500)).split("?")[1]).get("q");
     expect(q?.length).toBe(1000);
-  });
-});
-
-describe("draftPrompt", () => {
-  it("builds a question from the search text", () => {
-    const p = draftPrompt("договор аренды гаража");
-    expect(p).toContain("«договор аренды гаража»");
-    expect(p).toMatch(/какой документ/i);
-  });
-  it("fits the chat input limit of 1000 characters", () => {
-    expect(draftPrompt("в".repeat(1000)).length).toBeLessThanOrEqual(1000);
-  });
-  it("gives a general question for an empty query", () => {
-    expect(draftPrompt("  ")).toMatch(/какой документ/i);
-    expect(draftPrompt("  ")).not.toContain("«");
   });
 });

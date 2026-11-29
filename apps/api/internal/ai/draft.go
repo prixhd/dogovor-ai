@@ -14,6 +14,9 @@ import (
 // TaskDraft asks the model to draft a whole document from a description.
 const TaskDraft Task = "draft"
 
+// DraftPrompt prefixes the user's description in the drafting request.
+const DraftPrompt = "Описание документа:"
+
 // DraftFormat is the JSON the model must return for TaskDraft.
 const DraftFormat = `{"title": "название документа", "blocks": [
   {"style": "title", "text": "ЗАГОЛОВОК ДОКУМЕНТА"},
@@ -81,7 +84,9 @@ func sentenceCase(s string) string {
 // stubDraft builds a deterministic generic document from the description and
 // cites the first norm the prompt offers (demo mode without a model).
 func stubDraft(system, desc string) string {
-	desc = strings.TrimRight(strings.TrimSpace(desc), ".!?")
+	// The server prefixes the description for the model; the stub drops it.
+	desc = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(desc), DraftPrompt))
+	desc = strings.TrimRight(desc, ".!?")
 	if desc == "" {
 		desc = "документ"
 	}

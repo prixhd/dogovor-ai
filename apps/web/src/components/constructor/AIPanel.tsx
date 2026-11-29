@@ -9,15 +9,18 @@ import type { Citation } from "@/lib/ai";
 import { cn } from "@/lib/cn";
 import { wordDiff } from "@/lib/diff";
 import { applyOp, type EditOp } from "@/lib/edits";
-import type { Data, Edits, RenderedBlock, RenderedDoc, Template } from "@/lib/template";
+import Link from "next/link";
+import type { Edits, RenderedBlock, RenderedDoc, Role } from "@/lib/template";
 
 type Props = {
-  template: Template;
+  /** What the server needs to find the document, without edits: a template
+   * with data ({templateSlug, templateVersion, data}) or {documentId}. */
+  context: Record<string, unknown>;
+  /** Sides for «Чью сторону занять» (empty for AI-drafted documents). */
+  roles: Role[];
   doc: RenderedDoc | null;
-  data: Data;
   edits: Edits;
   setEdits: (e: Edits) => void;
-  setData: (fn: (d: Data) => Data) => void;
   setHighlight: (h: Record<string, "add" | "change" | "remove">) => void;
   className?: string;
 };
@@ -32,7 +35,7 @@ function plain(b?: RenderedBlock) {
 }
 
 /** Mode C: AI chat about norms + AI editor with accept/reject diff. */
-export function AIPanel({ template: t, doc, data, edits, setEdits, setHighlight, className }: Props) {
+export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className }: Props) {
   const [tab, setTab] = useState<"edit" | "chat">("edit");
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");
@@ -48,7 +51,7 @@ export function AIPanel({ template: t, doc, data, edits, setEdits, setHighlight,
   }, []);
 
   const blocks = useMemo(() => new Map((doc?.blocks ?? []).map((b) => [b.id, b])), [doc]);
-  const docContext = { templateSlug: t.slug, templateVersion: t.version, data, edits };
+  const docContext = { ...context, edits };
 
   useEffect(() => {
     const h: Record<string, "add" | "change" | "remove"> = {};
@@ -106,8 +109,11 @@ export function AIPanel({ template: t, doc, data, edits, setEdits, setHighlight,
     <aside aria-label="ИИ-помощник" className={cn("flex max-h-[calc(100dvh-150px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-soft lg:sticky lg:top-[140px]", className)}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-full bg-ai text-white"><Sparkles className="size-4" /></span>
-          <p className="font-semibold">ИИ-помощник</p>
+          <span className="grid size-8 place-items-center rounded-full bg-ai-strong text-surface"><Sparkles className="size-4" /></span>
+          <div>
+            <p className="font-semibold leading-tight">ИИ-помощник</p>
+            <Link href="/ai" className="text-xs text-ai-strong hover:underline">Открыть полную версию</Link>
+          </div>
         </div>
         {quota && <span className="rounded-full bg-ai-soft px-2.5 py-1 text-xs font-semibold text-ai" data-testid="ai-quota">Осталось {quota.remaining} из {quota.limit}</span>}
       </div>
@@ -124,7 +130,7 @@ export function AIPanel({ template: t, doc, data, edits, setEdits, setHighlight,
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">Чью сторону занять</legend>
             <div className="flex flex-wrap gap-1.5">
-              {[{ id: "neutral", label: "Нейтрально" }, ...t.roles.map((r) => ({ id: r.id, label: `В пользу: ${r.label.toLowerCase()}` }))].map((o) => (
+              {[{ id: "neutral", label: "Нейтрально" }, ...roles.map((r) => ({ id: r.id, label: `В пользу: ${r.label.toLowerCase()}` }))].map((o) => (
                 <button key={o.id} type="button" aria-pressed={side === o.id} onClick={() => setSide(o.id)} className={cn("h-8 rounded-full border px-3 text-[13px] font-medium transition-colors", side === o.id ? "border-ai bg-ai text-white" : "border-line text-text-2 hover:text-text")}>{o.label}</button>
               ))}
             </div>

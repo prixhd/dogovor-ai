@@ -247,7 +247,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
         {/* Right: AI */}
         {mode === "ai" && (
-          <AIPanel template={t} doc={d.doc} data={d.data} edits={d.edits} setEdits={d.setEdits} setData={d.setData} setHighlight={setHighlight} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
+          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
 

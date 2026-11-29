@@ -45,6 +45,9 @@ func TestAIDraftCreatesDocument(t *testing.T) {
 	if d.Document.TemplateSlug != "" || len(d.Document.Body) < 6 || d.Document.Body[0].ID != "b1" || d.ConversationID == "" {
 		t.Fatalf("draft response: %+v", d)
 	}
+	if !strings.Contains(d.Document.Title, "хранения велосипеда") || strings.Contains(d.Document.Title, "Описание") {
+		t.Fatalf("title: %q", d.Document.Title)
+	}
 	if strings.Contains(r.Body, "4510 123456") {
 		t.Fatal("passport number must be masked before the model and history")
 	}
@@ -53,11 +56,11 @@ func TestAIDraftCreatesDocument(t *testing.T) {
 	}
 
 	// The document is in the cabinet list and the draft is in history.
-	var list struct{ Documents []struct{ ID string } }
+	var list struct{ Documents []struct{ ID, TemplateTitle string } }
 	c.do("GET", "/documents", nil).JSON(t, &list)
 	found := false
 	for _, x := range list.Documents {
-		found = found || x.ID == d.Document.ID
+		found = found || (x.ID == d.Document.ID && x.TemplateTitle == "Составлено ИИ")
 	}
 	if !found {
 		t.Fatal("drafted document is not in the list")

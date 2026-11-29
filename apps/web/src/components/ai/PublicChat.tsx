@@ -10,13 +10,22 @@ import { cn } from "@/lib/cn";
 
 const examples = ["Какой максимальный испытательный срок?", "Нужно ли заверять доверенность у нотариуса?", "Можно ли не указывать срок в договоре займа?"];
 
-/** Public AI chat (the /ai section) with a visible daily quota counter. */
+type Props = {
+  /** Sent once (home page link). */
+  initialQuestion?: string;
+  /** A saved dialog from history to continue (signed-in users). */
+  conversation?: { id: string; items: ThreadItem[] } | null;
+  tall?: boolean;
+};
+
 /**
- * initialQuestion is sent once (home page link); initialDraft is only put into
- * the input field, so a guest does not spend the daily quota on a prefill.
+ * Public AI chat (the /ai section) with a visible daily quota counter. For
+ * signed-in users the server keeps the dialog in history and returns its id,
+ * which the next questions carry so they land in the same conversation.
  */
-export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, tall }: { initialQuestion?: string; initialDraft?: string; inputDescribedBy?: string; tall?: boolean } = {}) {
-  const [items, setItems] = useState<ThreadItem[]>([]);
+export function PublicChat({ initialQuestion, conversation, tall }: Props = {}) {
+  const [items, setItems] = useState<ThreadItem[]>(conversation?.items ?? []);
+  const convId = useRef<string | undefined>(conversation?.id);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
@@ -56,11 +65,12 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
     setItems([...history, { role: "assistant", content: "", pending: true }]);
     setBusy(true);
     try {
-      await streamChat({ messages: history.slice(-6) }, {
+      await streamChat({ messages: history.slice(-6), conversationId: convId.current }, {
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
         onDone: (d) => {
           setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
           setQuota({ remaining: d.remaining, limit: d.limit });
+          if (d.conversationId) convId.current = d.conversationId;
         },
       });
     } catch (e) {
@@ -84,18 +94,6 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
     send(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
-
-  // Draft mode prefill (catalog «Не нашли нужный документ?»): fill and focus, never send.
-  useEffect(() => {
-    if (!initialDraft?.trim() || initialQuestion?.trim()) return;
-    setInput(initialDraft);
-    // history.replaceState keeps the draft-mode note on screen (router.replace
-    // would re-render the page without ?mode); Back may prefill again, which is harmless.
-    window.history.replaceState(null, "", window.location.pathname);
-    // preventScroll keeps the draft-mode note above the chat in view.
-    field.current?.focus({ preventScroll: true });
-    field.current?.setSelectionRange(initialDraft.length, initialDraft.length);
-  }, [initialDraft, initialQuestion]);
 
   const out = quota?.remaining === 0;
   return (
@@ -140,7 +138,6 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
         <textarea
           ref={field}
           id="ai-chat-input"
-          aria-describedby={inputDescribedBy}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onInput={(e) => setInput((e.target as HTMLTextAreaElement).value)}
