@@ -183,3 +183,31 @@ func TestCreateConflict(t *testing.T) {
 		t.Fatalf("conflict: %d %s", r.Code, r.Body)
 	}
 }
+
+func TestCheckWarnsAboutCitationsInsideConditions(t *testing.T) {
+	ts, s := newTestServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+	src := sourceOf(t, s, slug, 1)
+	// "interest-fixed" is shown only when interest_mode == fixed; with default
+	// data it is hidden, but its citation must still be checked.
+	if !strings.Contains(src, "(статья 809 ГК РФ)") {
+		t.Fatal("fixture changed")
+	}
+	cite := strings.Replace(src, "одновременно с возвратом суммы займа (статья 809 ГК РФ)", "одновременно с возвратом суммы займа (статья 998 ГК РФ)", 1)
+	var res struct {
+		Diagnostics []struct {
+			Message string
+			Warning bool
+		}
+	}
+	lawyer.do("POST", "/admin/templates/check", map[string]any{"source": cite, "data": map[string]any{}}).JSON(t, &res)
+	found := false
+	for _, d := range res.Diagnostics {
+		found = found || (d.Warning && strings.Contains(d.Message, "ст. 998 ГК РФ"))
+	}
+	if !found {
+		t.Fatalf("citation in a hidden conditional clause not checked: %+v", res.Diagnostics)
+	}
+}

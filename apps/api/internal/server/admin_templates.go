@@ -36,7 +36,16 @@ func (s *Server) citationWarnings(source string, t *tmpl.Template) []tmpl.Diagno
 	if s.AI.Knowledge == nil {
 		return nil
 	}
-	text := multiCiteRe.ReplaceAllString(tmpl.Render(t, tmpl.Data{}, tmpl.Edits{}).Text(), "$1 $3 РФ, ст. $2 $3 РФ")
+	// Raw block texts, not a render: conditional clauses and {{#if}} spans
+	// hidden by the current data must be checked too.
+	var raw strings.Builder
+	for _, b := range t.Body {
+		raw.WriteString(b.Text + "\n")
+		for _, c := range b.Cols {
+			raw.WriteString(c + "\n")
+		}
+	}
+	text := multiCiteRe.ReplaceAllString(raw.String(), "$1 $3 РФ, ст. $2 $3 РФ")
 	var out []tmpl.Diagnostic
 	for _, c := range s.AI.Knowledge.Citations(text) {
 		if c.Verified {

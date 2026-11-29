@@ -71,3 +71,28 @@ func TestValidateMessagesRussian(t *testing.T) {
 		t.Fatalf("message: %v", err)
 	}
 }
+
+func TestDiagnoseYAMLMessagesInRussian(t *testing.T) {
+	cases := map[string]string{
+		"slug: x\ntitle: a: b\n":       "двоеточие",
+		"slug: x\n\ttitle: y\n":        "табуляц",
+		"slug: x\nversion: abc\n":      "ожидается число",
+		"slug: x\nslug: y\n":           "указан дважды",
+		"":                             "Шаблон пуст",
+		"slug: \"x\ntitle: y\n":        "незакрыт",
+		"steps:\n  - id: a\n   b: c\n": "отступ",
+	}
+	for src, want := range cases {
+		_, diags := Diagnose([]byte(src))
+		if len(diags) == 0 || !strings.Contains(diags[0].Message, want) {
+			t.Errorf("%q: want %q in %+v", src, want, diags)
+		}
+		for _, d := range diags {
+			for _, en := range []string{"not allowed", "cannot", "did not find", "found", "unmarshal", "already defined", "EOF"} {
+				if strings.Contains(d.Message, en) {
+					t.Errorf("%q: English left in %q", src, d.Message)
+				}
+			}
+		}
+	}
+}

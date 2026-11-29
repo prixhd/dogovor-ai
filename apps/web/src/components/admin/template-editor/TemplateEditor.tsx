@@ -99,12 +99,26 @@ export function TemplateEditor({ slug }: { slug: string }) {
     return () => clearTimeout(h);
   }, [source, testData, meta]);
 
+  // Unsaved edits: warn on tab close/reload (beforeunload) and on in-app
+  // links (Next.js client navigation does not fire beforeunload). The capture
+  // listener runs before Link's handler; preventDefault stops navigation.
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.origin !== window.location.origin) return;
+      if (!confirm("Несохранённые правки пропадут. Уйти со страницы?")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", onClick, true);
+    };
   }, [dirty]);
 
   const errors = check?.diagnostics.filter((d) => !d.warning) ?? [];
