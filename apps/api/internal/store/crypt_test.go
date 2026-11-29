@@ -3,11 +3,13 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/dogovor-ai/api/internal/seal"
 	"github.com/dogovor-ai/api/internal/testutil"
 )
 
@@ -174,5 +176,113 @@ func TestStoreWithoutCipherRefusesUserData(t *testing.T) {
 	u := newUser(t, s)
 	if _, err := s.CreateParty(context.Background(), u.ID, "person", "X", map[string]string{"a": "b"}); err == nil {
 		t.Fatal("card saved without a cipher")
+	}
+}
+
+func TestCiphertextSwappedBetweenOwnDocumentsFails(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	a, _ := s.CreateDocument(ctx, u.ID, "trudovoy", 1, "A", json.RawMessage(`{"x":"a"}`), nil)
+	b, _ := s.CreateDocument(ctx, u.ID, "trudovoy", 1, "B", json.RawMessage(`{"x":"b"}`), nil)
+	if _, err := s.DB.Exec(ctx, `UPDATE documents SET data_enc = (SELECT data_enc FROM documents WHERE id = $1) WHERE id = $2`, a.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetDocument(ctx, u.ID, b.ID); err == nil {
+		t.Fatal("ciphertext of another row opened")
+	}
+	// The list does not decrypt, so one damaged row does not break it.
+	if list, err := s.ListDocuments(ctx, u.ID); err != nil || len(list) != 2 {
+		t.Fatalf("list with a damaged row: %d %v", len(list), err)
+	}
+}
+
+func insertLegacy(t *testing.T, s *Store, owner uuid.UUID) (party, doc uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	party, doc = uuid.New(), uuid.New()
+	if _, err := s.DB.Exec(ctx, `INSERT INTO parties (id, owner_id, kind, title, data) VALUES ($1, $2, 'person', 'Старая', $3)`,
+		party, owner, `{"passport":"`+passport+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits, body, check_findings, check_decisions)
+		VALUES ($1, $2, '', 0, 'Старый', $3, '{"ops":[]}', '[{"text":"4510 987654"}]', '[{"id":"r1"}]', '{"r1":"ok"}')`, doc, owner, `{"passport":"`+passport+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	return party, doc
+}
+
+func TestLegacyRowsReadAndWrittenBeforeMigration(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	pid, did := insertLegacy(t, s, u.ID)
+	p, err := s.GetParty(ctx, u.ID, pid)
+	if err != nil || p.Data["passport"] != passport {
+		t.Fatalf("legacy card read as empty: %+v %v", p, err)
+	}
+	d, err := s.GetDocument(ctx, u.ID, did)
+	if err != nil || !strings.Contains(string(d.Data), passport) || !strings.Contains(string(d.Body), "987654") || d.CheckFindings == nil {
+		t.Fatalf("legacy document read as empty: %+v %v", d, err)
+	}
+	// A partial update moves the whole row first: nothing is lost or left plain.
+	d, err = s.UpdateDocument(ctx, u.ID, did, nil, nil, json.RawMessage(`{"ops":[1]}`))
+	if err != nil || !strings.Contains(string(d.Data), passport) || !strings.Contains(string(d.Body), "987654") || string(d.Edits) != `{"ops":[1]}` {
+		t.Fatalf("partial update of a legacy row: %+v %v", d, err)
+	}
+	if txt := rowText(t, s, "documents", did); strings.Contains(txt, "987654") {
+		t.Fatalf("plaintext left after the update: %s", txt)
+	}
+	if list, _ := s.ListDocuments(ctx, u.ID); len(list) != 1 || list[0].CheckFindings == nil {
+		t.Fatal("legacy check not marked in the list")
+	}
+}
+
+func TestEncryptLegacyManyRowsConcurrently(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	for i := 0; i < 230; i++ {
+		insertLegacy(t, s, u.ID)
+	}
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { _, err := s.EncryptLegacy(ctx); errs <- err }()
+	}
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.EncryptLegacy(ctx); err != nil { // a row skipped while locked is moved now
+		t.Fatal(err)
+	}
+	var left int
+	_ = s.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM parties WHERE owner_id = $1 AND data_enc IS NULL) + (SELECT count(*) FROM documents WHERE owner_id = $1 AND data_enc IS NULL)`, u.ID).Scan(&left)
+	if left != 0 {
+		t.Fatalf("%d rows left unencrypted", left)
+	}
+	if err := s.VacuumUserData(ctx); err != nil {
+		t.Fatalf("vacuum: %v", err)
+	}
+}
+
+func TestWrongDataKey(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	if err := s.CheckDataKey(ctx); err != nil {
+		t.Fatalf("right key: %v", err)
+	}
+	u := newUser(t, s)
+	d, _ := s.CreateDocument(ctx, u.ID, "trudovoy", 1, "A", json.RawMessage(`{"x":"secret"}`), nil)
+	k := make([]byte, 32)
+	k[0] = 1
+	box, _ := seal.New(k, seal.PurposeUserData)
+	other := New(s.DB).WithCipher(box)
+	if err := other.CheckDataKey(ctx); !errors.Is(err, ErrWrongDataKey) {
+		t.Fatalf("wrong key accepted at start: %v", err)
+	}
+	if _, err := other.GetDocument(ctx, u.ID, d.ID); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("wrong key: %v", err)
 	}
 }

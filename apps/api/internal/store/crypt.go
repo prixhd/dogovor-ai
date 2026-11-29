@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,7 @@ import (
 )
 
 // Column names bound into the associated data: a ciphertext opens only in
-// the column and for the owner it was written for.
+// the column, row and for the owner it was written for.
 const (
 	colPartyData    = "parties.data"
 	colDocData      = "documents.data"
@@ -24,19 +25,27 @@ const (
 
 var errNoCipher = errors.New("store: user data cipher is not configured (DATA_KEY)")
 
+// ErrWrongDataKey means DATA_KEY differs from the key the database was
+// encrypted with.
+var ErrWrongDataKey = errors.New("DATA_KEY does not match the key this database was encrypted with")
+
+// rowKey identifies the row a ciphertext belongs to.
+type rowKey struct{ owner, id uuid.UUID }
+
 // WithCipher sets the cipher for documents and cards.
 func (s *Store) WithCipher(b *seal.Box) *Store {
 	s.cipher = b
 	return s
 }
 
-func aad(owner uuid.UUID, col string) []byte {
-	return append(owner[:], "|"+col...)
+func aad(k rowKey, col string) []byte {
+	b := append(k.owner[:], k.id[:]...)
+	return append(b, "|"+col...)
 }
 
 // sealJSON encrypts a JSON value; an empty value stays NULL. It checks the
 // JSON as the jsonb columns did.
-func (s *Store) sealJSON(owner uuid.UUID, col string, v json.RawMessage) ([]byte, error) {
+func (s *Store) sealJSON(k rowKey, col string, v json.RawMessage) ([]byte, error) {
 	if len(v) == 0 {
 		return nil, nil
 	}
@@ -46,11 +55,11 @@ func (s *Store) sealJSON(owner uuid.UUID, col string, v json.RawMessage) ([]byte
 	if !json.Valid(v) {
 		return nil, errors.New("store: invalid JSON in " + col)
 	}
-	return s.cipher.Seal(v, aad(owner, col))
+	return s.cipher.Seal(v, aad(k, col))
 }
 
 // openJSON decrypts a value; NULL gives def (or nil when def is empty).
-func (s *Store) openJSON(owner uuid.UUID, col string, c []byte, def string) (json.RawMessage, error) {
+func (s *Store) openJSON(k rowKey, col string, c []byte, def string) (json.RawMessage, error) {
 	if c == nil {
 		if def == "" {
 			return nil, nil
@@ -60,31 +69,65 @@ func (s *Store) openJSON(owner uuid.UUID, col string, c []byte, def string) (jso
 	if s.cipher == nil {
 		return nil, errNoCipher
 	}
-	p, err := s.cipher.Open(c, aad(owner, col))
+	p, err := s.cipher.Open(c, aad(k, col))
 	if err != nil {
 		return nil, errors.New("store: cannot decrypt user data (wrong DATA_KEY or tampered row)")
 	}
 	return p, nil
 }
 
+// ---------- key check ----------
+
+var keyCheckPlain = []byte("dogovor-ai data key check")
+
+// CheckDataKey makes sure DATA_KEY is the key this database uses: the first
+// start stores a sealed known value, later starts must open it.
+func (s *Store) CheckDataKey(ctx context.Context) error {
+	if s.cipher == nil {
+		return errNoCipher
+	}
+	sealed, err := s.cipher.Seal(keyCheckPlain, []byte("key_checks.data"))
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(ctx, `INSERT INTO key_checks (name, sealed) VALUES ('data', $1) ON CONFLICT DO NOTHING`, sealed); err != nil {
+		return err
+	}
+	var stored []byte
+	if err := s.DB.QueryRow(ctx, `SELECT sealed FROM key_checks WHERE name = 'data'`).Scan(&stored); err != nil {
+		return err
+	}
+	p, err := s.cipher.Open(stored, []byte("key_checks.data"))
+	if err != nil || !bytes.Equal(p, keyCheckPlain) {
+		return ErrWrongDataKey
+	}
+	return nil
+}
+
+// ---------- moving rows written before encryption ----------
+
 const legacyBatch = 200
 
 // EncryptLegacy moves rows written before encryption into the encrypted
-// columns and empties the plain ones. Safe to run on every start and from
-// several instances (rows are locked, already moved rows are skipped).
+// columns and empties the plain ones, until none is left. Safe to run on
+// every start and from several instances (rows are locked; a row locked by
+// another instance is that instance's to move).
 func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 	if s.cipher == nil {
 		return 0, errNoCipher
 	}
 	total := 0
-	for _, step := range []func(context.Context) (int, error){s.encryptLegacyParties, s.encryptLegacyDocuments} {
+	for _, step := range []func(context.Context) (int, error){
+		func(ctx context.Context) (int, error) { return s.encryptLegacyParties(ctx, uuid.Nil, uuid.Nil) },
+		func(ctx context.Context) (int, error) { return s.encryptLegacyDocuments(ctx, uuid.Nil, uuid.Nil) },
+	} {
 		for {
 			n, err := step(ctx)
 			total += n
 			if err != nil {
 				return total, err
 			}
-			if n < legacyBatch {
+			if n == 0 {
 				break
 			}
 		}
@@ -92,10 +135,33 @@ func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 	return total, nil
 }
 
-func (s *Store) encryptLegacyParties(ctx context.Context) (int, error) {
+// VacuumUserData rewrites the tables so the old plain row versions are
+// removed from the data files (an UPDATE only marks them dead).
+func (s *Store) VacuumUserData(ctx context.Context) error {
+	_, err := s.DB.Exec(ctx, `VACUUM FULL parties, documents`)
+	return err
+}
+
+// encryptLegacyDocument moves one row before a partial update, so the
+// update never mixes an encrypted column with plain ones.
+func (s *Store) encryptLegacyDocument(ctx context.Context, owner, id uuid.UUID) error {
+	_, err := s.encryptLegacyDocuments(ctx, owner, id)
+	return err
+}
+
+// rowFilter limits a batch to one row of one owner when id is set.
+func rowFilter(owner, id uuid.UUID) (string, []any) {
+	if id == uuid.Nil {
+		return "", []any{legacyBatch}
+	}
+	return " AND id = $2 AND owner_id = $3", []any{legacyBatch, id, owner}
+}
+
+func (s *Store) encryptLegacyParties(ctx context.Context, owner, id uuid.UUID) (int, error) {
 	n := 0
+	where, args := rowFilter(owner, id)
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, owner_id, data FROM parties WHERE data_enc IS NULL LIMIT $1 FOR UPDATE SKIP LOCKED`, legacyBatch)
+		rows, err := tx.Query(ctx, `SELECT id, owner_id, data FROM parties WHERE data_enc IS NULL`+where+` LIMIT $1 FOR UPDATE SKIP LOCKED`, args...)
 		if err != nil {
 			return err
 		}
@@ -111,7 +177,7 @@ func (s *Store) encryptLegacyParties(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, x := range list {
-			enc, err := s.sealJSON(x.owner, colPartyData, orEmpty(x.data))
+			enc, err := s.sealJSON(rowKey{x.owner, x.id}, colPartyData, orEmpty(x.data))
 			if err != nil {
 				return err
 			}
@@ -125,11 +191,17 @@ func (s *Store) encryptLegacyParties(ctx context.Context) (int, error) {
 	return n, err
 }
 
-func (s *Store) encryptLegacyDocuments(ctx context.Context) (int, error) {
+func (s *Store) encryptLegacyDocuments(ctx context.Context, owner, id uuid.UUID) (int, error) {
 	n := 0
+	where, args := rowFilter(owner, id)
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		// A single row waits for its lock (a concurrent write must see it moved).
+		lock := " FOR UPDATE SKIP LOCKED"
+		if id != uuid.Nil {
+			lock = " FOR UPDATE"
+		}
 		rows, err := tx.Query(ctx, `SELECT id, owner_id, data, edits, body, check_findings, check_decisions
-			FROM documents WHERE data_enc IS NULL LIMIT $1 FOR UPDATE SKIP LOCKED`, legacyBatch)
+			FROM documents WHERE data_enc IS NULL`+where+` LIMIT $1`+lock, args...)
 		if err != nil {
 			return err
 		}
@@ -145,7 +217,7 @@ func (s *Store) encryptLegacyDocuments(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, x := range list {
-			d, e, b, f, dec, err := s.sealDoc(x.owner, x.data, x.edits, x.body, x.findings, x.decision)
+			d, e, b, f, dec, err := s.sealDoc(rowKey{x.owner, x.id}, x.data, x.edits, x.body, x.findings, x.decision)
 			if err != nil {
 				return err
 			}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -162,5 +163,23 @@ func TestOTPAuthURL(t *testing.T) {
 	}
 	if strings.Contains(EncodeSecret(secret), "=") {
 		t.Error("secret must be unpadded base32")
+	}
+}
+
+// TestStoredValuesStillOpen pins values written by the current key
+// derivation: a change that would orphan every stored secret or backup code
+// fails here.
+func TestStoredValuesStillOpen(t *testing.T) {
+	s, err := NewSealer("Z29sZGVuLWtleS1mb3ItbWZhLXZlY3RvcnMtMzJiISE=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := hex.DecodeString("3c6d61ced40b651d1d11c5639afe45e5cfd777e460fcf57f219b7bac706e857ee62f006cc2673088a3a64cdf375c3dfc49b349")
+	p, err := s.Open(c, []byte("user-golden"))
+	if err != nil || string(p) != "JBSWY3DPEHPK3PXP-secret" {
+		t.Fatalf("stored secret no longer opens: %v", err)
+	}
+	if got := hex.EncodeToString(s.BackupHash([]byte("user-golden"), "AB01C-DE1F0")); got != "b23dd8e89c3fb00352219ebfb0fa41b943c448dc6a3752ca93bc531c9f12a347" {
+		t.Fatalf("backup code hash changed: %s", got)
 	}
 }

@@ -165,6 +165,9 @@ func dataCipher(cfg config.Config) (*seal.Box, error) {
 	if cfg.CookieSecure && cfg.DataKey == seal.DevDataKey {
 		return nil, errors.New("DATA_KEY is the development key from the Makefile; set your own (openssl rand -base64 32)")
 	}
+	if cfg.DataKey == cfg.MFAKey {
+		return nil, errors.New("DATA_KEY and MFA_KEY must be different keys")
+	}
 	return seal.New(master, seal.PurposeUserData)
 }
 
@@ -192,11 +195,18 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if err := ts.Reload(ctx); err != nil {
 		return nil, err
 	}
+	if err := st.CheckDataKey(ctx); err != nil {
+		return nil, fmt.Errorf("%w; set the DATA_KEY used before (documents cannot be read with another key)", err)
+	}
 	moved, err := st.EncryptLegacy(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("encrypt existing documents and cards: %w", err)
 	}
 	if moved > 0 {
+		// Old plain row versions stay in the data files until the table is rewritten.
+		if err := st.VacuumUserData(ctx); err != nil {
+			return nil, fmt.Errorf("vacuum after encryption: %w", err)
+		}
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())

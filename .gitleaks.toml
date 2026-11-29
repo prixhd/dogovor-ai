@@ -12,7 +12,8 @@ regexes = [
   # Fixed keys of the Go tests
   '''dGVzdC1vbmx5LWtleS1mb3ItMmZhLXRlc3RzLTMyYiE=''',
   '''dGVzdC1vbmx5LWRhdGEta2V5LWZvci10ZXN0cy0zMiE=''',
+  '''Z29sZGVuLWtleS1mb3ItbWZhLXZlY3RvcnMtMzJiISE=''',
+  # An empty YANDEX_CLIENT_SECRET= followed by this setting on the next line
+  # (initial .env.example and the MVP plan) reads as a secret.
+  '''^AI_DAILY_GUEST_LIMIT=5$''',
 ]
-# Initial documentation commit: an empty YANDEX_CLIENT_SECRET= placeholder
-# was read together with the next line.
-commits = ["c7dc92f35db3927cc46f5ab6863f0562cd911429"]

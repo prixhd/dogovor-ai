@@ -167,60 +167,70 @@ type Document struct {
 }
 
 // Document content and card requisites are stored encrypted (see crypt.go):
-// the *_enc columns hold AES-GCM ciphertexts bound to the owner and column.
-const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at"
-
-// docListCols skips the heavy fields; findings only tell whether it is a check.
-const docListCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, NULL::bytea, findings_enc IS NOT NULL, NULL::bytea, created_at, updated_at"
+// the *_enc columns hold AES-GCM ciphertexts bound to the owner, column and
+// row. Rows written before encryption (data_enc IS NULL) are read from the
+// old plain columns until EncryptLegacy or the next write moves them.
+const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at, data, edits, body, check_findings, check_decisions"
 
 func (s *Store) scanDoc(r pgx.Row) (Document, error) {
 	var d Document
 	var owner uuid.UUID
 	var data, edits, body, findings, decisions []byte
-	if err := r.Scan(&d.ID, &owner, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &data, &edits, &body, &findings, &decisions, &d.CreatedAt, &d.UpdatedAt); err != nil {
+	var pData, pEdits, pBody, pFindings, pDecisions []byte
+	if err := r.Scan(&d.ID, &owner, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &data, &edits, &body, &findings, &decisions, &d.CreatedAt, &d.UpdatedAt,
+		&pData, &pEdits, &pBody, &pFindings, &pDecisions); err != nil {
 		return d, notFound(err)
 	}
-	return d, s.openDoc(&d, owner, data, edits, body, findings, decisions)
-}
-
-func (s *Store) openDoc(d *Document, owner uuid.UUID, data, edits, body, findings, decisions []byte) error {
+	if data == nil { // not yet encrypted
+		d.Data, d.Edits = orEmpty(pData), orEmpty(pEdits)
+		d.Body, d.CheckFindings, d.CheckDecisions = nilIfEmpty(pBody), nilIfEmpty(pFindings), nilIfEmpty(pDecisions)
+		return d, nil
+	}
+	k := rowKey{owner, d.ID}
 	var err error
-	if d.Data, err = s.openJSON(owner, colDocData, data, "{}"); err != nil {
-		return err
+	if d.Data, err = s.openJSON(k, colDocData, data, "{}"); err != nil {
+		return d, err
 	}
-	if d.Edits, err = s.openJSON(owner, colDocEdits, edits, "{}"); err != nil {
-		return err
+	if d.Edits, err = s.openJSON(k, colDocEdits, edits, "{}"); err != nil {
+		return d, err
 	}
-	if d.Body, err = s.openJSON(owner, colDocBody, body, ""); err != nil {
-		return err
+	if d.Body, err = s.openJSON(k, colDocBody, body, ""); err != nil {
+		return d, err
 	}
-	if d.CheckFindings, err = s.openJSON(owner, colDocFindings, findings, ""); err != nil {
-		return err
+	if d.CheckFindings, err = s.openJSON(k, colDocFindings, findings, ""); err != nil {
+		return d, err
 	}
-	d.CheckDecisions, err = s.openJSON(owner, colDocDecisions, decisions, "")
-	return err
+	d.CheckDecisions, err = s.openJSON(k, colDocDecisions, decisions, "")
+	return d, err
 }
 
-// sealDoc encrypts the content columns of a new or updated document; nil
-// stays nil (SQL NULL), data and edits default to {}.
-func (s *Store) sealDoc(owner uuid.UUID, data, edits, body, findings, decisions json.RawMessage) (encData, encEdits, encBody, encFindings, encDecisions []byte, err error) {
-	if encData, err = s.sealJSON(owner, colDocData, orEmpty(data)); err != nil {
+func nilIfEmpty(b []byte) json.RawMessage {
+	if len(b) == 0 {
+		return nil
+	}
+	return b
+}
+
+// sealDoc encrypts the content columns of a document row; nil stays nil
+// (SQL NULL), data and edits default to {}.
+func (s *Store) sealDoc(k rowKey, data, edits, body, findings, decisions json.RawMessage) (encData, encEdits, encBody, encFindings, encDecisions []byte, err error) {
+	if encData, err = s.sealJSON(k, colDocData, orEmpty(data)); err != nil {
 		return
 	}
-	if encEdits, err = s.sealJSON(owner, colDocEdits, orEmpty(edits)); err != nil {
+	if encEdits, err = s.sealJSON(k, colDocEdits, orEmpty(edits)); err != nil {
 		return
 	}
-	if encBody, err = s.sealJSON(owner, colDocBody, body); err != nil {
+	if encBody, err = s.sealJSON(k, colDocBody, body); err != nil {
 		return
 	}
-	if encFindings, err = s.sealJSON(owner, colDocFindings, findings); err != nil {
+	if encFindings, err = s.sealJSON(k, colDocFindings, findings); err != nil {
 		return
 	}
-	encDecisions, err = s.sealJSON(owner, colDocDecisions, decisions)
+	encDecisions, err = s.sealJSON(k, colDocDecisions, decisions)
 	return
 }
 
-func orEmpty(b json.RawMessage) json.RawMessage {
+func orEmpty(b []byte) json.RawMessage {
 	if len(b) == 0 {
 		return json.RawMessage("{}")
 	}
@@ -228,12 +238,13 @@ func orEmpty(b json.RawMessage) json.RawMessage {
 }
 
 func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits, body, findings, decisions json.RawMessage) (Document, error) {
-	d, e, b, f, dec, err := s.sealDoc(owner, data, edits, body, findings, decisions)
+	id := newID()
+	d, e, b, f, dec, err := s.sealDoc(rowKey{owner, id}, data, edits, body, findings, decisions)
 	if err != nil {
 		return Document{}, err
 	}
 	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+docCols, newID(), owner, slug, version, title, d, e, b, f, dec))
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING `+docCols, id, owner, slug, version, title, d, e, b, f, dec))
 }
 
 // CreateDocument stores a new document.
@@ -254,11 +265,15 @@ func (s *Store) CreateCheckDocument(ctx context.Context, owner uuid.UUID, title 
 // SetCheckDecisions saves the user's decisions on the risks of a check and
 // the matching edits of the contract in one statement, so they never diverge.
 func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions, edits json.RawMessage) (Document, error) {
-	dec, err := s.sealJSON(owner, colDocDecisions, decisions)
+	if err := s.encryptLegacyDocument(ctx, owner, id); err != nil {
+		return Document{}, err
+	}
+	k := rowKey{owner, id}
+	dec, err := s.sealJSON(k, colDocDecisions, decisions)
 	if err != nil {
 		return Document{}, err
 	}
-	e, err := s.sealJSON(owner, colDocEdits, orEmpty(edits))
+	e, err := s.sealJSON(k, colDocEdits, orEmpty(edits))
 	if err != nil {
 		return Document{}, err
 	}
@@ -273,11 +288,15 @@ func (s *Store) GetDocument(ctx context.Context, owner, id uuid.UUID) (Document,
 
 // UpdateDocument patches non-nil fields.
 func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage) (Document, error) {
-	d, err := s.sealJSON(owner, colDocData, data)
+	if err := s.encryptLegacyDocument(ctx, owner, id); err != nil {
+		return Document{}, err
+	}
+	k := rowKey{owner, id}
+	d, err := s.sealJSON(k, colDocData, data)
 	if err != nil {
 		return Document{}, err
 	}
-	e, err := s.sealJSON(owner, colDocEdits, edits)
+	e, err := s.sealJSON(k, colDocEdits, edits)
 	if err != nil {
 		return Document{}, err
 	}
@@ -286,21 +305,19 @@ func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *
 		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, title, d, e))
 }
 
-// ListDocuments returns the owner's documents, newest first.
+// ListDocuments returns the owner's documents, newest first, without their
+// content (the list shows titles and kinds; nothing is decrypted). A check
+// is marked by a non-nil CheckFindings.
 func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+docListCols+` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
+	rows, err := s.DB.Query(ctx, `SELECT id, template_slug, template_version, title, findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at
+		FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Document, error) {
 		var d Document
-		var o uuid.UUID
-		var data, edits, body, decisions []byte
 		var isCheck bool
-		if err := r.Scan(&d.ID, &o, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &data, &edits, &body, &isCheck, &decisions, &d.CreatedAt, &d.UpdatedAt); err != nil {
-			return d, err
-		}
-		if err := s.openDoc(&d, o, data, edits, nil, nil, nil); err != nil {
+		if err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &isCheck, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return d, err
 		}
 		if isCheck {
@@ -310,12 +327,14 @@ func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document,
 	})
 }
 
-// DuplicateDocument copies a document of the same owner. Ciphertexts are
-// bound to the owner and column, so they are copied as they are.
+// DuplicateDocument copies a document of the same owner; the copy is sealed
+// anew for its own row.
 func (s *Store) DuplicateDocument(ctx context.Context, owner, id uuid.UUID) (Document, error) {
-	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc)
-		SELECT $3, owner_id, template_slug, template_version, title || ' (копия)', data_enc, edits_enc, body_enc, findings_enc, decisions_enc FROM documents
-		WHERE id = $1 AND owner_id = $2 AND data_enc IS NOT NULL RETURNING `+docCols, id, owner, newID()))
+	d, err := s.GetDocument(ctx, owner, id)
+	if err != nil {
+		return d, err
+	}
+	return s.insertDoc(ctx, owner, d.TemplateSlug, d.TemplateVersion, d.Title+" (копия)", d.Data, d.Edits, d.Body, d.CheckFindings, d.CheckDecisions)
 }
 
 // DeleteDocument removes a document of the owner.
@@ -339,23 +358,26 @@ type Party struct {
 	UpdatedAt time.Time         `json:"updatedAt"`
 }
 
-const partyCols = "id, owner_id, kind, title, data_enc, created_at, updated_at"
+const partyCols = "id, owner_id, kind, title, data_enc, created_at, updated_at, data"
 
 func (s *Store) scanParty(r pgx.Row) (Party, error) {
 	var p Party
 	var owner uuid.UUID
-	var data []byte
-	if err := r.Scan(&p.ID, &owner, &p.Kind, &p.Title, &data, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	var data, plain []byte
+	if err := r.Scan(&p.ID, &owner, &p.Kind, &p.Title, &data, &p.CreatedAt, &p.UpdatedAt, &plain); err != nil {
 		return p, notFound(err)
 	}
-	raw, err := s.openJSON(owner, colPartyData, data, "{}")
-	if err != nil {
-		return p, err
+	raw := orEmpty(plain) // not yet encrypted
+	if data != nil {
+		var err error
+		if raw, err = s.openJSON(rowKey{owner, p.ID}, colPartyData, data, "{}"); err != nil {
+			return p, err
+		}
 	}
 	return p, json.Unmarshal(raw, &p.Data)
 }
 
-func (s *Store) sealParty(owner uuid.UUID, data map[string]string) ([]byte, error) {
+func (s *Store) sealParty(k rowKey, data map[string]string) ([]byte, error) {
 	if data == nil {
 		data = map[string]string{}
 	}
@@ -363,17 +385,18 @@ func (s *Store) sealParty(owner uuid.UUID, data map[string]string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	return s.sealJSON(owner, colPartyData, raw)
+	return s.sealJSON(k, colPartyData, raw)
 }
 
 // CreateParty stores a card.
 func (s *Store) CreateParty(ctx context.Context, owner uuid.UUID, kind, title string, data map[string]string) (Party, error) {
-	enc, err := s.sealParty(owner, data)
+	id := newID()
+	enc, err := s.sealParty(rowKey{owner, id}, data)
 	if err != nil {
 		return Party{}, err
 	}
 	return s.scanParty(s.DB.QueryRow(ctx, `INSERT INTO parties (id, owner_id, kind, title, data_enc) VALUES ($1, $2, $3, $4, $5) RETURNING `+partyCols,
-		newID(), owner, kind, title, enc))
+		id, owner, kind, title, enc))
 }
 
 // GetParty returns a card of the owner.
@@ -381,9 +404,10 @@ func (s *Store) GetParty(ctx context.Context, owner, id uuid.UUID) (Party, error
 	return s.scanParty(s.DB.QueryRow(ctx, `SELECT `+partyCols+` FROM parties WHERE id = $1 AND owner_id = $2`, id, owner))
 }
 
-// UpdateParty replaces a card's fields.
+// UpdateParty replaces a card's fields (the whole card, so a not yet
+// encrypted row is simply rewritten encrypted).
 func (s *Store) UpdateParty(ctx context.Context, owner, id uuid.UUID, kind, title string, data map[string]string) (Party, error) {
-	enc, err := s.sealParty(owner, data)
+	enc, err := s.sealParty(rowKey{owner, id}, data)
 	if err != nil {
 		return Party{}, err
 	}

@@ -19,6 +19,9 @@ func TestDataKeyRequiredAndDevKeyRefusedWithSecureCookies(t *testing.T) {
 	if _, err := dataCipher(config.Config{DataKey: seal.DevDataKey}); err != nil {
 		t.Fatalf("dev key locally: %v", err)
 	}
+	if _, err := dataCipher(config.Config{DataKey: seal.DevDataKey, MFAKey: seal.DevDataKey}); err == nil {
+		t.Fatal("DATA_KEY equal to MFA_KEY accepted")
+	}
 }
 
 func TestCardSavedThroughAPIIsEncrypted(t *testing.T) {
