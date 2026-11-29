@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // TaskCheck asks the model to review a contract and list its risks.
@@ -32,6 +33,8 @@ type Finding struct {
 	Norm       string `json:"norm,omitempty"`
 	// Verified is set by the server: the cited article is in the norms base.
 	Verified *bool `json:"verified,omitempty"`
+	// Citations are all articles mentioned in the finding, checked by the server.
+	Citations []Citation `json:"citations,omitempty"`
 }
 
 var severities = map[string]bool{"high": true, "medium": true, "low": true}
@@ -60,8 +63,14 @@ func ParseCheck(raw string, ids map[string]bool) (string, []Finding, error) {
 			continue
 		}
 		f.Risk, f.Suggestion = truncate(strings.TrimSpace(f.Risk), 600), truncate(strings.TrimSpace(f.Suggestion), 600)
-		f.Text, f.Norm = truncate(plainText(f.Text), 2000), truncate(strings.TrimSpace(f.Norm), 100)
-		f.Verified = nil
+		f.Text, f.Norm = plainText(f.Text), truncate(strings.TrimSpace(f.Norm), 100)
+		// The model saw masked text: a rewrite with «[телефон скрыт]» would
+		// overwrite the user's real data, and a cut rewrite would lose the end
+		// of the clause. Such findings stay as advice without an edit.
+		if HasMask(f.Text) || utf8.RuneCountInString(f.Text) > 2000 {
+			f.Op, f.Text = "none", ""
+		}
+		f.Verified, f.Citations = nil, nil
 		if !severities[f.Severity] {
 			f.Severity = "medium"
 		}

@@ -59,10 +59,12 @@ func ValidateEdits(e tmpl.Edits) error {
 			return errors.New("bad deleted edit")
 		}
 	}
+	seen := map[string]bool{}
 	for _, ib := range e.Inserted {
-		if !blockIDRe.MatchString(ib.ID) || !blockIDRe.MatchString(ib.After) || utf8.RuneCountInString(ib.Text) > 5000 {
+		if !blockIDRe.MatchString(ib.ID) || !blockIDRe.MatchString(ib.After) || utf8.RuneCountInString(ib.Text) > 5000 || seen[ib.ID] {
 			return errors.New("bad inserted edit")
 		}
+		seen[ib.ID] = true
 	}
 	return nil
 }

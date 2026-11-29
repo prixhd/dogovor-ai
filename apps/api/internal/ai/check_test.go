@@ -57,3 +57,20 @@ func TestStubCheckFindsPenalty(t *testing.T) {
 		t.Fatalf("penalty finding expected: %+v", f)
 	}
 }
+
+func TestParseCheckKeepsUserDataSafe(t *testing.T) {
+	ids := map[string]bool{"b1": true}
+	long := strings.Repeat("я", 2001)
+	raw := `{"findings":[
+		{"block":"b1","risk":"р1","severity":"low","suggestion":"с","op":"replace","text":"Телефон [телефон скрыт] указан неверно."},
+		{"block":"b1","risk":"р2","severity":"low","suggestion":"с","op":"replace","text":"` + long + `"}]}`
+	_, f, err := ParseCheck(raw, ids)
+	if err != nil || len(f) != 2 {
+		t.Fatalf("parse: %v %d", err, len(f))
+	}
+	for _, x := range f {
+		if x.Op != "none" || x.Text != "" {
+			t.Fatalf("masked or too long rewrite must become advice: %+v", x)
+		}
+	}
+}

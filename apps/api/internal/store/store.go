@@ -181,10 +181,11 @@ func (s *Store) CreateCheckDocument(ctx context.Context, owner uuid.UUID, title 
 		VALUES ($1, $2, '', 0, $3, $4, $5, '{}') RETURNING `+docCols, newID(), owner, title, body, findings))
 }
 
-// SetCheckDecisions saves the user's decisions on the risks of a check.
-func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions json.RawMessage) (Document, error) {
-	return scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET check_decisions = $3, updated_at = now()
-		WHERE id = $1 AND owner_id = $2 AND check_findings IS NOT NULL RETURNING `+docCols, id, owner, decisions))
+// SetCheckDecisions saves the user's decisions on the risks of a check and
+// the matching edits of the contract in one statement, so they never diverge.
+func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions, edits json.RawMessage) (Document, error) {
+	return scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET check_decisions = $3, edits = $4, updated_at = now()
+		WHERE id = $1 AND owner_id = $2 AND check_findings IS NOT NULL RETURNING `+docCols, id, owner, decisions, edits))
 }
 
 // GetDocument returns a document owned by owner.
@@ -212,8 +213,8 @@ func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document,
 
 // DuplicateDocument copies a document of the same owner.
 func (s *Store) DuplicateDocument(ctx context.Context, owner, id uuid.UUID) (Document, error) {
-	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits, body)
-		SELECT $3, owner_id, template_slug, template_version, title || ' (копия)', data, edits, body FROM documents
+	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, data, edits, body, check_findings, check_decisions)
+		SELECT $3, owner_id, template_slug, template_version, title || ' (копия)', data, edits, body, check_findings, check_decisions FROM documents
 		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, newID()))
 }
 

@@ -54,3 +54,10 @@ func TestFromBlocksRenders(t *testing.T) {
 		}
 	}
 }
+
+func TestFromBlocksKeepsBracesAsText(t *testing.T) {
+	tp := FromBlocks("Д", []Block{{ID: "b1", Style: "para", Text: "Сумма {{price}} и {{#if x}}условие{{/if}}"}})
+	if got := Render(tp, Data{}, Edits{}).Text(); !strings.Contains(got, "{{price}}") || !strings.Contains(got, "{{#if x}}условие{{/if}}") {
+		t.Fatalf("raw text changed: %q", got)
+	}
+}

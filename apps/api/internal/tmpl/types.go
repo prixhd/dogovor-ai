@@ -20,6 +20,9 @@ type Template struct {
 	Roles       []Role   `yaml:"roles" json:"roles"`
 	Steps       []Step   `yaml:"steps" json:"steps"`
 	Body        []Block  `yaml:"body" json:"-"`
+	// Raw marks a template-less document (AI draft, uploaded contract): its
+	// text is shown as is, «{{…}}» in it is not a placeholder.
+	Raw bool `yaml:"-" json:"-"`
 }
 
 // Role is a contract party that can be filled from a party card.

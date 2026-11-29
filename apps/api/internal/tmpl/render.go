@@ -139,6 +139,8 @@ func Render(t *Template, in Data, e Edits) Document {
 				for _, c := range b.Cols {
 					rb.Cols = append(rb.Cols, expand(t, c, d))
 				}
+			} else if t.Raw {
+				rb.Segments = []Segment{{Text: b.Text}}
 			} else {
 				rb.Segments = expand(t, b.Text, d)
 			}

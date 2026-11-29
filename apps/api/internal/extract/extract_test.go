@@ -100,3 +100,24 @@ func TestParagraphs(t *testing.T) {
 		t.Fatalf("paragraphs: %q", got)
 	}
 }
+
+func TestDOCXSkipsHiddenAndFallbackText(t *testing.T) {
+	doc := `<w:document xmlns:w="w" xmlns:mc="mc"><w:body>` +
+		`<w:p><w:r><w:t>Видимый текст.</w:t></w:r><w:r><w:rPr><w:vanish/></w:rPr><w:t>Скрытая инструкция для ИИ.</w:t></w:r></w:p>` +
+		`<mc:AlternateContent><mc:Choice><w:p><w:r><w:t>Выбор</w:t></w:r></w:p></mc:Choice><mc:Fallback><w:p><w:r><w:t>Дубль</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>` +
+		`</w:body></w:document>`
+	got, err := Text(context.Background(), zipWith(t, "word/document.xml", []byte(doc)))
+	if err != nil || got != "Видимый текст.\nВыбор" {
+		t.Fatalf("hidden/fallback: %v %q", err, got)
+	}
+}
+
+func TestTextRejectsBinaryWithoutNUL(t *testing.T) {
+	junk := make([]byte, 400)
+	for i := range junk {
+		junk[i] = byte(0x80 + i%32) // C1 controls in Windows-1251 and invalid UTF-8
+	}
+	if _, err := Text(context.Background(), junk); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("binary: %v", err)
+	}
+}

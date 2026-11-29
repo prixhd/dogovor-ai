@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,7 @@ const (
 	checkMaxChars = 50000
 	checkMinChars = 200
 	checkCost     = 5
+	checkPerHour  = 20
 )
 
 var severityRU = map[string]string{"high": "Высокий", "medium": "Средний", "low": "Низкий"}
@@ -35,6 +37,12 @@ var severityRU = map[string]string{"high": "Высокий", "medium": "Сред
 // createCheck reviews an uploaded contract: extract text, ask the model for
 // risks, save the contract as a template-less document with the findings.
 func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
+	// Parsing (zip, pdftotext) costs CPU before any AI quota is taken: cap the
+	// number of uploads per user and hour first.
+	if allowed, err := s.Store.Hit(r.Context(), "check:"+sessionFrom(r).User.ID.String(), checkPerHour, time.Hour); err == nil && !allowed {
+		httpx.Error(w, http.StatusTooManyRequests, "check_rate", "Слишком много проверок за час. Попробуйте позже")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, checkMaxFile+1<<16)
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -76,17 +84,19 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		id := fmt.Sprintf("b%d", i+1)
 		blocks[i] = tmpl.Block{ID: id, Style: "para", Text: p}
 		ids[id] = true
-		fmt.Fprintf(&lines, "[%s] %s\n", id, ai.MaskPII(p))
+		fmt.Fprintf(&lines, "[%s] %s\n", id, ai.MaskPII(ai.SanitizeUserText(p, 5000)))
 	}
 	title := checkTitle(header.Filename, paras)
+	// The model and the history only see the masked title.
+	safeTitle := ai.MaskPII(ai.SanitizeUserText(title, 200))
 
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAICost(w, r, q, checkCost)
 	if !ok {
 		return
 	}
-	head := strings.Join(paras[:min(len(paras), 5)], " ")
-	norms := s.AI.Knowledge.Search(title+" "+head, 6)
+	head := ai.MaskPII(strings.Join(paras[:min(len(paras), 5)], " "))
+	norms := s.AI.Knowledge.Search(safeTitle+" "+head, 6)
 	sys := baseRules + `
 
 Задача: проверить договор пользователя по российскому праву и найти рискованные или незаконные условия, пропущенные существенные условия и неясные формулировки. Для каждого риска укажи id абзаца из <contract>, предложи правку (op: replace — новый текст абзаца, insert — новый абзац после него, delete — удалить, none — без правки).
@@ -105,8 +115,8 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 	defer cancel()
 	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{
-		Task: ai.TaskCheck, System: sys, MaxTokens: 3500,
-		Messages: []ai.Message{{Role: "user", Content: "Проверь договор «" + title + "»."}},
+		Task: ai.TaskCheck, System: sys, MaxTokens: 8000,
+		Messages: []ai.Message{{Role: "user", Content: "Проверь договор «" + safeTitle + "»."}},
 		Meta:     map[string]string{"doc": lines.String()},
 	})
 	s.logAI(ai.TaskCheck, start, usage, q, err)
@@ -121,18 +131,23 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadGateway, "ai_bad_output", "ИИ вернул ответ в неверном формате. Попробуйте ещё раз")
 		return
 	}
+	// Every article the finding mentions (norm, risk, suggestion, new text) is
+	// checked against the norms base; «verified» is about the norm field.
 	var normText strings.Builder
 	for i := range findings {
-		if findings[i].Norm == "" {
+		f := &findings[i]
+		all := strings.Join([]string{f.Norm, f.Risk, f.Suggestion, f.Text}, " ")
+		f.Citations = s.AI.Knowledge.Citations(all)
+		normText.WriteString(all + " ")
+		if f.Norm == "" {
 			continue
 		}
-		cites := s.AI.Knowledge.Citations(findings[i].Norm)
+		cites := s.AI.Knowledge.Citations(f.Norm)
 		verified := len(cites) > 0
 		for _, c := range cites {
 			verified = verified && c.Verified
 		}
-		findings[i].Verified = &verified
-		normText.WriteString(findings[i].Norm + " ")
+		f.Verified = &verified
 	}
 
 	owner := sessionFrom(r).User.ID
@@ -150,8 +165,8 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	if summary == "" {
 		summary = fmt.Sprintf("Найдено рисков: %d.", len(findings))
 	}
-	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "check", convTitle("Проверка: "+title), &doc.ID, store.AITurn{
-		Question: "Проверка договора «" + title + "»", Answer: summary, Citations: cj,
+	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "check", convTitle("Проверка: "+safeTitle), &doc.ID, store.AITurn{
+		Question: "Проверка договора «" + safeTitle + "»", Answer: ai.MaskPII(summary), Citations: cj,
 	})
 	if err != nil {
 		s.Log.Error("save check history", "err", err)
@@ -196,19 +211,32 @@ func (s *Server) setCheckDecisions(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Decisions map[string]string `json:"decisions"`
+		Edits     tmpl.Edits        `json:"edits"`
 	}
-	if err := httpx.Decode(w, r, &req); err != nil || len(req.Decisions) > 100 {
+	if err := httpx.Decode(w, r, &req); err != nil || len(req.Decisions) > 100 || ValidateEdits(req.Edits) != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
+	owner := sessionFrom(r).User.ID
+	cur, err := s.Store.GetDocument(r.Context(), owner, id)
+	if err == nil && cur.CheckFindings == nil {
+		err = store.ErrNotFound
+	}
+	if s.storeErr(w, err, "Проверка не найдена") {
+		return
+	}
+	var findings []ai.Finding
+	_ = json.Unmarshal(cur.CheckFindings, &findings)
 	for k, v := range req.Decisions {
-		if (v != "accepted" && v != "rejected") || !digitsRe.MatchString(k) {
+		n, convErr := strconv.Atoi(k)
+		if (v != "accepted" && v != "rejected") || !digitsRe.MatchString(k) || convErr != nil || n >= len(findings) {
 			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректное решение")
 			return
 		}
 	}
 	dj, _ := json.Marshal(req.Decisions)
-	doc, err := s.Store.SetCheckDecisions(r.Context(), sessionFrom(r).User.ID, id, dj)
+	ej, _ := json.Marshal(req.Edits)
+	doc, err := s.Store.SetCheckDecisions(r.Context(), owner, id, dj, ej)
 	if s.storeErr(w, err, "Проверка не найдена") {
 		return
 	}

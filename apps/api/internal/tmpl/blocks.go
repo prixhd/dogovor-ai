@@ -63,5 +63,5 @@ func ValidateAIBlocks(blocks []Block) error {
 // FromBlocks builds a template-less document definition: no questionnaire,
 // only body blocks, so Render, Edits and DOCX work as for templates.
 func FromBlocks(title string, blocks []Block) *Template {
-	return &Template{Title: title, Body: blocks}
+	return &Template{Title: title, Body: blocks, Raw: true}
 }

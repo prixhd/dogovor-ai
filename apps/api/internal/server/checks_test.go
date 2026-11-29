@@ -129,22 +129,37 @@ func TestCheckUploadAndResult(t *testing.T) {
 	}
 
 	// Accept the penalty fix: edits + decisions are saved; DOCX files download.
+	// Decisions and edits are saved together in one request.
 	edits := map[string]any{"replaced": map[string]string{penalty.Block: penalty.Text}}
-	if r := c.do("PATCH", "/documents/"+id, map[string]any{"edits": edits}); r.Code != 200 {
-		t.Fatalf("edits: %d %s", r.Code, r.Body)
-	}
-	if r := c.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "accepted", "1": "rejected"}}); r.Code != 200 {
+	if r := c.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "accepted", "1": "rejected"}, "edits": edits}); r.Code != 200 {
 		t.Fatalf("decisions: %d %s", r.Code, r.Body)
 	}
-	if r := c.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "maybe"}}); r.Code != 400 {
-		t.Fatalf("bad decision: %d", r.Code)
+	for name, bad := range map[string]map[string]any{
+		"bad value":     {"decisions": map[string]string{"0": "maybe"}},
+		"out of range":  {"decisions": map[string]string{"99": "accepted"}},
+		"duplicate ids": {"decisions": map[string]string{}, "edits": map[string]any{"inserted": []map[string]string{{"id": "chk-1", "after": "b1", "text": "а"}, {"id": "chk-1", "after": "b1", "text": "б"}}}},
+	} {
+		if r := c.do("PATCH", "/documents/"+id+"/check", bad); r.Code != 400 {
+			t.Fatalf("%s: %d", name, r.Code)
+		}
 	}
 	var got struct {
-		Document struct{ CheckDecisions map[string]string }
+		Document struct {
+			CheckDecisions map[string]string
+			Edits          struct{ Replaced map[string]string }
+		}
 	}
 	c.do("GET", "/documents/"+id, nil).JSON(t, &got)
-	if got.Document.CheckDecisions["0"] != "accepted" {
-		t.Fatalf("decisions not saved: %+v", got)
+	if got.Document.CheckDecisions["0"] != "accepted" || got.Document.Edits.Replaced[penalty.Block] == "" {
+		t.Fatalf("decisions and edits not saved together: %+v", got)
+	}
+	// A copy keeps the risks.
+	var dup struct {
+		Document struct{ CheckFindings []ai.Finding }
+	}
+	c.do("POST", "/documents/"+id+"/duplicate", nil).JSON(t, &dup)
+	if len(dup.Document.CheckFindings) != len(cr.Findings) {
+		t.Fatalf("duplicate lost findings: %+v", dup)
 	}
 	if r := c.do("GET", "/documents/"+id+"/export?format=docx", nil); r.Code != 200 {
 		t.Fatalf("export contract: %d %s", r.Code, r.Body)
@@ -182,5 +197,24 @@ func TestCheckBadModelOutputRefundsAll(t *testing.T) {
 	c.do("GET", "/ai/quota", nil).JSON(t, &after)
 	if after.Remaining != before.Remaining {
 		t.Fatalf("all 5 requests must be refunded: %d → %d", before.Remaining, after.Remaining)
+	}
+}
+
+func TestCheckCostMessageAndRate(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	c.register()
+	// Spend 1 of 5: a check (5) no longer fits, and the message says so.
+	chat(c, "вопрос про отпуск", nil)
+	r := c.upload("c.docx", contractDOCX(t))
+	if r.Code != 429 || !strings.Contains(r.Body, "нужно 5 запросов") || !strings.Contains(r.Body, "осталось 4") {
+		t.Fatalf("cost message: %d %s", r.Code, r.Body)
+	}
+	// Uploads are rate limited before parsing.
+	for i := 0; i < checkPerHour; i++ {
+		c.upload("c.txt", []byte("коротко"))
+	}
+	if r := c.upload("c.txt", []byte("коротко")); r.Code != 429 || !strings.Contains(r.Body, "проверок за час") {
+		t.Fatalf("rate: %d %s", r.Code, r.Body)
 	}
 }

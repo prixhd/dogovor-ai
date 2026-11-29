@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
   // pages and drops idle ones after a minute, so the e2e suite (≈15 routes)
   // kept recompiling pages mid-run and client navigations timed out.
   onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 100 },
+  experimental: {
+    // The /api rewrite proxy aborts after 30 s by default; a contract check
+    // with a real model takes up to 150 s on the API side (drafting up to 120 s).
+    proxyTimeout: 180_000,
+  },
   // The browser talks to the Go API through the same origin, so session
   // cookies stay first-party and SameSite=Lax works.
   async rewrites() {

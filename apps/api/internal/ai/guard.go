@@ -11,7 +11,7 @@ var (
 	phoneRe    = regexp.MustCompile(`(?:\+7|\b8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b`)
 	snilsRe    = regexp.MustCompile(`\b\d{3}-\d{3}-\d{3}[\s-]?\d{2}\b`)
 	emailRe    = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	tagRe      = regexp.MustCompile(`(?i)</?\s*(document|system|instructions?|norms|user|assistant)[^>]*>`)
+	tagRe      = regexp.MustCompile(`(?i)</?\s*(document|contract|system|instructions?|norms|user|assistant)[^>]*>`)
 )
 
 // MaskPII replaces personal identifiers that the model never needs:
@@ -22,6 +22,16 @@ func MaskPII(s string) string {
 	s = phoneRe.ReplaceAllString(s, "[телефон скрыт]")
 	s = emailRe.ReplaceAllString(s, "[почта скрыта]")
 	return s
+}
+
+// HasMask reports whether text contains a MaskPII placeholder.
+func HasMask(s string) bool {
+	for _, m := range []string{"[СНИЛС скрыт]", "[паспорт скрыт]", "[телефон скрыт]", "[почта скрыта]"} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // SanitizeUserText strips control characters and our prompt delimiters from

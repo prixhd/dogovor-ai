@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/charmap"
@@ -30,14 +31,45 @@ var (
 // maxXML bounds the unpacked word/document.xml (zip bombs).
 const maxXML = 20 << 20
 
+// maxPDFText bounds pdftotext output; pdfSlots bounds parallel runs.
+const maxPDFText = 4 << 20
+
+var pdfSlots = make(chan struct{}, 2)
+
 // PDFToText extracts text from a PDF; replaced in tests.
 var PDFToText = func(ctx context.Context, data []byte) (string, error) {
+	select {
+	case pdfSlots <- struct{}{}:
+		defer func() { <-pdfSlots }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "pdftotext", "-q", "-enc", "UTF-8", "-", "-")
 	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.Output()
-	return string(out), err
+	out := &capped{max: maxPDFText}
+	cmd.Stdout = out
+	err := cmd.Run()
+	if out.over {
+		return "", ErrCorrupt
+	}
+	return out.b.String(), err
+}
+
+// capped keeps at most max bytes and remembers that more was written.
+type capped struct {
+	b    bytes.Buffer
+	max  int
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.b.Len()+len(p) > c.max {
+		c.over = true
+		return 0, errors.New("output too large")
+	}
+	return c.b.Write(p)
 }
 
 // Text returns the contract text: one paragraph per line.
@@ -55,6 +87,7 @@ func Text(ctx context.Context, data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	raw = strings.ReplaceAll(raw, "\x00", "")
 	text := strings.Join(Paragraphs(raw), "\n")
 	if text == "" {
 		return "", ErrNoText
@@ -96,10 +129,12 @@ func docxText(data []byte) (string, error) {
 	if err != nil || len(body) > maxXML {
 		return "", ErrCorrupt
 	}
-	// Paragraphs are <w:p>; text runs are <w:t>; tabs and breaks become spaces.
-	var b strings.Builder
+	// Paragraphs are <w:p>; a run <w:r> holds <w:t> text, tabs and breaks.
+	// Hidden runs (<w:vanish/>) and <mc:Fallback> copies are skipped: a
+	// counterparty must not hide text that the reader of the contract never sees.
+	var b, run strings.Builder
 	dec := xml.NewDecoder(bytes.NewReader(body))
-	inText := false
+	inText, hidden, fallback := false, false, 0
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -111,21 +146,37 @@ func docxText(data []byte) (string, error) {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
+			case "Fallback":
+				fallback++
+			case "r":
+				run.Reset()
+				hidden = false
+			case "vanish", "specVanish":
+				hidden = true
 			case "t":
 				inText = true
 			case "tab", "br":
-				b.WriteByte(' ')
+				run.WriteByte(' ')
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
+			case "Fallback":
+				fallback--
 			case "t":
 				inText = false
+			case "r":
+				if !hidden && fallback == 0 {
+					b.WriteString(run.String())
+				}
+				run.Reset()
 			case "p":
-				b.WriteByte('\n')
+				if fallback == 0 {
+					b.WriteByte('\n')
+				}
 			}
 		case xml.CharData:
 			if inText {
-				b.Write(t)
+				run.Write(t)
 			}
 		}
 	}
@@ -154,12 +205,32 @@ func plainText(data []byte) (string, error) {
 		return "", ErrUnsupported
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if utf8.Valid(data) {
-		return strings.ReplaceAll(string(data), "\r", ""), nil
+	text := string(data)
+	if !utf8.Valid(data) {
+		s, err := charmap.Windows1251.NewDecoder().Bytes(data)
+		if err != nil {
+			return "", ErrUnsupported
+		}
+		text = string(s)
 	}
-	s, err := charmap.Windows1251.NewDecoder().Bytes(data)
-	if err != nil {
+	if !looksLikeText(text) {
 		return "", ErrUnsupported
 	}
-	return strings.ReplaceAll(string(s), "\r", ""), nil
+	return strings.ReplaceAll(text, "\r", ""), nil
+}
+
+// looksLikeText rejects binary data that happens to have no NUL bytes
+// (encrypted or compressed files): real text is mostly letters and spaces.
+func looksLikeText(s string) bool {
+	total, odd := 0, 0
+	for _, r := range s {
+		total++
+		if r == '\n' || r == '\r' || r == '\t' {
+			continue
+		}
+		if unicode.IsControl(r) || r == utf8.RuneError || (r >= 0x80 && r < 0xA0) {
+			odd++
+		}
+	}
+	return total > 0 && odd*100 <= total
 }

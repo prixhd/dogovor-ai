@@ -116,6 +116,9 @@ func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cos
 		if q.ipSubject == "" {
 			msg = "Лимит ИИ-запросов на сегодня исчерпан. Конструктор работает как обычно, лимит обновится завтра"
 		}
+		if rem := s.remaining(ctx, q); cost > 1 && rem > 0 {
+			msg = fmt.Sprintf("Для этого нужно %d запросов из дневного лимита, а осталось %d. Лимит обновится завтра", cost, rem)
+		}
 		httpx.JSON(w, http.StatusTooManyRequests, map[string]any{"error": "ai_quota", "message": msg, "remaining": 0, "limit": q.limit})
 		return nil, false
 	}
