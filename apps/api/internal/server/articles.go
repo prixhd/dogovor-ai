@@ -18,7 +18,11 @@ import (
 	"github.com/dogovor-ai/api/internal/uploads"
 )
 
-var articleSlugRe = regexp.MustCompile(`^[a-z0-9-]{3,80}$`)
+var (
+	articleSlugRe = regexp.MustCompile(`^[a-z0-9-]{3,80}$`)
+	// A cover is a file uploaded to this site, by its exact server-made name.
+	coverRe = regexp.MustCompile(`^/api/uploads/[a-f0-9]{32}\.(png|jpg|gif|webp)$`)
+)
 
 // storage returns the uploads storage (local folder; S3 at the deploy stage).
 func (s *Server) storage() uploads.Storage {
@@ -47,7 +51,7 @@ func description(a store.Article) string {
 }
 
 func (s *Server) listArticles(w http.ResponseWriter, r *http.Request) {
-	q := store.ArticleQuery{Published: true, Tag: r.URL.Query().Get("tag"), Q: r.URL.Query().Get("q")}
+	q := store.ArticleQuery{Published: true, Tag: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tag"))), Q: r.URL.Query().Get("q")}
 	if utf8.RuneCountInString(q.Q) > 100 || utf8.RuneCountInString(q.Tag) > 30 {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Слишком длинный запрос")
 		return
@@ -86,8 +90,9 @@ func (s *Server) getArticle(w http.ResponseWriter, r *http.Request) {
 			templates = append(templates, map[string]string{"slug": t.Slug, "title": t.Title})
 		}
 	}
-	a.Body = ""
-	httpx.JSON(w, http.StatusOK, map[string]any{"article": a, "description": description(a), "html": html, "toc": toc, "templates": templates})
+	// A dedicated public object: no author id, status or unpublished template slugs.
+	pub := map[string]any{"slug": a.Slug, "title": a.Title, "cover": a.Cover, "seoTitle": a.SEOTitle, "tags": a.Tags, "authorName": a.AuthorName, "publishedAt": a.PublishedAt, "updatedAt": a.UpdatedAt}
+	httpx.JSON(w, http.StatusOK, map[string]any{"article": pub, "description": description(a), "html": html, "toc": toc, "templates": templates})
 }
 
 func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +106,8 @@ func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	_, _ = io.Copy(w, f)
+	// ServeContent handles HEAD and range requests.
+	http.ServeContent(w, r, "", time.Time{}, f)
 }
 
 // ---------- admin ----------
@@ -180,12 +186,8 @@ func (s *Server) validateArticle(f *store.ArticleFields) string {
 		return "SEO-заголовок: до 70 знаков"
 	case n(f.SEODescription) > 200:
 		return "SEO-описание: до 200 знаков"
-	case f.Cover != "" && !strings.HasPrefix(f.Cover, "/api/uploads/"):
+	case f.Cover != "" && !coverRe.MatchString(f.Cover):
 		return "Обложка: загрузите картинку"
-	case len(f.Tags) > 10:
-		return "Не больше 10 тегов"
-	case len(f.Templates) > 6:
-		return "Не больше 6 связанных шаблонов"
 	}
 	tags := make([]string, 0, len(f.Tags))
 	seen := map[string]bool{}
@@ -200,15 +202,24 @@ func (s *Server) validateArticle(f *store.ArticleFields) string {
 		seen[t] = true
 		tags = append(tags, t)
 	}
+	if len(tags) > 10 {
+		return "Не больше 10 тегов"
+	}
 	f.Tags = tags
+	// Unknown or unpublished templates are dropped (a linked template may be
+	// unpublished later; that must not block saving the article).
+	tpls := []string{}
+	seenTpl := map[string]bool{}
 	for _, slug := range f.Templates {
-		if _, ok := s.Templates.Published().Get(slug); !ok {
-			return "Шаблон «" + slug + "» не найден среди опубликованных"
+		if _, ok := s.Templates.Published().Get(slug); ok && !seenTpl[slug] {
+			seenTpl[slug] = true
+			tpls = append(tpls, slug)
 		}
 	}
-	if f.Templates == nil {
-		f.Templates = []string{}
+	if len(tpls) > 6 {
+		return "Не больше 6 связанных шаблонов"
 	}
+	f.Templates = tpls
 	return ""
 }
 

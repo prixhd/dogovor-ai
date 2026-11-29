@@ -129,8 +129,8 @@ func (s *Store) ListArticles(ctx context.Context, q ArticleQuery) ([]Article, er
 	rows, err := s.DB.Query(ctx, `SELECT `+articleCols+articleFrom+`
 		WHERE (NOT $1 OR a.status = 'published')
 		  AND ($2 = '' OR $2 = ANY(a.tags))
-		  AND ($3 = '' OR a.title ILIKE $3 OR a.seo_description ILIKE $3)
-		ORDER BY coalesce(a.published_at, a.updated_at) DESC LIMIT 200`, q.Published, q.Tag, like)
+		  AND ($3 = '' OR a.title ILIKE $3 OR a.seo_description ILIKE $3 OR a.body ILIKE $3)
+		ORDER BY coalesce(a.published_at, a.updated_at) DESC LIMIT 1000`, q.Published, q.Tag, like)
 	if err != nil {
 		return nil, err
 	}

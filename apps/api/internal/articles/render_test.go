@@ -49,3 +49,42 @@ func TestExcerpt(t *testing.T) {
 		t.Fatalf("cut: %q", got)
 	}
 }
+
+func TestRenderStrictDestinations(t *testing.T) {
+	md := "![a](/api/uploads/0123456789abcdef0123456789abcdef.png/../../auth/logout)\n\n" +
+		"![b](https://tracker.example/p.gif)\n\n" +
+		"![c](/api/uploads/0123456789abcdef0123456789abcdef.png)\n\n" +
+		"[d](//evil.example/x) [e](/catalog) [f](#razdel)\n\n" +
+		"Пишите на <help@dogovor.ai>."
+	html, _, err := Render(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"auth/logout", "tracker.example", "evil.example"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("%q must not pass:\n%s", bad, html)
+		}
+	}
+	for _, good := range []string{`src="/api/uploads/0123456789abcdef0123456789abcdef.png"`, `href="/catalog"`, `href="#razdel"`, "help@dogovor.ai"} {
+		if !strings.Contains(html, good) {
+			t.Errorf("%q lost:\n%s", good, html)
+		}
+	}
+}
+
+func TestRenderHeadingsAreUniqueAndNoH1(t *testing.T) {
+	html, toc, err := Render("# Заголовок\n\n## A\n\n## A\n\n## A-2\n\n## Make doc\n\n## <b></b>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, "<h1") {
+		t.Errorf("article h1 is the page title only:\n%s", html)
+	}
+	seen := map[string]bool{}
+	for _, h := range toc {
+		if seen[h.ID] || h.ID == "make-doc" || h.Text == "" {
+			t.Errorf("bad toc entry %+v in %+v", h, toc)
+		}
+		seen[h.ID] = true
+	}
+}

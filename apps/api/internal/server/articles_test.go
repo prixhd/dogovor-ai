@@ -79,6 +79,9 @@ func TestArticlesFlow(t *testing.T) {
 	if r := ed.uploadImage("fake.png", []byte("<svg onload=alert(1)>")); r.Code != 415 {
 		t.Fatalf("fake image: %d", r.Code)
 	}
+	if r := ed.uploadImage("big.png", append(append([]byte{}, pngBytes...), make([]byte, 6<<20)...)); r.Code != 413 {
+		t.Fatalf("6 MB image: %d", r.Code)
+	}
 	img := ed.do("GET", strings.TrimPrefix(u.URL, "/api"), nil)
 	if img.Code != 200 || img.Header.Get("Content-Type") != "image/png" || img.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("serve image: %d %v", img.Code, img.Header)
@@ -96,8 +99,20 @@ func TestArticlesFlow(t *testing.T) {
 		bad[k] = v
 	}
 	bad["templates"] = []string{"no-such-template"}
-	if r := ed.do("PUT", "/admin/articles/"+id, bad); r.Code != 400 {
-		t.Fatalf("unknown template: %d %s", r.Code, r.Body)
+	// An unknown (or since unpublished) template is dropped, not a blocker:
+	// otherwise the article could never be saved again from the editor.
+	var saved struct{ Article struct{ Templates []string } }
+	ed.do("PUT", "/admin/articles/"+id, bad).JSON(t, &saved)
+	if len(saved.Article.Templates) != 0 {
+		t.Fatalf("unknown template must be dropped: %+v", saved)
+	}
+	badCover := map[string]any{}
+	for k, v := range fields {
+		badCover[k] = v
+	}
+	badCover["cover"] = "/api/uploads/../../x"
+	if r := ed.do("PUT", "/admin/articles/"+id, badCover); r.Code != 400 {
+		t.Fatalf("bad cover: %d", r.Code)
 	}
 	if r := ed.do("PUT", "/admin/articles/"+id, fields); r.Code != 200 {
 		t.Fatalf("save: %d %s", r.Code, r.Body)
@@ -111,7 +126,10 @@ func TestArticlesFlow(t *testing.T) {
 	}
 	var a articleResp
 	pub.do("GET", "/articles/"+slug, nil).JSON(t, &a)
-	if a.Article.Status != "published" || len(a.Toc) != 2 || !strings.Contains(a.HTML, `<img src="`+u.URL) || len(a.Templates) != 1 || a.Templates[0].Slug != "arenda-zhilya" {
+	if raw := pub.do("GET", "/articles/"+slug, nil).Body; strings.Contains(raw, "authorId") || strings.Contains(raw, `"status"`) {
+		t.Fatalf("public article leaks internal fields: %s", raw[:min(300, len(raw))])
+	}
+	if len(a.Toc) != 2 || !strings.Contains(a.HTML, `<img src="`+u.URL) || len(a.Templates) != 1 || a.Templates[0].Slug != "arenda-zhilya" {
 		t.Fatalf("public article: %+v", a)
 	}
 	var list struct {

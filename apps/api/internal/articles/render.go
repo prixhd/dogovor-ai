@@ -27,8 +27,13 @@ type Heading struct {
 var md = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify))
 
 var (
-	safeLink  = regexp.MustCompile(`^(https?://|mailto:|/|#)`)
-	safeImage = regexp.MustCompile(`^(/api/uploads/[A-Za-z0-9]+\.(png|jpg|webp|gif)|https://)`)
+	// Links: http(s), mailto, same-site paths (not protocol-relative «//»), anchors.
+	safeLink = regexp.MustCompile(`^(https?://|mailto:|/[^/]|/$|#)`)
+	// Images: only files uploaded to this site (no third-party trackers, no
+	// path tricks after the name).
+	safeImage = regexp.MustCompile(`^/api/uploads/[a-f0-9]{32}\.(png|jpg|webp|gif)$`)
+	// Ids the page itself uses next to the article text.
+	reservedIDs = map[string]bool{"main": true, "make-doc": true}
 )
 
 // Render converts Markdown to HTML and collects ## / ### headings.
@@ -44,17 +49,22 @@ func Render(src string) (string, []Heading, error) {
 		}
 		switch v := n.(type) {
 		case *ast.Heading:
-			id := uniqueID(slug(plain(v, source)), used)
+			// The page title is the only h1: «#» in the text becomes a section.
+			if v.Level == 1 {
+				v.Level = 2
+			}
+			text := plain(v, source)
+			id := uniqueID(slug(text), used)
 			v.SetAttributeString("id", []byte(id))
-			if v.Level == 2 || v.Level == 3 {
-				toc = append(toc, Heading{ID: id, Text: plain(v, source), Level: v.Level})
+			if (v.Level == 2 || v.Level == 3) && text != "" {
+				toc = append(toc, Heading{ID: id, Text: text, Level: v.Level})
 			}
 		case *ast.Link:
 			if !safeLink.Match(v.Destination) {
 				v.Destination = []byte("#")
 			}
 		case *ast.AutoLink:
-			if !safeLink.Match(v.URL(source)) {
+			if v.AutoLinkType != ast.AutoLinkEmail && !safeLink.Match(v.URL(source)) {
 				images = append(images, v) // dropped below like an unsafe image
 			}
 		case *ast.Image:
@@ -155,10 +165,12 @@ func slug(s string) string {
 	return out
 }
 
+// uniqueID returns id, or id-2, id-3… until it is neither used nor reserved.
 func uniqueID(id string, used map[string]int) string {
-	used[id]++
-	if used[id] == 1 {
-		return id
+	cand := id
+	for n := 2; used[cand] > 0 || reservedIDs[cand]; n++ {
+		cand = fmt.Sprintf("%s-%d", id, n)
 	}
-	return fmt.Sprintf("%s-%d", id, used[id])
+	used[cand]++
+	return cand
 }
