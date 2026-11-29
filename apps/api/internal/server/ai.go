@@ -136,6 +136,12 @@ func (s *Server) aiQuota(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"remaining": s.remaining(r.Context(), q), "limit": q.limit, "provider": s.AI.Provider.Name()})
 }
 
+// aiLimits publishes the free daily limits (the tariffs page shows them).
+func (s *Server) aiLimits(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	httpx.JSON(w, http.StatusOK, map[string]int{"guest": s.Cfg.AIGuestLimit, "user": s.Cfg.AIUserLimit, "checkCost": checkCost})
+}
+
 func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err error) {
 	kind := "user"
 	if q.ipSubject != "" {

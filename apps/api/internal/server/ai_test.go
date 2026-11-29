@@ -163,3 +163,12 @@ func TestAIChatWithDocumentRanksByQuestion(t *testing.T) {
 		t.Fatalf("document context must not outrank the question topic: %s", r.Body)
 	}
 }
+
+func TestAILimitsArePublic(t *testing.T) {
+	ts, _ := newTestServer(t)
+	var l struct{ Guest, User, CheckCost int }
+	newClient(t, ts).do("GET", "/ai/limits", nil).JSON(t, &l)
+	if l.Guest != 3 || l.User != 5 || l.CheckCost != checkCost {
+		t.Fatalf("limits: %+v", l)
+	}
+}
