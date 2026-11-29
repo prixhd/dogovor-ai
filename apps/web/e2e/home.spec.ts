@@ -23,7 +23,7 @@ test("home: sections in the header and three entries on the first screen", async
   await page.goto("/");
   await page.getByTestId("entry-check").getByRole("link", { name: /Загрузить договор/ }).click();
   await expect(page).toHaveURL(/\/check$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверка договоров");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверьте договор до подписания");
 });
 
 test("home: a question from the first screen is answered in the AI section", async ({ page }) => {

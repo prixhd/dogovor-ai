@@ -1,0 +1,64 @@
+import path from "node:path";
+import { expect, test } from "./fixtures";
+
+const contract = path.resolve(__dirname, "fixtures/contract.docx");
+
+test("contract check: upload, risk table, edits, downloads, history", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByLabel("Почта").fill(`e2e-check-${Date.now()}@example.test`);
+  await page.getByLabel("Пароль").fill("e2e-check-password");
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await expect(page).toHaveURL(/\/account/);
+
+  // Wrong files get a clear message: by extension in the browser, by content on the server.
+  await page.goto("/check");
+  const file = page.locator("#check-file");
+  await file.setInputFiles({ name: "фото.png", mimeType: "image/png", buffer: Buffer.from("\x89PNG\r\n\x1a\n") });
+  await expect(page.locator(`p[role="alert"]`)).toContainText("Поддерживаются DOCX, PDF и TXT");
+  await file.setInputFiles({ name: "не-договор.docx", mimeType: "application/octet-stream", buffer: Buffer.from("\x89PNG\r\n\x1a\n\x00\x00") });
+  await page.getByRole("button", { name: "Проверить договор" }).click();
+  await expect(page.locator(`p[role="alert"]`)).toContainText("Поддерживаются DOCX, PDF и TXT");
+
+  // A real contract: the risk table with a verified article.
+  await file.setInputFiles(contract);
+  await expect(page.getByTestId("check-file-chosen")).toContainText("contract.docx");
+  await page.getByRole("button", { name: "Проверить договор" }).click();
+  await expect(page).toHaveURL(/\/check\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  const url = page.url();
+  await expect(page.getByTestId("check-summary")).toContainText("Найдено рисков");
+  await expect(page.getByText("Проверено ИИ, юристом не проверено")).toBeVisible();
+  const table = page.getByRole("table", { name: "Таблица рисков" });
+  await expect(table).toContainText("неустойку");
+  await expect(table).toContainText("ст. 333 ГК РФ");
+
+  // Edits in the contract: accept the penalty fix; it survives a reload.
+  await page.getByRole("tab", { name: "Правки в договоре" }).click();
+  const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
+  const first = page.getByTestId("check-finding").first();
+  await first.getByRole("button", { name: "Принять" }).click();
+  await expect(first).toContainText("Принято");
+  await expect(sheet).toContainText("не может превышать 10%");
+  await page.reload();
+  await page.getByRole("tab", { name: "Правки в договоре" }).click();
+  await expect(page.getByTestId("check-finding").first()).toContainText("Принято");
+  await expect(sheet).toContainText("не может превышать 10%");
+
+  // Both files download.
+  for (const name of ["Скачать договор с правками", "Скачать таблицу"]) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name }).click()]);
+    expect(dl.suggestedFilename()).toMatch(/\.docx$/);
+  }
+
+  // The check is in the AI history and opens the result.
+  await page.goto("/ai?tab=history");
+  const item = page.getByRole("list", { name: "История" }).getByRole("link", { name: /Проверка: ДОГОВОР ПОСТАВКИ/ });
+  await expect(item).toContainText("Проверка договора");
+  await item.click();
+  await expect(page).toHaveURL(url);
+
+  // Phone width: no horizontal scroll on the result page.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.reload();
+  await expect(page.getByTestId("check-summary")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

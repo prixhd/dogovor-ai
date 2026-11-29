@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowUp, Sparkles } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatThread, type ThreadItem } from "./ChatThread";
 import { streamChat } from "@/lib/ai";
@@ -34,7 +33,6 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
-  const router = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
 
   // Grow the input with its text (capped by max-h-32), e.g. for a prefilled
@@ -92,11 +90,21 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
   useEffect(() => {
     if (!initialQuestion?.trim() || asked.current) return;
     asked.current = true;
-    // Drop ?q= so a reload, Back or a shared link does not spend quota again.
-    // router.replace (not history.replaceState) also updates the Next router
-    // state: otherwise Back restores the page with the old ?q= and resends.
-    router.replace(window.location.pathname, { scroll: false });
-    send(initialQuestion);
+    // Drop ?q= at once (no server round trip, so no race with the user
+    // navigating away). Back may still restore the old props from the Next
+    // router cache, so a question already sent from this tab is only put into
+    // the input, never sent twice.
+    window.history.replaceState(null, "", window.location.pathname);
+    const key = `ai-asked:${initialQuestion.trim()}`;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem(key) !== null;
+      sessionStorage.setItem(key, String(Date.now()));
+    } catch {
+      /* storage blocked: send as usual */
+    }
+    if (seen) setInput(initialQuestion);
+    else send(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
 
