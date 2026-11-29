@@ -336,19 +336,28 @@ func (s *Store) UsedDaily(ctx context.Context, subject, kind string) (int, error
 	return n, err
 }
 
-// Hit registers an event in a fixed time window and reports whether the
-// caller is still within limit.
+// now is the clock of rate limits; tests replace it.
+var now = time.Now
+
+// rateKeep is how long rate buckets are kept: longer than the longest window.
+const rateKeep = 24 * 60 * 60
+
+// Hit counts a request in a fixed window and reports whether it is within
+// the limit. A bucket is the window's start in Unix seconds, so buckets of
+// different window sizes share one scale and the cleanup (rows older than a
+// day) never touches the current window of a longer limit.
 func (s *Store) Hit(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
-	bucket := time.Now().Unix() / int64(window.Seconds())
+	w := int64(window.Seconds())
+	start := now().Unix() / w * w
 	var n int
 	err := s.DB.QueryRow(ctx, `INSERT INTO rate_buckets (key, bucket, count) VALUES ($1, $2, 1)
-		ON CONFLICT (key, bucket) DO UPDATE SET count = rate_buckets.count + 1 RETURNING count`, key, bucket).Scan(&n)
+		ON CONFLICT (key, bucket) DO UPDATE SET count = rate_buckets.count + 1 RETURNING count`, key, start).Scan(&n)
 	if err != nil {
 		return false, err
 	}
-	if n == 1 && bucket%50 == 0 {
-		// Opportunistic cleanup of old buckets.
-		_, _ = s.DB.Exec(ctx, `DELETE FROM rate_buckets WHERE bucket < $1`, bucket-1000)
+	if n == 1 && (start/w)%50 == 0 {
+		// Opportunistic cleanup of buckets older than any window.
+		_, _ = s.DB.Exec(ctx, `DELETE FROM rate_buckets WHERE bucket < $1`, start-rateKeep)
 	}
 	return n <= limit, nil
 }

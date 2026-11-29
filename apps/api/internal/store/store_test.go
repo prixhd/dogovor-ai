@@ -163,3 +163,32 @@ func TestSeedKeyRatesOnce(t *testing.T) {
 		}
 	}
 }
+
+// Regression (checkpoint F1): cleanup triggered by a short window must not
+// erase the counters of longer windows (login, register limits).
+func TestHitCleanupKeepsLongerWindows(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	orig := now
+	defer func() { now = orig }()
+	// A moment where a minute window is a cleanup trigger.
+	base := time.Unix(1_800_000_000-1_800_000_000%3000, 0)
+	now = func() time.Time { return base.Add(10 * time.Second) }
+
+	key := "login-email:" + uniqueEmail()
+	for i := 0; i < 2; i++ {
+		if ok, err := s.Hit(ctx, key, 2, 15*time.Minute); err != nil || !ok {
+			t.Fatalf("hit %d: %v %v", i, ok, err)
+		}
+	}
+	if ok, _ := s.Hit(ctx, key, 2, 15*time.Minute); ok {
+		t.Fatal("third hit within the limit window must be refused")
+	}
+	// First hit of a fresh minute bucket runs the cleanup.
+	if _, err := s.Hit(ctx, "ai-burst:"+uniqueEmail(), 8, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := s.Hit(ctx, key, 2, 15*time.Minute); ok {
+		t.Fatal("the 15-minute counter was wiped by the minute-window cleanup")
+	}
+}
