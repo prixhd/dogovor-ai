@@ -83,6 +83,11 @@ func (s *Server) remaining(ctx context.Context, q quota) int {
 // takeAI reserves one AI request; on failure it writes the response.
 // The returned func refunds the reservation (call it if the provider fails).
 func (s *Server) takeAI(w http.ResponseWriter, r *http.Request, q quota) (refund func(), ok bool) {
+	return s.takeAICost(w, r, q, 1)
+}
+
+// takeAICost reserves cost AI requests at once (a contract check costs 5).
+func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cost int) (refund func(), ok bool) {
 	ctx := r.Context()
 	if allowed, err := s.Store.Hit(ctx, "ai-burst:"+q.subject, 8, time.Minute); err == nil && !allowed {
 		httpx.Error(w, http.StatusTooManyRequests, "ai_burst", "Слишком часто. Подождите минуту")
@@ -91,11 +96,11 @@ func (s *Server) takeAI(w http.ResponseWriter, r *http.Request, q quota) (refund
 	var taken []string
 	undo := func() {
 		for _, subj := range taken {
-			_ = s.Store.RefundDaily(context.WithoutCancel(ctx), subj, "ai")
+			_ = s.Store.RefundDailyN(context.WithoutCancel(ctx), subj, "ai", cost)
 		}
 	}
 	take := func(subj string, limit int) bool {
-		_, ok, err := s.Store.TakeDaily(ctx, subj, "ai", limit)
+		_, ok, err := s.Store.TakeDailyN(ctx, subj, "ai", limit, cost)
 		if err != nil {
 			s.Log.Error("ai quota", "err", err)
 			return false

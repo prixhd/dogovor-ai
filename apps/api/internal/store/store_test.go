@@ -126,3 +126,22 @@ func TestTakeDailyAndHit(t *testing.T) {
 		t.Fatal("rate limit not enforced")
 	}
 }
+
+func TestTakeDailyN(t *testing.T) {
+	s := New(testutil.DB(t))
+	ctx := context.Background()
+	subj := "test:" + uniqueEmail()
+	if n, ok, err := s.TakeDailyN(ctx, subj, "ai", 5, 5); err != nil || !ok || n != 5 {
+		t.Fatalf("take 5 of 5: %d %v %v", n, ok, err)
+	}
+	if _, ok, _ := s.TakeDailyN(ctx, subj, "ai", 5, 1); ok {
+		t.Fatal("over the limit must fail")
+	}
+	_ = s.RefundDailyN(ctx, subj, "ai", 5)
+	if n, ok, err := s.TakeDaily(ctx, subj, "ai", 5); err != nil || !ok || n != 1 {
+		t.Fatalf("after refund: %d %v %v", n, ok, err)
+	}
+	if _, ok, _ := s.TakeDailyN(ctx, "test:"+uniqueEmail(), "ai", 3, 5); ok {
+		t.Fatal("cost above the limit must fail on a fresh counter")
+	}
+}

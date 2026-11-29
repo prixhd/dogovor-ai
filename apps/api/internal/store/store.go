@@ -147,16 +147,19 @@ type Document struct {
 	Data            json.RawMessage `json:"data"`
 	Edits           json.RawMessage `json:"edits"`
 	// Body holds the blocks of an AI-drafted document (no template).
-	Body      json.RawMessage `json:"body,omitempty"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
+	Body json.RawMessage `json:"body,omitempty"`
+	// CheckFindings and CheckDecisions belong to a contract check.
+	CheckFindings  json.RawMessage `json:"checkFindings,omitempty"`
+	CheckDecisions json.RawMessage `json:"checkDecisions,omitempty"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
 }
 
-const docCols = "id, template_slug, template_version, title, data, edits, body, created_at, updated_at"
+const docCols = "id, template_slug, template_version, title, data, edits, body, check_findings, check_decisions, created_at, updated_at"
 
 func scanDoc(r pgx.Row) (Document, error) {
 	var d Document
-	err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &d.Data, &d.Edits, &d.Body, &d.CreatedAt, &d.UpdatedAt)
+	err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &d.Data, &d.Edits, &d.Body, &d.CheckFindings, &d.CheckDecisions, &d.CreatedAt, &d.UpdatedAt)
 	return d, notFound(err)
 }
 
@@ -170,6 +173,18 @@ func (s *Store) CreateDocument(ctx context.Context, owner uuid.UUID, slug string
 func (s *Store) CreateAIDocument(ctx context.Context, owner uuid.UUID, title string, body json.RawMessage) (Document, error) {
 	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, body)
 		VALUES ($1, $2, '', 0, $3, $4) RETURNING `+docCols, newID(), owner, title, body))
+}
+
+// CreateCheckDocument stores a checked contract: paragraphs and found risks.
+func (s *Store) CreateCheckDocument(ctx context.Context, owner uuid.UUID, title string, body, findings json.RawMessage) (Document, error) {
+	return scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, body, check_findings, check_decisions)
+		VALUES ($1, $2, '', 0, $3, $4, $5, '{}') RETURNING `+docCols, newID(), owner, title, body, findings))
+}
+
+// SetCheckDecisions saves the user's decisions on the risks of a check.
+func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions json.RawMessage) (Document, error) {
+	return scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET check_decisions = $3, updated_at = now()
+		WHERE id = $1 AND owner_id = $2 AND check_findings IS NOT NULL RETURNING `+docCols, id, owner, decisions))
 }
 
 // GetDocument returns a document owned by owner.
@@ -186,8 +201,8 @@ func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *
 
 // ListDocuments returns the owner's documents, newest first.
 func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document, error) {
-	// The list does not need the blocks of AI documents.
-	cols := strings.Replace(docCols, "body", "NULL::jsonb", 1)
+	// The list needs neither the blocks nor the risks: only whether it is a check.
+	cols := strings.NewReplacer("body", "NULL::jsonb", "check_findings", "CASE WHEN check_findings IS NULL THEN NULL ELSE '[]'::jsonb END", "check_decisions", "NULL::jsonb").Replace(docCols)
 	rows, err := s.DB.Query(ctx, `SELECT `+cols+` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
 	if err != nil {
 		return nil, err
@@ -278,26 +293,34 @@ func (s *Store) DeleteParty(ctx context.Context, owner, id uuid.UUID) error {
 // TakeDaily atomically increments today's (UTC) counter if it is below
 // limit. It returns the new count and false when the limit is reached.
 func (s *Store) TakeDaily(ctx context.Context, subject, kind string, limit int) (int, bool, error) {
-	var n int
-	err := s.DB.QueryRow(ctx, `INSERT INTO usage_counters (subject, kind, day, count) VALUES ($1, $2, (now() AT TIME ZONE 'utc')::date, 1)
-		ON CONFLICT (subject, kind, day) DO UPDATE SET count = usage_counters.count + 1
-		WHERE usage_counters.count < $3 RETURNING count`, subject, kind, limit).Scan(&n)
+	return s.TakeDailyN(ctx, subject, kind, limit, 1)
+}
+
+// TakeDailyN atomically adds n to today's counter if it stays within limit.
+func (s *Store) TakeDailyN(ctx context.Context, subject, kind string, limit, n int) (int, bool, error) {
+	var c int
+	err := s.DB.QueryRow(ctx, `INSERT INTO usage_counters (subject, kind, day, count)
+		SELECT $1, $2, (now() AT TIME ZONE 'utc')::date, $4::int WHERE $4::int <= $3::int
+		ON CONFLICT (subject, kind, day) DO UPDATE SET count = usage_counters.count + $4::int
+		WHERE usage_counters.count + $4::int <= $3::int RETURNING count`, subject, kind, limit, n).Scan(&c)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return limit, false, nil
 	}
 	if err != nil {
 		return 0, false, err
 	}
-	if n > limit { // limit <= 0
-		return n, false, nil
-	}
-	return n, true, nil
+	return c, true, nil
 }
 
 // RefundDaily gives back one unit (e.g. the AI provider failed).
 func (s *Store) RefundDaily(ctx context.Context, subject, kind string) error {
-	_, err := s.DB.Exec(ctx, `UPDATE usage_counters SET count = GREATEST(count - 1, 0)
-		WHERE subject = $1 AND kind = $2 AND day = (now() AT TIME ZONE 'utc')::date`, subject, kind)
+	return s.RefundDailyN(ctx, subject, kind, 1)
+}
+
+// RefundDailyN gives back n units taken today.
+func (s *Store) RefundDailyN(ctx context.Context, subject, kind string, n int) error {
+	_, err := s.DB.Exec(ctx, `UPDATE usage_counters SET count = GREATEST(count - $3::int, 0)
+		WHERE subject = $1 AND kind = $2 AND day = (now() AT TIME ZONE 'utc')::date`, subject, kind, n)
 	return err
 }
 

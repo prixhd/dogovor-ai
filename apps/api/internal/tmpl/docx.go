@@ -11,14 +11,19 @@ import (
 
 // WriteDOCX writes a minimal, deterministic Office Open XML document.
 func WriteDOCX(w io.Writer, d Document) error {
+	return writeDOCX(w, d.Title, documentXML(d))
+}
+
+// writeDOCX packs a document.xml body with the shared styles and metadata.
+func writeDOCX(w io.Writer, title, document string) error {
 	zw := zip.NewWriter(w)
 	files := []struct{ name, body string }{
 		{"[Content_Types].xml", contentTypes},
 		{"_rels/.rels", rootRels},
 		{"word/_rels/document.xml.rels", docRels},
 		{"word/styles.xml", stylesXML},
-		{"docProps/core.xml", coreXML(d.Title)},
-		{"word/document.xml", documentXML(d)},
+		{"docProps/core.xml", coreXML(title)},
+		{"word/document.xml", document},
 	}
 	epoch := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, f := range files {

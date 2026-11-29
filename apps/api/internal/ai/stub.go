@@ -24,6 +24,8 @@ func (s Stub) Stream(ctx context.Context, req Request, onDelta func(string) erro
 		out = stubEdit(req.Meta)
 	case TaskExtract:
 		out = stubExtract(lastUser(req))
+	case TaskCheck:
+		out = stubCheck(req.Meta)
 	case TaskDraft:
 		out = stubDraft(req.System, lastUser(req))
 	default:

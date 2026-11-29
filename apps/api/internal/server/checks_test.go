@@ -1,0 +1,186 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/dogovor-ai/api/internal/ai"
+	"github.com/dogovor-ai/api/internal/tmpl"
+)
+
+// upload posts a file as multipart form data to /checks.
+func (c *client) upload(name string, data []byte) resp {
+	c.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", name)
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+	req, _ := http.NewRequest("POST", c.base+"/checks", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-CSRF-Token", c.csrf())
+	req.Header.Set("X-Forwarded-For", c.ip)
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return resp{res.StatusCode, string(b), res.Header}
+}
+
+func contractDOCX(t *testing.T) []byte {
+	t.Helper()
+	lines := []string{
+		"ДОГОВОР ПОСТАВКИ № 7",
+		"1. Поставщик обязуется передать Покупателю товар, а Покупатель обязуется принять и оплатить его.",
+		"2. Цена товара составляет 500 000 рублей и оплачивается в течение 10 дней после поставки.",
+		"3. За просрочку оплаты Покупатель уплачивает неустойку в размере 1% от суммы долга за каждый день.",
+		"4. Поставщик вправе в одностороннем порядке изменить цену товара.",
+		"5. Договор вступает в силу с момента подписания.",
+	}
+	blocks := make([]tmpl.Block, len(lines))
+	for i, l := range lines {
+		blocks[i] = tmpl.Block{ID: string(rune('a' + i)), Style: "para", Text: l}
+	}
+	var buf bytes.Buffer
+	if err := tmpl.WriteDOCX(&buf, tmpl.Render(tmpl.FromBlocks("Договор", blocks), tmpl.Data{}, tmpl.Edits{})); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+type checkResp struct {
+	Document struct {
+		ID, Title     string
+		CheckFindings []ai.Finding
+	}
+	Findings       []ai.Finding
+	ConversationID string
+	Remaining      int
+}
+
+func TestCheckUploadAndResult(t *testing.T) {
+	ts, _ := newTestServer(t)
+	g := newClient(t, ts)
+	if r := g.upload("c.docx", contractDOCX(t)); r.Code != 401 {
+		t.Fatalf("guest: %d", r.Code)
+	}
+	c := newClient(t, ts)
+	c.register()
+	if r := c.upload("c.docx", []byte("\x89PNG\r\n\x1a\n\x00\x00")); r.Code != 415 {
+		t.Fatalf("png named .docx: %d %s", r.Code, r.Body)
+	}
+	if r := c.upload("c.txt", bytes.Repeat([]byte("а"), 11<<20)); r.Code != 413 {
+		t.Fatalf("too big: %d", r.Code)
+	}
+	if r := c.upload("c.txt", []byte("Короткий текст.")); r.Code != 422 {
+		t.Fatalf("too short: %d %s", r.Code, r.Body)
+	}
+	if r := c.upload("c.txt", []byte(strings.Repeat("Длинный договор. ", 4000))); r.Code != 413 {
+		t.Fatalf("over 50000 chars: %d %s", r.Code, r.Body)
+	}
+
+	var before struct{ Remaining int }
+	c.do("GET", "/ai/quota", nil).JSON(t, &before)
+	r := c.upload("Договор поставки.docx", contractDOCX(t))
+	if r.Code != 201 {
+		t.Fatalf("check: %d %s", r.Code, r.Body)
+	}
+	var cr checkResp
+	r.JSON(t, &cr)
+	if len(cr.Findings) == 0 || cr.ConversationID == "" || cr.Remaining != before.Remaining-5 {
+		t.Fatalf("check response: %+v (before %d)", cr, before.Remaining)
+	}
+	var penalty *ai.Finding
+	for i, f := range cr.Findings {
+		if strings.Contains(f.Norm, "333") {
+			penalty = &cr.Findings[i]
+		}
+	}
+	if penalty == nil || penalty.Verified == nil || !*penalty.Verified || penalty.Op != "replace" {
+		t.Fatalf("verified penalty finding expected: %+v", cr.Findings)
+	}
+	id := cr.Document.ID
+
+	// Listed as a check; history has a «check» conversation for it.
+	var list struct {
+		Documents []struct{ ID, Category, TemplateTitle string }
+	}
+	c.do("GET", "/documents", nil).JSON(t, &list)
+	ok := false
+	for _, d := range list.Documents {
+		ok = ok || (d.ID == id && d.Category == "check" && d.TemplateTitle == "Проверка договора")
+	}
+	if !ok {
+		t.Fatalf("list: %+v", list.Documents)
+	}
+	var conv struct {
+		Conversation struct{ Kind, DocumentID string }
+	}
+	c.do("GET", "/ai/conversations/"+cr.ConversationID, nil).JSON(t, &conv)
+	if conv.Conversation.Kind != "check" || conv.Conversation.DocumentID != id {
+		t.Fatalf("conversation: %+v", conv)
+	}
+
+	// Accept the penalty fix: edits + decisions are saved; DOCX files download.
+	edits := map[string]any{"replaced": map[string]string{penalty.Block: penalty.Text}}
+	if r := c.do("PATCH", "/documents/"+id, map[string]any{"edits": edits}); r.Code != 200 {
+		t.Fatalf("edits: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "accepted", "1": "rejected"}}); r.Code != 200 {
+		t.Fatalf("decisions: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "maybe"}}); r.Code != 400 {
+		t.Fatalf("bad decision: %d", r.Code)
+	}
+	var got struct {
+		Document struct{ CheckDecisions map[string]string }
+	}
+	c.do("GET", "/documents/"+id, nil).JSON(t, &got)
+	if got.Document.CheckDecisions["0"] != "accepted" {
+		t.Fatalf("decisions not saved: %+v", got)
+	}
+	if r := c.do("GET", "/documents/"+id+"/export?format=docx", nil); r.Code != 200 {
+		t.Fatalf("export contract: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("GET", "/documents/"+id+"/check.docx", nil); r.Code != 200 || !strings.Contains(r.Header.Get("Content-Type"), "wordprocessingml") {
+		t.Fatalf("risk table: %d %s", r.Code, r.Body)
+	}
+
+	o := newClient(t, ts)
+	o.register()
+	if r := o.do("GET", "/documents/"+id+"/check.docx", nil); r.Code != 404 {
+		t.Fatalf("foreign table: %d", r.Code)
+	}
+	if r := o.do("PATCH", "/documents/"+id+"/check", map[string]any{"decisions": map[string]string{"0": "accepted"}}); r.Code != 404 {
+		t.Fatalf("foreign decisions: %d", r.Code)
+	}
+}
+
+// notJSON returns a non-JSON answer.
+type notJSON struct{ ai.Stub }
+
+func (notJSON) Stream(_ context.Context, _ ai.Request, on func(string) error) (ai.Usage, error) {
+	return ai.Usage{}, on("Не могу проверить этот договор.")
+}
+
+func TestCheckBadModelOutputRefundsAll(t *testing.T) {
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = notJSON{} })
+	c := newClient(t, ts)
+	c.register()
+	var before, after struct{ Remaining int }
+	c.do("GET", "/ai/quota", nil).JSON(t, &before)
+	if r := c.upload("c.docx", contractDOCX(t)); r.Code != 502 {
+		t.Fatalf("bad output: %d %s", r.Code, r.Body)
+	}
+	c.do("GET", "/ai/quota", nil).JSON(t, &after)
+	if after.Remaining != before.Remaining {
+		t.Fatalf("all 5 requests must be refunded: %d → %d", before.Remaining, after.Remaining)
+	}
+}
