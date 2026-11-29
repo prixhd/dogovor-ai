@@ -21,15 +21,24 @@ type credentials struct {
 	Name     string `json:"name"`
 }
 
+type registration struct {
+	credentials
+	// Consent: the terms and the processing of personal data are accepted.
+	Consent bool `json:"consent"`
+}
+
 type publicUser struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-	Name  string `json:"name"`
-	Role  string `json:"role"`
+	ID            string `json:"id"`
+	Email         string `json:"email"`
+	Name          string `json:"name"`
+	Role          string `json:"role"`
+	EmailVerified bool   `json:"emailVerified"`
+	// HasPassword tells the account page how to confirm deletion.
+	HasPassword bool `json:"hasPassword"`
 }
 
 func toPublic(u store.User) publicUser {
-	return publicUser{u.ID.String(), u.Email, u.Name, string(u.Role)}
+	return publicUser{u.ID.String(), u.Email, u.Name, string(u.Role), u.EmailVerifiedAt != nil, u.PasswordHash != nil}
 }
 
 const blockedMsg = "Аккаунт заблокирован. Напишите в поддержку"
@@ -49,11 +58,12 @@ func (s *Server) limit(w http.ResponseWriter, r *http.Request, key string, n int
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
-	var c credentials
-	if err := httpx.Decode(w, r, &c); err != nil {
+	var reg registration
+	if err := httpx.Decode(w, r, &reg); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
+	c := reg.credentials
 	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
 	if !s.limit(w, r, "register:"+ip, max(s.Cfg.RegisterPerHour, 1), time.Hour) {
 		return
@@ -67,6 +77,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	if len([]rune(c.Name)) > 100 {
 		fieldErrs["name"] = "Слишком длинное имя"
+	}
+	if !reg.Consent {
+		fieldErrs["consent"] = "Нужно согласие с условиями и обработкой персональных данных"
 	}
 	if len(fieldErrs) > 0 {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": fieldErrs})
@@ -85,6 +98,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	// The account works right away; downloads wait for the confirmation.
+	if err := s.sendVerification(r.Context(), u); err != nil {
+		s.Log.Warn("confirmation email not sent at registration")
 	}
 	s.startSession(w, r, u)
 }

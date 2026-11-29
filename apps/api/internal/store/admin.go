@@ -57,7 +57,7 @@ func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]U
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'`, pat).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.DB.Query(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at,
+	rows, err := s.DB.Query(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at,
 		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id),
 		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
 		FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'
@@ -67,7 +67,7 @@ func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]U
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UserRow, error) {
 		var u UserRow
-		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.Documents, &u.MFA)
+		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.EmailVerifiedAt, &u.Documents, &u.MFA)
 		return u, err
 	})
 	return out, total, err

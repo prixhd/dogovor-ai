@@ -12,12 +12,14 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/config"
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/mfa"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/testutil"
@@ -29,7 +31,7 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	pool := testutil.DB(t)
 	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10,
 		KnowledgeDir: filepath.Join("..", "..", "..", "..", "knowledge")}
-	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool).WithCipher(testutil.DataBox(t)), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t)}
+	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool).WithCipher(testutil.DataBox(t)), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t), Mailer: &mail.Memory{}}
 	s.Templates = NewTemplateService(s.Store, s.Log)
 	if _, err := s.Templates.Seed(context.Background(), repoTemplates); err != nil {
 		t.Fatal(err)
@@ -49,6 +51,8 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	}
 	ts := httptest.NewServer(s.Router())
 	t.Cleanup(ts.Close)
+	mailers.Store(ts.URL, s.Mailer)
+	t.Cleanup(func() { mailers.Delete(ts.URL) })
 	return ts, s
 }
 
@@ -113,15 +117,63 @@ func (c *client) do(method, path string, body any, headers ...string) resp {
 
 func uniqueEmail() string { return "u" + uuid.NewString()[:8] + "@test.ru" }
 
+// register signs up a new user and confirms the address through the link
+// from the confirmation email, as a person would.
 func (c *client) register() string {
 	c.t.Helper()
+	email := c.registerUnverified()
+	c.confirmEmail(email)
+	return email
+}
+
+// registerUnverified signs up without confirming the address.
+func (c *client) registerUnverified() string {
+	c.t.Helper()
 	email := uniqueEmail()
-	r := c.do("POST", "/auth/register", map[string]string{"email": email, "password": "надёжный-пароль", "name": "Тест"})
+	r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "name": "Тест", "consent": true})
 	if r.Code != 200 {
 		c.t.Fatalf("register: %d %s", r.Code, r.Body)
 	}
 	return email
 }
+
+// mailTo returns the latest email the test server sent to an address.
+func (c *client) mailTo(to string) mail.Message {
+	c.t.Helper()
+	v, ok := mailers.Load(c.base)
+	if !ok {
+		c.t.Fatal("no test mailer for this server")
+	}
+	m, ok := v.(*mail.Memory).Last(to)
+	if !ok {
+		c.t.Fatalf("no email to %s", to)
+	}
+	return m
+}
+
+// tokenIn extracts the token of the link in an email.
+func tokenIn(t *testing.T, m mail.Message) string {
+	t.Helper()
+	i := strings.Index(m.Text, "token=")
+	if i < 0 {
+		t.Fatalf("no link in: %s", m.Text)
+	}
+	tok := m.Text[i+6:]
+	if j := strings.IndexAny(tok, " \n"); j >= 0 {
+		tok = tok[:j]
+	}
+	return tok
+}
+
+func (c *client) confirmEmail(email string) {
+	c.t.Helper()
+	if r := c.do("POST", "/auth/verify", map[string]string{"token": tokenIn(c.t, c.mailTo(email))}); r.Code != 200 {
+		c.t.Fatalf("verify: %d %s", r.Code, r.Body)
+	}
+}
+
+// mailers maps a test server URL to its in-memory mailer.
+var mailers sync.Map
 
 // testMFAKey is a fixed key for tests only.
 const testMFAKey = "dGVzdC1vbmx5LWtleS1mb3ItMmZhLXRlc3RzLTMyYiE="

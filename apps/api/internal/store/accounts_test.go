@@ -1,0 +1,132 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func TestEmailTokensVerifyAndReset(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET email_verified_at = NULL WHERE id = $1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := s.IssueEmailToken(ctx, u.ID, TokenVerify, time.Hour)
+	tok, err := s.IssueEmailToken(ctx, u.ID, TokenVerify, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.VerifyEmail(ctx, old); !errors.Is(err, ErrNotFound) {
+		t.Fatal("an earlier link still works")
+	}
+	if _, err := s.VerifyEmail(ctx, "forged"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("forged token accepted")
+	}
+	got, err := s.VerifyEmail(ctx, tok)
+	if err != nil || got.EmailVerifiedAt == nil {
+		t.Fatalf("verify: %+v %v", got, err)
+	}
+	if _, err := s.VerifyEmail(ctx, tok); !errors.Is(err, ErrNotFound) {
+		t.Fatal("token used twice")
+	}
+	if _, err := s.ResetPassword(ctx, tok, "h"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("verify token accepted for reset")
+	}
+
+	sess, _, _ := s.CreateSession(ctx, u.ID)
+	expired, _ := s.IssueEmailToken(ctx, u.ID, TokenReset, -time.Minute)
+	if _, err := s.ResetPassword(ctx, expired, "h"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("expired token accepted")
+	}
+	reset, _ := s.IssueEmailToken(ctx, u.ID, TokenReset, time.Hour)
+	got, err = s.ResetPassword(ctx, reset, "new-hash")
+	if err != nil || got.PasswordHash == nil || *got.PasswordHash != "new-hash" {
+		t.Fatalf("reset: %+v %v", got, err)
+	}
+	if _, err := s.SessionByToken(ctx, sess); !errors.Is(err, ErrNotFound) {
+		t.Fatal("session survived the password reset")
+	}
+}
+
+func TestYandexTakesOverUnconfirmedAccount(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	email := uniqueEmail()
+	squatter, _ := s.CreateUser(ctx, email, "Чужой", "attacker-hash") // new accounts start unconfirmed
+	sess, _, _ := s.CreateSession(ctx, squatter.ID)
+	u, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email, "Владелец")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.ID != squatter.ID || u.PasswordHash != nil || u.EmailVerifiedAt == nil {
+		t.Fatalf("takeover: %+v", u)
+	}
+	if _, err := s.SessionByToken(ctx, sess); !errors.Is(err, ErrNotFound) {
+		t.Fatal("the squatter's session survived")
+	}
+
+	// A confirmed account is linked as it is.
+	email2 := uniqueEmail()
+	owner, _ := s.CreateUser(ctx, email2, "Анна", "hash")
+	_, _ = s.DB.Exec(ctx, `UPDATE users SET email_verified_at = now() WHERE id = $1`, owner.ID)
+	keep, _, _ := s.CreateSession(ctx, owner.ID)
+	u, err = s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), email2, "Анна")
+	if err != nil || u.ID != owner.ID || u.PasswordHash == nil {
+		t.Fatalf("link: %+v %v", u, err)
+	}
+	if _, err := s.SessionByToken(ctx, keep); err != nil {
+		t.Fatal("linking a confirmed account ended its sessions")
+	}
+
+	// A new Yandex user is confirmed and has accepted the terms.
+	n, err := s.UpsertYandexUser(ctx, "ya-"+uuid.NewString(), uniqueEmail(), "Новый")
+	if err != nil || n.EmailVerifiedAt == nil {
+		t.Fatalf("new: %+v %v", n, err)
+	}
+}
+
+func TestDeleteAccountRemovesEverything(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	_, _ = s.CreateParty(ctx, u.ID, "person", "Карточка", map[string]string{"passport": "4510 1"})
+	_, _ = s.CreateDocument(ctx, u.ID, "trudovoy", 1, "Документ", nil, nil)
+	_, _, _ = s.CreateSession(ctx, u.ID)
+	_, _ = s.IssueEmailToken(ctx, u.ID, TokenVerify, time.Hour)
+	_, _, _ = s.TakeDaily(ctx, "user:"+u.ID.String(), "ai", 10)
+	if err := s.DeleteAccount(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	_ = s.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM users WHERE id = $1) + (SELECT count(*) FROM parties WHERE owner_id = $1) +
+		(SELECT count(*) FROM documents WHERE owner_id = $1) + (SELECT count(*) FROM sessions WHERE user_id = $1) +
+		(SELECT count(*) FROM email_tokens WHERE user_id = $1) + (SELECT count(*) FROM usage_counters WHERE subject = 'user:' || $1::text)`, u.ID).Scan(&left)
+	if left != 0 {
+		t.Fatalf("%d rows left", left)
+	}
+	if err := s.DeleteAccount(ctx, u.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+}
+
+func TestCleanup(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	live, _, _ := s.CreateSession(ctx, u.ID)
+	dead, _, _ := s.CreateSession(ctx, u.ID)
+	_, _ = s.DB.Exec(ctx, `UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE token_hash = sha256($1::bytea)`, []byte(dead))
+	_, _ = s.DB.Exec(ctx, `INSERT INTO usage_counters (subject, kind, day, count) VALUES ($1, 'ai', current_date - 120, 3)`, "user:"+u.ID.String())
+	r, err := s.Cleanup(ctx)
+	if err != nil || r.Sessions < 1 || r.Counters < 1 {
+		t.Fatalf("cleanup: %+v %v", r, err)
+	}
+	if _, err := s.SessionByToken(ctx, live); err != nil {
+		t.Fatal("live session removed")
+	}
+}

@@ -9,6 +9,13 @@ TEST_DATABASE_URL ?= postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslm
 ifeq ($(strip $(MFA_KEY)),)
 MFA_KEY := ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE=
 endif
+# Local mail goes to Mailpit (http://localhost:8025). Servers set their own SMTP_*.
+ifeq ($(strip $(SMTP_HOST)),)
+SMTP_HOST := localhost
+SMTP_PORT := 1025
+SMTP_TLS := none
+SMTP_FROM := договор.ai <no-reply@dogovor.local>
+endif
 # Development-only key for documents and cards at rest. Servers set their own DATA_KEY.
 ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
@@ -54,7 +61,7 @@ dev: ports-free db
 	wait
 
 db:
-	$(COMPOSE) up -d --wait postgres
+	$(COMPOSE) up -d --wait postgres mailpit
 
 ## up: run the whole stack in containers
 up:

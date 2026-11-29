@@ -22,7 +22,7 @@ func TestRegisterLoginLogout(t *testing.T) {
 	if me.User == nil || me.User.Email != email {
 		t.Fatalf("me after register: %+v", me)
 	}
-	if r := c.do("POST", "/auth/register", map[string]string{"email": email, "password": "надёжный-пароль"}); r.Code != 409 {
+	if r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": "надёжный-пароль", "consent": true}); r.Code != 409 {
 		t.Fatalf("duplicate: %d", r.Code)
 	}
 	if r := c.do("POST", "/auth/logout", nil); r.Code != 204 {

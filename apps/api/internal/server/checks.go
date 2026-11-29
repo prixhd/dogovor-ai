@@ -248,7 +248,7 @@ var digitsRe = regexp.MustCompile(`^[0-9]{1,3}$`)
 // checkTable downloads the risks of a check as a DOCX table.
 func (s *Server) checkTable(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.docID(w, r)
-	if !ok {
+	if !ok || !requireVerified(w, r) {
 		return
 	}
 	doc, err := s.Store.GetDocument(r.Context(), sessionFrom(r).User.ID, id)

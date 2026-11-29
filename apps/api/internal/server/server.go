@@ -15,6 +15,7 @@ import (
 
 	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/mfa"
 	"github.com/dogovor-ai/api/internal/seal"
 	"github.com/dogovor-ai/api/internal/store"
@@ -36,6 +37,8 @@ type Server struct {
 	AI      AI
 	// MFA seals staff TOTP secrets.
 	MFA *mfa.Sealer
+	// Mailer sends confirmation and password-reset emails (nil: not configured).
+	Mailer mail.Mailer
 }
 
 // Router builds the chi router with all routes.
@@ -75,6 +78,9 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/register", s.register)
 		r.Post("/auth/login", s.login)
 		r.Post("/auth/logout", s.logout)
+		r.Post("/auth/verify", s.verifyEmail)
+		r.Post("/auth/password/forgot", s.forgotPassword)
+		r.Post("/auth/password/reset", s.resetPassword)
 		r.Get("/auth/yandex/start", s.yandexStart)
 		r.Get("/auth/yandex/callback", s.yandexCallback)
 		r.Group(func(r chi.Router) {
@@ -95,6 +101,9 @@ func (s *Server) Router() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)
+			r.Post("/auth/verify/resend", s.resendVerification)
+			r.Post("/auth/logout-all", s.logoutEverywhere)
+			r.Delete("/auth/account", s.deleteAccount)
 			r.Post("/ai/draft", s.aiDraft)
 			r.Post("/checks", s.createCheck)
 			r.Patch("/documents/{id}/check", s.setCheckDecisions)
@@ -184,6 +193,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if cfg.CookieSecure && cfg.MFAKey == mfa.DevKey {
 		return nil, errors.New("MFA_KEY is the development key from the Makefile; set your own (openssl rand -base64 32)")
 	}
+	mailer, err := newMailer(cfg)
+	if err != nil {
+		return nil, err
+	}
 	box, err := dataCipher(cfg)
 	if err != nil {
 		return nil, err
@@ -212,7 +225,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
-	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer}
+	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer}
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}

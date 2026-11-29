@@ -53,13 +53,15 @@ type User struct {
 	Role         Role       `json:"role"`
 	BlockedAt    *time.Time `json:"blockedAt,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
+	// EmailVerifiedAt is when the address was confirmed (nil: not yet).
+	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
 }
 
-const userCols = "id, email, name, password_hash, role, blocked_at, created_at"
+const userCols = "id, email, name, password_hash, role, blocked_at, created_at, email_verified_at"
 
 func scanUser(r pgx.Row) (User, error) {
 	var u User
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt)
+	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.EmailVerifiedAt)
 	return u, notFound(err)
 }
 
@@ -69,7 +71,7 @@ func NormalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(
 // CreateUser inserts a password user.
 func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (User, error) {
 	u, err := scanUser(s.DB.QueryRow(ctx,
-		`INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4) RETURNING `+userCols,
+		`INSERT INTO users (id, email, name, password_hash, terms_accepted_at) VALUES ($1, $2, $3, $4, now()) RETURNING `+userCols,
 		newID(), NormalizeEmail(email), strings.TrimSpace(name), hash))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -89,19 +91,43 @@ func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name stri
 	if u, err := scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE yandex_id = $1`, yandexID)); err == nil {
 		return u, nil
 	}
-	// Link to an existing email account (Yandex verifies email ownership).
 	if email != "" {
-		u, err := scanUser(s.DB.QueryRow(ctx,
-			`UPDATE users SET yandex_id = $1 WHERE email = $2 AND yandex_id IS NULL RETURNING `+userCols, yandexID, email))
+		var u User
+		err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+			cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE email = $1 AND yandex_id IS NULL FOR UPDATE`, email))
+			if err != nil {
+				return err
+			}
+			if cur.EmailVerifiedAt != nil {
+				// A confirmed account: Yandex proves the same owner.
+				u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2 WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID))
+				return err
+			}
+			// Someone registered this address without confirming it. The real
+			// owner (proved by Yandex) takes the account over: the unknown
+			// password and every session of that registration stop working.
+			if u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2, password_hash = NULL, email_verified_at = now()
+				WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, cur.ID); err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, cur.ID)
+			return err
+		})
 		if err == nil {
 			return u, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return User{}, err
 		}
 	}
 	if email == "" {
 		email = "yandex-" + yandexID + "@users.dogovor.ai"
 	}
 	return scanUser(s.DB.QueryRow(ctx,
-		`INSERT INTO users (id, email, name, yandex_id) VALUES ($1, $2, $3, $4) RETURNING `+userCols,
+		`INSERT INTO users (id, email, name, yandex_id, email_verified_at, terms_accepted_at) VALUES ($1, $2, $3, $4, now(), now()) RETURNING `+userCols,
 		newID(), email, name, yandexID))
 }
 
@@ -133,11 +159,11 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 // SessionByToken resolves a raw token to its user.
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token, s.token_hash, s.mfa_at,
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at, s.csrf_token, s.token_hash, s.mfa_at,
 		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled)
+		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled)
 	return sess, notFound(err)
 }
 

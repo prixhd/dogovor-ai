@@ -39,6 +39,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	go srv.RunCleanup(ctx)
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           srv.Router(),

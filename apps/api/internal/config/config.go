@@ -28,11 +28,13 @@ type Config struct {
 	// MFAKey encrypts staff TOTP secrets: 32 bytes, base64.
 	MFAKey string
 	// DataKey encrypts documents and cards at rest: 32 bytes, base64.
-	DataKey         string
-	AIGuestLimit    int
-	AIUserLimit     int
-	AIGlobalLimit   int
-	RegisterPerHour int
+	DataKey string
+	// SMTP relay for confirmation and password-reset emails.
+	SMTPHost, SMTPPort, SMTPUser, SMTPPassword, SMTPFrom, SMTPTLS string
+	AIGuestLimit                                                  int
+	AIUserLimit                                                   int
+	AIGlobalLimit                                                 int
+	RegisterPerHour                                               int
 }
 
 // Load reads configuration from the environment with sane local defaults.
@@ -57,6 +59,12 @@ func Load() Config {
 		YandexClientSecret: os.Getenv("YANDEX_CLIENT_SECRET"),
 		MFAKey:             os.Getenv("MFA_KEY"),
 		DataKey:            os.Getenv("DATA_KEY"),
+		SMTPHost:           env("SMTP_HOST", ""),
+		SMTPPort:           env("SMTP_PORT", "587"),
+		SMTPUser:           os.Getenv("SMTP_USER"),
+		SMTPPassword:       os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:           env("SMTP_FROM", ""),
+		SMTPTLS:            env("SMTP_TLS", "starttls"),
 		AIGuestLimit:       envInt("AI_DAILY_GUEST_LIMIT", 5),
 		AIUserLimit:        envInt("AI_DAILY_USER_LIMIT", 30),
 		AIGlobalLimit:      envInt("AI_DAILY_GLOBAL_LIMIT", 500),

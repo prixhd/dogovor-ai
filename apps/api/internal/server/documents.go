@@ -201,7 +201,7 @@ func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.docID(w, r)
-	if !ok {
+	if !ok || !requireVerified(w, r) {
 		return
 	}
 	doc, err := s.Store.GetDocument(r.Context(), sessionFrom(r).User.ID, id)
