@@ -37,6 +37,8 @@ var ErrBlocked = errors.New("blocked")
 type UserRow struct {
 	User
 	Documents int `json:"documents"`
+	// MFA is true when the second factor is enabled.
+	MFA bool `json:"mfa"`
 }
 
 // likePattern escapes LIKE wildcards so the search is literal.
@@ -55,7 +57,8 @@ func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]U
 		return nil, 0, err
 	}
 	rows, err := s.DB.Query(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at,
-		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id)
+		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id),
+		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
 		FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'
 		ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, pat, limit, offset)
 	if err != nil {
@@ -63,7 +66,7 @@ func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]U
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UserRow, error) {
 		var u UserRow
-		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.Documents)
+		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.Documents, &u.MFA)
 		return u, err
 	})
 	return out, total, err

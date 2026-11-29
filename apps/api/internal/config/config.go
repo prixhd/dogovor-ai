@@ -25,10 +25,12 @@ type Config struct {
 	OpenRouterModel    string
 	YandexClientID     string
 	YandexClientSecret string
-	AIGuestLimit       int
-	AIUserLimit        int
-	AIGlobalLimit      int
-	RegisterPerHour    int
+	// MFAKey encrypts staff TOTP secrets: 32 bytes, base64.
+	MFAKey          string
+	AIGuestLimit    int
+	AIUserLimit     int
+	AIGlobalLimit   int
+	RegisterPerHour int
 }
 
 // Load reads configuration from the environment with sane local defaults.
@@ -51,6 +53,7 @@ func Load() Config {
 		OpenRouterModel:    os.Getenv("OPENROUTER_MODEL"),
 		YandexClientID:     os.Getenv("YANDEX_CLIENT_ID"),
 		YandexClientSecret: os.Getenv("YANDEX_CLIENT_SECRET"),
+		MFAKey:             os.Getenv("MFA_KEY"),
 		AIGuestLimit:       envInt("AI_DAILY_GUEST_LIMIT", 5),
 		AIUserLimit:        envInt("AI_DAILY_USER_LIMIT", 30),
 		AIGlobalLimit:      envInt("AI_DAILY_GLOBAL_LIMIT", 500),

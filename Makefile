@@ -5,6 +5,10 @@ export
 COMPOSE := docker compose -f infra/docker-compose.yml
 # Integration tests use their own database (never the app's): see testutil.
 TEST_DATABASE_URL ?= postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslmode=disable
+# Development-only key for staff 2FA secrets. Servers set their own MFA_KEY in .env.
+ifeq ($(strip $(MFA_KEY)),)
+MFA_KEY := ZGV2LW9ubHkta2V5LW5ldmVyLXVzZS1pbi1wcm9kISE=
+endif
 
 .PHONY: admin dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 

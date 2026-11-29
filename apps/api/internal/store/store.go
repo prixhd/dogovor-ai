@@ -110,6 +110,10 @@ const SessionTTL = 30 * 24 * time.Hour
 type Session struct {
 	User User
 	CSRF string
+	// TokenHash identifies the session row.
+	TokenHash []byte
+	// MFAAt is when the second factor was confirmed in this session.
+	MFAAt *time.Time
 }
 
 // CreateSession issues a new session and returns the raw token and CSRF token.
@@ -123,10 +127,10 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 // SessionByToken resolves a raw token to its user.
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token, s.token_hash, s.mfa_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF)
+		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt)
 	return sess, notFound(err)
 }
 

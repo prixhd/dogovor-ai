@@ -18,6 +18,7 @@ import (
 
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/config"
+	"github.com/dogovor-ai/api/internal/mfa"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/testutil"
 )
@@ -28,7 +29,7 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	pool := testutil.DB(t)
 	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10,
 		KnowledgeDir: filepath.Join("..", "..", "..", "..", "knowledge")}
-	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex}
+	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t)}
 	s.Templates = NewTemplateService(s.Store, s.Log)
 	if _, err := s.Templates.Seed(context.Background(), repoTemplates); err != nil {
 		t.Fatal(err)
@@ -120,4 +121,16 @@ func (c *client) register() string {
 		c.t.Fatalf("register: %d %s", r.Code, r.Body)
 	}
 	return email
+}
+
+// testMFAKey is a fixed key for tests only.
+const testMFAKey = "dGVzdC1vbmx5LWtleS1mb3ItMmZhLXRlc3RzLTMyYiE="
+
+func testSealer(t *testing.T) *mfa.Sealer {
+	t.Helper()
+	sl, err := mfa.NewSealer(testMFAKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sl
 }

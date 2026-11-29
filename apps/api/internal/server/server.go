@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/mfa"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
 	"github.com/dogovor-ai/api/internal/uploads"
@@ -30,6 +32,8 @@ type Server struct {
 	// Uploads overrides the local uploads folder (tests, S3 later).
 	Uploads uploads.Storage
 	AI      AI
+	// MFA seals staff TOTP secrets.
+	MFA *mfa.Sealer
 }
 
 // Router builds the chi router with all routes.
@@ -145,6 +149,10 @@ func (s *Server) Router() http.Handler {
 func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, error) {
 	st := store.New(pool)
 	ts := NewTemplateService(st, log)
+	sealer, err := mfa.NewSealer(cfg.MFAKey)
+	if err != nil {
+		return nil, fmt.Errorf("%w (generate one: openssl rand -base64 32)", err)
+	}
 	ctx := context.Background()
 	seeded, err := ts.Seed(ctx, cfg.TemplatesDir)
 	if err != nil {
@@ -154,7 +162,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		return nil, err
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
-	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex}
+	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer}
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}
