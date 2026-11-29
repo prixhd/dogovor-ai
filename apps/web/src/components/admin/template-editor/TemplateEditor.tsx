@@ -156,7 +156,8 @@ export function TemplateEditor({ slug }: { slug: string }) {
   const publish = () =>
     run("publish", async () => {
       setConfirmPublish(false);
-      await api(`/admin/templates/${slug}/publish`, { method: "POST", json: { version: selected } });
+      // The unreviewed case is confirmed in a dialog first; the API requires the flag.
+      await api(`/admin/templates/${slug}/publish`, { method: "POST", json: { version: selected, confirmUnreviewed: selectedInfo?.status !== "reviewed" } });
       await load(true);
     }, `Опубликована версия ${selected}`);
   const unpublish = () =>

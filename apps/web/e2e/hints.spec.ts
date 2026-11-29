@@ -29,7 +29,7 @@ test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, brow
     const saved = await page.request.post(`/api/admin/templates/${copySlug}/versions`, { data: { source: withHint, baseVersion: 1 }, headers });
     expect(saved.status()).toBe(201);
     const version = (await saved.json()).version.version;
-    expect((await page.request.post(`/api/admin/templates/${copySlug}/publish`, { data: { version }, headers })).status()).toBe(200);
+    expect((await page.request.post(`/api/admin/templates/${copySlug}/publish`, { data: { version, confirmUnreviewed: true }, headers })).status()).toBe(200);
     published = true;
 
     await page.goto(`/c/${copySlug}`);

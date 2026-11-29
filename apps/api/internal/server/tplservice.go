@@ -48,7 +48,8 @@ func (ts *TemplateService) Seed(ctx context.Context, dir string) (int, error) {
 		if err != nil {
 			return n, fmt.Errorf("%s: %w", filepath.Base(p), err)
 		}
-		created, err := ts.st.SeedTemplate(ctx, t.Slug, string(raw), t.Status == "reviewed")
+		// Seeding never marks a template «проверено»: only a lawyer does, in the admin.
+		created, err := ts.st.SeedTemplate(ctx, t.Slug, string(raw), false)
 		if err != nil {
 			return n, err
 		}

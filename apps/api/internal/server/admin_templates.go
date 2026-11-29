@@ -308,6 +308,9 @@ func (s *Server) adminTemplatePublish(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	var req struct {
 		Version int `json:"version"`
+		// ConfirmUnreviewed must be set to publish a version the lawyer has
+		// not marked «проверено» (owner decision 2026-11-29).
+		ConfirmUnreviewed bool `json:"confirmUnreviewed"`
 	}
 	if err := httpx.Decode(w, r, &req); err != nil || req.Version < 1 {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите версию")
@@ -321,6 +324,11 @@ func (s *Server) adminTemplatePublish(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnprocessableEntity, "invalid_template", "В этой версии есть ошибки, опубликовать её нельзя")
 		return
 	}
+	unreviewed := tv.Status != store.TplReviewed
+	if unreviewed && !req.ConfirmUnreviewed {
+		httpx.Error(w, http.StatusConflict, "unreviewed", "Эта версия не проверена юристом. Подтвердите публикацию с пометкой «черновик»")
+		return
+	}
 	if s.storeErr(w, s.Store.PublishTemplateVersion(r.Context(), slug, req.Version), "Версия не найдена") {
 		return
 	}
@@ -329,7 +337,11 @@ func (s *Server) adminTemplatePublish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.logAudit(r, "template.publish", slug, map[string]any{"version": req.Version})
+	details := map[string]any{"version": req.Version}
+	if unreviewed {
+		details["unreviewed"] = true
+	}
+	s.logAudit(r, "template.publish", slug, details)
 	httpx.JSON(w, http.StatusOK, map[string]any{"publishedVersion": req.Version})
 }
 

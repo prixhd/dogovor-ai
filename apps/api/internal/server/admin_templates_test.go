@@ -305,3 +305,34 @@ func TestCheckIsRateLimited(t *testing.T) {
 		t.Fatalf("check must be rate limited, last status %d", last)
 	}
 }
+
+// Owner decision (checkpoint F4): an unreviewed version may be published, but
+// only with an explicit confirmation that is recorded in the audit log.
+func TestPublishUnreviewedNeedsConfirmation(t *testing.T) {
+	ts, s := newTestServer(t)
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	slug := "unrev-" + uuid.NewString()[:8]
+	if r := admin.do("POST", "/admin/templates/zaym/duplicate", map[string]string{"slug": slug}); r.Code != 201 {
+		t.Fatalf("duplicate: %d %s", r.Code, r.Body)
+	}
+	t.Cleanup(func() { admin.do("POST", "/admin/templates/"+slug+"/unpublish", nil) })
+	r := admin.do("POST", "/admin/templates/"+slug+"/publish", map[string]any{"version": 1})
+	if r.Code != 409 || !strings.Contains(r.Body, "unreviewed") {
+		t.Fatalf("unreviewed publish without confirmation: %d %s", r.Code, r.Body)
+	}
+	if r := admin.do("POST", "/admin/templates/"+slug+"/publish", map[string]any{"version": 1, "confirmUnreviewed": true}); r.Code != 200 {
+		t.Fatalf("confirmed publish: %d %s", r.Code, r.Body)
+	}
+	var audit struct {
+		Entries []struct {
+			Action, Target string
+			Details        map[string]any
+		}
+	}
+	admin.do("GET", "/admin/audit", nil).JSON(t, &audit)
+	e := audit.Entries[0]
+	if e.Action != "template.publish" || e.Target != slug || e.Details["unreviewed"] != true {
+		t.Fatalf("audit must record the unreviewed publish: %+v", e)
+	}
+}

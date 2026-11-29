@@ -12,7 +12,6 @@ type Config struct {
 	Addr               string
 	AppURL             string
 	DatabaseURL        string
-	SessionSecret      string
 	TemplatesDir       string
 	KnowledgeDir       string
 	UploadsDir         string
@@ -39,7 +38,6 @@ func Load() Config {
 		Addr:               env("API_ADDR", ":8080"),
 		AppURL:             appURL,
 		DatabaseURL:        env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
-		SessionSecret:      env("SESSION_SECRET", "change-me"),
 		TemplatesDir:       env("TEMPLATES_DIR", "../../templates"),
 		KnowledgeDir:       env("KNOWLEDGE_DIR", "../../knowledge"),
 		UploadsDir:         env("UPLOADS_DIR", "../../uploads"),
