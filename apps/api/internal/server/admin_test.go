@@ -15,8 +15,19 @@ var adminRoutes = []struct{ method, path string }{
 	{"GET", "/admin/audit"},
 }
 
-// asRole registers a client and gives it the role; returns client and user id.
+// asRole registers a client and gives it the role; staff also enrol in 2FA
+// and confirm it in this session. Returns email and user id.
 func asRole(t *testing.T, s *Server, c *client, role store.Role) (string, string) {
+	t.Helper()
+	email, id := asRoleNoMFA(t, s, c, role)
+	if role != store.RoleUser {
+		enrolMFA(t, c)
+	}
+	return email, id
+}
+
+// asRoleNoMFA gives the role without enrolling the second factor.
+func asRoleNoMFA(t *testing.T, s *Server, c *client, role store.Role) (string, string) {
 	t.Helper()
 	email := c.register()
 	u, err := s.Store.UserByEmail(context.Background(), email)

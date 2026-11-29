@@ -114,6 +114,8 @@ type Session struct {
 	TokenHash []byte
 	// MFAAt is when the second factor was confirmed in this session.
 	MFAAt *time.Time
+	// MFAEnrolled is true when the user has an enabled second factor.
+	MFAEnrolled bool
 }
 
 // CreateSession issues a new session and returns the raw token and CSRF token.
@@ -127,10 +129,11 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 // SessionByToken resolves a raw token to its user.
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token, s.token_hash, s.mfa_at
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, s.csrf_token, s.token_hash, s.mfa_at,
+		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt)
+		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled)
 	return sess, notFound(err)
 }
 

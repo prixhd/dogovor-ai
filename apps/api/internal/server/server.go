@@ -73,6 +73,14 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/logout", s.logout)
 		r.Get("/auth/yandex/start", s.yandexStart)
 		r.Get("/auth/yandex/callback", s.yandexCallback)
+		r.Group(func(r chi.Router) {
+			r.Use(requireStaff)
+			r.Get("/auth/mfa", s.mfaStatus)
+			r.Post("/auth/mfa/setup", s.mfaSetup)
+			r.Post("/auth/mfa/enable", s.mfaEnable)
+			r.Post("/auth/mfa/verify", s.mfaVerify)
+			r.Post("/auth/mfa/backup-codes", s.mfaBackupCodes)
+		})
 
 		r.Get("/ai/quota", s.aiQuota)
 		r.Post("/calc/395", s.calc395)
@@ -109,6 +117,7 @@ func (s *Server) Router() http.Handler {
 				r.Use(requireRole(store.RoleAdmin))
 				r.Get("/users", s.adminListUsers)
 				r.Patch("/users/{id}", s.adminUpdateUser)
+				r.Post("/users/{id}/mfa-reset", s.adminResetMFA)
 				r.Get("/stats", s.adminStats)
 				r.Get("/audit", s.adminAudit)
 				r.Get("/key-rates", s.adminKeyRates)

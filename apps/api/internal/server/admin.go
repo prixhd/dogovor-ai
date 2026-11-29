@@ -20,10 +20,19 @@ func requireRole(roles ...store.Role) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if sess := sessionFrom(r); sess != nil {
 				for _, role := range roles {
-					if sess.User.Role == role {
-						next.ServeHTTP(w, r)
+					if sess.User.Role != role {
+						continue
+					}
+					// Staff reach the admin area only after confirming the
+					// second factor in this session (any sign-in path).
+					if !mfaFreshIn(sess) {
+						httpx.JSON(w, http.StatusForbidden, map[string]any{
+							"error": "mfa_required", "message": "Подтвердите вход кодом из приложения", "enrolled": sess.MFAEnrolled,
+						})
 						return
 					}
+					next.ServeHTTP(w, r)
+					return
 				}
 			}
 			httpx.Error(w, http.StatusNotFound, "not_found", "Страница не найдена")
