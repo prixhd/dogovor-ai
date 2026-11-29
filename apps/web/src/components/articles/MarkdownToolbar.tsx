@@ -28,10 +28,13 @@ export function MarkdownToolbar({ target, value, onChange }: { target: React.Ref
   const file = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const apply = (kind: FormatKind, url?: string) => {
+    // Read the live text from the field: an image is inserted after an async
+    // upload, when the `value` captured at click time may already be stale.
     const el = target.current;
-    const start = el?.selectionStart ?? value.length;
-    const end = el?.selectionEnd ?? value.length;
-    const r = wrapSelection(value, start, end, kind, url);
+    const current = el?.value ?? value;
+    const start = el?.selectionStart ?? current.length;
+    const end = el?.selectionEnd ?? current.length;
+    const r = wrapSelection(current, start, end, kind, url);
     onChange(r.text);
     requestAnimationFrame(() => {
       el?.focus();

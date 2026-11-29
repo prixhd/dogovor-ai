@@ -34,15 +34,24 @@ export function ArticleEditor({ id }: { id: string }) {
   const body = useRef<HTMLTextAreaElement>(null);
   const cover = useRef<HTMLInputElement>(null);
 
+  // Load once per article. A response from a superseded run (React runs
+  // effects twice in development) must not overwrite what the editor typed.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   useEffect(() => {
+    let cancelled = false;
     api<{ article: Article }>(`/admin/articles/${id}`)
       .then(({ article }) => {
+        if (cancelled) return;
         setA(article);
         setTags(article.tags.join(", "));
       })
-      .catch(() => toast("Статья не найдена", "error"));
-    api<{ templates: Tpl[] }>("/templates").then((r) => setTemplates(r.templates)).catch(() => {});
-  }, [id, toast]);
+      .catch(() => !cancelled && toastRef.current("Статья не найдена", "error"));
+    api<{ templates: Tpl[] }>("/templates").then((r) => !cancelled && setTemplates(r.templates)).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   useEffect(() => {
     if (tab !== "preview" || !a) return;
@@ -60,7 +69,8 @@ export function ArticleEditor({ id }: { id: string }) {
   const save = async (): Promise<boolean> => {
     setBusy("save");
     try {
-      const fields = { ...a, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) };
+      // Only the editable fields: the API refuses unknown ones.
+      const fields = { title: a.title, slug: a.slug, body: a.body, cover: a.cover, seoTitle: a.seoTitle, seoDescription: a.seoDescription, templates: a.templates, tags: tags.split(",").map((t) => t.trim()).filter(Boolean) };
       const r = await api<{ article: Article }>(`/admin/articles/${id}`, { method: "PUT", json: fields });
       setA(r.article);
       setTags(r.article.tags.join(", "));
@@ -128,7 +138,7 @@ export function ArticleEditor({ id }: { id: string }) {
       <div className="grid gap-6 p-5 sm:p-8 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm font-medium">Заголовок<input value={a.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} className={cn(field, "font-normal")} /></label>
-          <div role="tablist" aria-label="Текст статьи" className="flex gap-1 self-start rounded-full border border-line bg-surface p-1">
+          <div role="tablist" aria-label="Вид текста" className="flex gap-1 self-start rounded-full border border-line bg-surface p-1">
             {(["text", "preview"] as const).map((k) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-9 rounded-full px-4 text-sm font-medium", tab === k ? "bg-ai-strong text-surface" : "text-text-2 hover:text-text")}>{k === "text" ? "Текст" : "Предпросмотр"}</button>
             ))}
