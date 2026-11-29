@@ -26,28 +26,15 @@ test("catalog: «Не нашли нужный документ?» leads to the A
   await page.getByLabel("Поиск документа").fill("аренда");
   await expect(page.getByTestId("draft-with-ai")).toHaveAttribute("href", /mode=draft&q=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0$/);
   await page.getByLabel("Поиск документа").fill("аренда самолёта & экипажа");
-  const quota = page.getByTestId("ai-quota");
   await page.getByTestId("draft-with-ai").click();
 
-  await expect(page.getByTestId("draft-mode")).toBeVisible();
-  const input = page.locator("#ai-chat-input");
-  await expect(input).toHaveValue(/«аренда самолёта & экипажа»/);
-  await expect(input).toBeFocused();
-  await expect(input).toHaveAttribute("aria-describedby", "draft-mode-note");
-  await expect(page).toHaveURL(/\/ai$/);
-  // Prefill only: no chat request, no error, the quota is untouched.
-  await expect(quota).toBeVisible();
-  const before = await quota.textContent();
+  // The AI section opens on «Составить документ»; a guest is asked to sign in
+  // (the document is saved in the cabinet), and nothing is sent to the model.
+  await expect(page.getByRole("tab", { name: "Составить документ" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("draft-login")).toBeVisible();
+  await expect(page.getByTestId("draft-login").getByRole("link", { name: "Войти" })).toHaveAttribute("href", /next=%2Fai%3Fmode%3Ddraft/);
+  await expect(page).toHaveURL(/\/ai\?mode=draft$/);
   await page.waitForTimeout(500);
-  expect(chatRequests).toBe(0);
-  // The chat error is a <p role="alert">; Next's route announcer is an alert too, so scope to <p>.
-  await expect(page.locator('p[role="alert"]')).toHaveCount(0);
-  await expect(quota).toHaveText(before!);
-
-  // A reload opens the plain section: the prefill is not repeated.
-  await page.reload();
-  await expect(page.getByTestId("draft-mode")).toHaveCount(0);
-  await expect(input).toHaveValue("");
   expect(chatRequests).toBe(0);
 });
 
