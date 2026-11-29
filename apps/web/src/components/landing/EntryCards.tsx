@@ -52,22 +52,22 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
       </section>
 
       {/* AI */}
-      <section data-testid="entry-ai" aria-labelledby="entry-ai-title" className="flex flex-col gap-4 rounded-3xl bg-ink-block p-5 text-[#eceef2] shadow-soft sm:p-6">
+      <section data-testid="entry-ai" aria-labelledby="entry-ai-title" className="flex flex-col gap-4 rounded-3xl border border-ai/25 bg-ai-soft/60 p-5 shadow-soft sm:p-6">
         <header className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-[#4f6bff] text-white"><Sparkles className="size-5" /></span>
+          <span className="grid size-10 place-items-center rounded-xl bg-ai-strong text-surface"><Sparkles className="size-5" /></span>
           <h2 id="entry-ai-title" className="font-display text-lg font-bold">ИИ-помощник</h2>
         </header>
         <form onSubmit={(e) => { e.preventDefault(); router.push(aiQuestionHref(ask)); }} className="flex flex-col gap-2">
           <label htmlFor="hero-ai" className="sr-only">Вопрос ИИ-помощнику</label>
-          <textarea id="hero-ai" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} maxLength={1000} placeholder="Задайте вопрос по ТК или ГК РФ" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); router.push(aiQuestionHref(ask)); } }} className="resize-none rounded-2xl bg-white/10 px-4 py-3 text-[15px] text-white outline-none placeholder:text-white/45 focus:ring-2 focus:ring-[#8fa2ff]/60" />
-          <button type="submit" className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#4f6bff] text-sm font-semibold text-white hover:brightness-110">Спросить ИИ <ArrowRight className="size-4" /></button>
+          <textarea id="hero-ai" value={ask} onChange={(e) => setAsk(e.target.value)} rows={2} maxLength={1000} placeholder="Задайте вопрос по ТК или ГК РФ" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); router.push(aiQuestionHref(ask)); } }} className="resize-none rounded-2xl border border-line bg-surface px-4 py-3 text-[15px] text-text outline-none placeholder:text-text-2 focus:border-ai focus:ring-4 focus:ring-ai/15" />
+          <button type="submit" className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-ai-strong text-sm font-semibold text-surface hover:brightness-110">Спросить ИИ <ArrowRight className="size-4" /></button>
         </form>
         <ul className="flex flex-col gap-1.5">
           {aiExamples.map((x) => (
-            <li key={x}><Link href={aiQuestionHref(x)} className="text-[13px] text-white/65 hover:text-white">{x}</Link></li>
+            <li key={x}><Link href={aiQuestionHref(x)} className="text-[13px] text-text-2 hover:text-ai-strong">{x}</Link></li>
           ))}
         </ul>
-        <p className="mt-auto text-xs text-white/60">Ответы со ссылками на статьи из базы норм</p>
+        <p className="mt-auto text-xs text-text-2">Ответы со ссылками на статьи из базы норм</p>
       </section>
 
       {/* Contract check */}

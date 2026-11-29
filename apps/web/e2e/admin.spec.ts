@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
 
 const password = "e2e-admin-password";
 const stamp = Date.now();
@@ -8,7 +8,7 @@ const userEmail = `e2e-user-${stamp}@example.test`;
 const adminEmail = `e2e-admin-${stamp}@example.test`;
 
 async function register(browser: Browser, email: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  const page = await newReadyPage(browser);
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill(password);

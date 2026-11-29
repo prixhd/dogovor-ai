@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, readyPage, test } from "./fixtures";
 
 const stamp = Date.now();
 const copySlug = `zaym-hint-${stamp}`;
@@ -72,7 +72,7 @@ test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, brow
     // Phone: a tap opens it, a tap outside closes it.
     const phone = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
     try {
-      const m = await phone.newPage();
+      const m = readyPage(await phone.newPage());
       await m.goto(`/c/${copySlug}`);
       await m.getByRole("tab", { name: "Документ" }).tap();
       const mSheet = m.getByRole("article", { name: "Предпросмотр документа" });

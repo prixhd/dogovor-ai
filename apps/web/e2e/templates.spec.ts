@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
 
 const password = "e2e-templates-password";
 const stamp = Date.now();
 const copySlug = `zaym-e2e-${stamp}`;
 
 async function staff(browser: Browser, email: string, role: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+  const page = await newReadyPage(browser);
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
   await page.getByLabel("Пароль").fill(password);

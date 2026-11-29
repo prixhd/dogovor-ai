@@ -114,7 +114,7 @@ export default async function Home() {
       </Topic>
 
       <Topic id="faq" num="03" title="Вопросы и ответы" kicker="Коротко о главном">
-        <div className="mx-auto flex max-w-3xl flex-col gap-3">
+        <div className="flex max-w-3xl flex-col gap-3">
           {faq.map(([q, a]) => (
             <details key={q} className="group rounded-2xl border border-line bg-surface px-6 shadow-soft open:shadow-lift">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("catalog: «Не нашли нужный документ?» leads to the AI draft mode with the search text", async ({ page }) => {
   // Any request to the chat endpoint would mean the prefill was sent.

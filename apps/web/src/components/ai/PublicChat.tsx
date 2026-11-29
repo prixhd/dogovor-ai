@@ -99,17 +99,17 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
 
   const out = quota?.remaining === 0;
   return (
-    <div className={cn("flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#16181d] text-[#eceef2] shadow-[0_30px_80px_rgba(79,107,255,.18)]", tall ? "h-[calc(100dvh-220px)] min-h-[480px]" : "h-[520px]")}>
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+    <div className={cn("flex flex-col overflow-hidden rounded-3xl border border-line bg-surface text-text shadow-lift", tall ? "h-[calc(100dvh-220px)] min-h-[480px]" : "h-[520px]")}>
+      <div className="flex items-center justify-between border-b border-line px-5 py-4">
         <div className="flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center rounded-full bg-[#4f6bff]"><Sparkles className="size-4 text-white" /></span>
+          <span className="grid size-8 place-items-center rounded-full bg-ai-strong text-surface"><Sparkles className="size-4" /></span>
           <div>
             <p className="text-sm font-semibold">Юридический ИИ-помощник</p>
-            <p className="text-xs text-white/50">ТК РФ · ГК РФ</p>
+            <p className="text-xs text-text-2">ТК РФ · ГК РФ</p>
           </div>
         </div>
         {quota && (
-          <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", out ? "bg-[#3a1f1d] text-[#ff9d93]" : "bg-white/10 text-white/80")} data-testid="ai-quota">
+          <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", out ? "bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]" : "bg-ai-soft text-ai-strong")} data-testid="ai-quota">
             Осталось {quota.remaining} из {quota.limit} бесплатных вопросов
           </span>
         )}
@@ -117,24 +117,24 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
       <div ref={scroller} className="flex-1 overflow-y-auto px-5 py-5">
         {items.length === 0 ? (
           <div className="flex h-full flex-col justify-end gap-2">
-            <p className="mb-2 text-sm text-white/50">Попробуйте спросить:</p>
+            <p className="mb-2 text-sm text-text-2">Попробуйте спросить:</p>
             {examples.map((e) => (
-              <button key={e} onClick={() => send(e)} disabled={busy || out} className="self-start rounded-2xl border border-white/10 px-4 py-2.5 text-left text-[15px] text-white/85 transition-colors hover:border-[#8fa2ff]/60 hover:bg-white/5 disabled:opacity-50">
+              <button key={e} onClick={() => send(e)} disabled={busy || out} className="self-start rounded-2xl border border-line px-4 py-2.5 text-left text-[15px] transition-colors hover:border-ai/60 hover:bg-ai-soft disabled:opacity-50">
                 {e}
               </button>
             ))}
           </div>
         ) : (
-          <ChatThread items={items} dark />
+          <ChatThread items={items} />
         )}
       </div>
-      {error && <p role="alert" className="mx-5 mb-2 rounded-xl bg-[#3a1f1d] px-3 py-2 text-sm text-[#ff9d93]">{error}</p>}
+      {error && <p role="alert" className="mx-5 mb-2 rounded-xl px-3 py-2 text-sm bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
         }}
-        className="flex items-end gap-2 border-t border-white/10 p-3"
+        className="flex items-end gap-2 border-t border-line p-3"
       >
         <label htmlFor="ai-chat-input" className="sr-only">Вопрос ИИ-помощнику</label>
         <textarea
@@ -154,9 +154,9 @@ export function PublicChat({ initialQuestion, initialDraft, inputDescribedBy, ta
           maxLength={1000}
           disabled={out}
           placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Задайте вопрос по ТК или ГК РФ"}
-          className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-white/5 px-4 py-2.5 text-[15px] text-white outline-none placeholder:text-white/40 focus:ring-2 focus:ring-[#8fa2ff]/50"
+          className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-surface-2 px-4 py-2.5 text-[15px] text-text outline-none placeholder:text-text-2 focus:ring-2 focus:ring-ai/40"
         />
-        <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#4f6bff] text-white transition hover:brightness-110 disabled:opacity-40">
+        <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-surface transition hover:brightness-110 disabled:opacity-40">
           <ArrowUp className="size-5" />
         </button>
       </form>

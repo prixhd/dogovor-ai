@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, newReadyPage, test, type Page } from "./fixtures";
 
 const email = `e2e-${Date.now()}@example.test`;
 const password = "e2e-demo-password";
@@ -96,8 +96,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await expect(page.getByRole("heading", { name: "ООО «Ромашка»" })).toBeVisible();
 
   // Another account cannot open this document.
-  const other = await browser.newContext();
-  const otherPage = await other.newPage();
+  const otherPage = await newReadyPage(browser);
+  const other = otherPage.context();
   await otherPage.goto("/register");
   await otherPage.getByLabel("Почта").fill(`other-${email}`);
   await otherPage.getByLabel("Пароль").fill(password);

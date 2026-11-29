@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",
   poweredByHeader: false,
+  // Dev only: keep compiled pages in memory. By default `next dev` keeps 5
+  // pages and drops idle ones after a minute, so the e2e suite (≈15 routes)
+  // kept recompiling pages mid-run and client navigations timed out.
+  onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 100 },
   // The browser talks to the Go API through the same origin, so session
   // cookies stay first-party and SameSite=Lax works.
   async rewrites() {
