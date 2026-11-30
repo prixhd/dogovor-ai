@@ -111,6 +111,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/ai/chat", s.aiChat)
 		r.Post("/ai/edit", s.aiEdit)
 		r.Post("/ai/extract", s.aiExtract)
+		r.Post("/ai/prefill", s.aiPrefill)
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)

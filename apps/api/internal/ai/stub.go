@@ -23,7 +23,11 @@ func (s Stub) Stream(ctx context.Context, req Request, onDelta func(string) erro
 	case TaskEdit:
 		out = stubEdit(req.Meta)
 	case TaskExtract:
-		out = stubExtract(lastUser(req))
+		if req.Meta["kind"] == "prefill" {
+			out = stubPrefill(lastUser(req), req.Meta["fields"])
+		} else {
+			out = stubExtract(lastUser(req))
+		}
 	case TaskCheck:
 		out = stubCheck(req.Meta)
 	case TaskDraft:
@@ -57,7 +61,11 @@ func lastUser(req Request) string {
 
 var normHeadRe = regexp.MustCompile(`(?m)^## (ТК|ГК) РФ, ст\. (\d+(?:\.\d+)?)\. (.+)\n((?:.+\n?)+)`)
 
-func stubChat(system, _ string) string {
+func stubChat(system, question string) string {
+	return stubAnswer(system) + stubDocMarker(system, question)
+}
+
+func stubAnswer(system string) string {
 	m := normHeadRe.FindAllStringSubmatch(system, 2)
 	if len(m) == 0 {
 		return "В нашей базе норм не нашлось статьи, которая прямо отвечает на этот вопрос, поэтому точный ответ не подтверждён. Сформулируйте вопрос иначе или проконсультируйтесь с юристом.\n\n(Демо-режим: ИИ-модель не подключена, ответ собран из базы норм.)"
@@ -74,6 +82,98 @@ func stubChat(system, _ string) string {
 		b += fmt.Sprintf(" Близкая норма: ст. %s %s РФ.", m[1][2], m[1][1])
 	}
 	return b + "\n\n(Демо-режим: ИИ-модель не подключена, ответ собран из базы норм.)"
+}
+
+var (
+	catalogRe     = regexp.MustCompile(`(?s)<catalog>\n(.*?)</catalog>`)
+	catalogLineRe = regexp.MustCompile(`(?m)^- ([a-z0-9-]+): (.*)$`)
+	wordRe        = regexp.MustCompile(`[\p{L}]{4,}`)
+)
+
+// stubDocMarker suggests a catalog document by its title and keywords, as a
+// stand-in for the model's choice (demo mode): the best match on word stems
+// (first five letters) of the question; a match in the title or keywords
+// weighs twice a match in the description.
+func stubDocMarker(system, question string) string {
+	cat := catalogRe.FindStringSubmatch(system)
+	if cat == nil {
+		return ""
+	}
+	stem := func(w string) string {
+		r := []rune(strings.ToLower(w))
+		if len(r) > 5 {
+			r = r[:5]
+		}
+		return string(r)
+	}
+	asked := map[string]bool{}
+	for _, w := range wordRe.FindAllString(question, -1) {
+		asked[stem(w)] = true
+	}
+	lines := catalogLineRe.FindAllStringSubmatch(cat[1], -1)
+	// Words most of the catalog shares («договор») tell nothing apart.
+	df := map[string]int{}
+	for _, l := range lines {
+		seen := map[string]bool{}
+		for _, w := range wordRe.FindAllString(l[2], -1) {
+			if s := stem(w); !seen[s] {
+				seen[s] = true
+				df[s]++
+			}
+		}
+	}
+	best, bestScore := "", 0
+	for _, l := range lines {
+		// "Title. Description Ключевые слова: a, b."
+		title, rest, _ := strings.Cut(l[2], ". ")
+		desc, keys, _ := strings.Cut(rest, "Ключевые слова:")
+		seen, score := map[string]bool{}, 0
+		for _, part := range []struct {
+			text   string
+			weight int
+		}{{title + " " + keys, 2}, {desc, 1}} {
+			for _, w := range wordRe.FindAllString(part.text, -1) {
+				if s := stem(w); asked[s] && !seen[s] && df[s]*3 <= len(lines) {
+					seen[s] = true
+					score += part.weight
+				}
+			}
+		}
+		if score > bestScore {
+			best, bestScore = l[1], score
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return "\n[[DOC:" + best + "]]"
+}
+
+var sumRe = regexp.MustCompile(`(?i)(\d[\d\s]*\d|\d)\s*(тыс\S*|млн\S*)?\s*(руб|₽)?`)
+
+// stubPrefill (demo mode) takes the first sum of money from the story into
+// the template's first money field; a model fills more.
+func stubPrefill(text, moneyFields string) string {
+	field, _, _ := strings.Cut(moneyFields, ",")
+	if field == "" {
+		return `{"fields": {}}`
+	}
+	for _, m := range sumRe.FindAllStringSubmatch(text, -1) {
+		digits := strings.Join(strings.Fields(m[1]), "")
+		mult := strings.ToLower(m[2])
+		if m[3] == "" && mult == "" {
+			continue // a bare number (a date, a percent) is not a sum
+		}
+		switch {
+		case strings.HasPrefix(mult, "тыс"):
+			digits += "000"
+		case strings.HasPrefix(mult, "млн"):
+			digits += "000000"
+		}
+		b, _ := json.Marshal(map[string]map[string]string{"fields": {field: digits}})
+		return string(b)
+	}
+	return `{"fields": {}}`
 }
 
 var docLineRe = regexp.MustCompile(`(?m)^\[([A-Za-z0-9_.-]+)\] (.*)$`)

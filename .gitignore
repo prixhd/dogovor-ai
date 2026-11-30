@@ -33,3 +33,6 @@ private/
 infra/load/.load.env
 infra/load/.users.json
 infra/load/results/
+
+# Exported presentations (kept locally, not in git)
+presentation/

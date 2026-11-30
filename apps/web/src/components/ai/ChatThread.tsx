@@ -1,10 +1,37 @@
 "use client";
 
-import { ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
-import type { ChatMessage, Citation } from "@/lib/ai";
+import Link from "next/link";
+import { ArrowRight, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import type { ChatMessage, Citation, Suggestion } from "@/lib/ai";
+import { handoffText, saveHandoff } from "@/lib/aiHandoff";
 import { cn } from "@/lib/cn";
 
-export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boolean };
+export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boolean; suggest?: Suggestion };
+
+/** The document the AI suggested: one click to its constructor, with the
+ *  user's story handed over for filling the questionnaire. */
+function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
+  return (
+    <div className="mt-1 flex flex-col gap-3 rounded-2xl border border-ai/30 bg-ai-soft p-4" data-testid="ai-suggest">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-ai text-surface"><FileText className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ai-strong">Подходящий документ</p>
+          <p className="font-semibold leading-snug">{s.title}</p>
+          <p className="mt-0.5 line-clamp-2 text-sm text-text-2">{s.description}</p>
+          {s.minutes > 0 && <p className="mt-1 inline-flex items-center gap-1 text-xs text-text-2"><Clock className="size-3.5" />~{s.minutes} мин в конструкторе</p>}
+        </div>
+      </div>
+      <Link
+        href={`/c/${s.slug}?from=ai`}
+        onClick={() => saveHandoff(s.slug, handoffText(items))}
+        className="inline-flex h-10 items-center justify-center gap-1.5 self-start rounded-full bg-ai px-5 text-sm font-semibold text-surface hover:bg-ai-strong"
+      >
+        Составить документ <ArrowRight className="size-4" />
+      </Link>
+    </div>
+  );
+}
 
 /** Renders a chat transcript with citation chips under assistant answers. */
 export function ChatThread({ items }: { items: ThreadItem[] }) {
@@ -39,6 +66,7 @@ export function ChatThread({ items }: { items: ThreadItem[] }) {
                   ))}
                 </div>
               )}
+              {m.suggest && !m.pending && <SuggestCard s={m.suggest} items={items.slice(0, i + 1)} />}
             </div>
           </div>
         ),

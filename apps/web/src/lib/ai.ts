@@ -2,7 +2,9 @@ import { ApiError } from "./api";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
-export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string; offTopic?: boolean };
+/** A catalog document the AI suggested for the user's situation. */
+export type Suggestion = { slug: string; title: string; description: string; minutes: number; status: string };
+export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string; offTopic?: boolean; suggest?: Suggestion };
 
 /** onReplace swaps the answer shown so far (a late off-topic refusal). */
 type StreamHandlers = { onDelta: (text: string) => void; onReplace: (text: string) => void; onDone: (d: ChatDone) => void };

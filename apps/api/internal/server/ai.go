@@ -371,6 +371,11 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fmt.Fprintf(&sys, "\n\n<norms>\n%s</norms>", ai.Format(norms))
+	// In the general chat the model may suggest one catalog document; inside
+	// a document the user is already working on one.
+	if req.Document == nil {
+		sys.WriteString(s.catalogForAI())
+	}
 
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
@@ -394,7 +399,19 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var full strings.Builder
 	// The start of the answer is held back while it may still be the
 	// off-topic marker; then it is released and the rest streams as usual.
+	// A document marker at the end is never shown: only the visible part
+	// (ai.ChatVisible) goes out, as the difference from what was sent.
 	held := true
+	sent := 0
+	emit := func() error {
+		vis := ai.ChatVisible(full.String())
+		if len(vis) <= sent {
+			return nil
+		}
+		d := vis[sent:]
+		sent = len(vis)
+		return send(map[string]string{"type": "delta", "text": d})
+	}
 	usage, err := s.AI.Provider.Stream(ctx, ai.Request{Task: ai.TaskChat, System: sys.String(), Messages: msgs, MaxTokens: 700}, func(d string) error {
 		full.WriteString(d)
 		if ai.IsOffTopicReply(full.String()) {
@@ -405,9 +422,8 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 				return nil
 			}
 			held = false
-			return send(map[string]string{"type": "delta", "text": full.String()})
 		}
-		return send(map[string]string{"type": "delta", "text": d})
+		return emit()
 	})
 	if errors.Is(err, ai.ErrTruncated) || errors.Is(err, errOffTopic) {
 		err = nil // a cut answer is still an answer; a refusal is handled below
@@ -431,13 +447,19 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		_ = send(map[string]any{"type": "done", "citations": []any{}, "offTopic": true, "remaining": s.remaining(r.Context(), q), "limit": q.limit})
 		return
 	}
-	if held && full.Len() > 0 { // a very short answer that never left the hold
-		_ = send(map[string]string{"type": "delta", "text": full.String()})
+	answer := ai.StripDocMarker(full.String())
+	if len(answer) > sent { // a short answer that never left the hold, or a held tail
+		_ = send(map[string]string{"type": "delta", "text": answer[min(sent, len(answer)):]})
 	}
-	cites := s.AI.Knowledge.Citations(full.String())
+	cites := s.AI.Knowledge.Citations(answer)
 	done := map[string]any{"type": "done", "citations": cites, "remaining": s.remaining(r.Context(), q), "limit": q.limit}
+	if req.Document == nil {
+		if card, ok := s.suggestCard(ai.DocMarker(full.String())); ok {
+			done["suggest"] = card
+		}
+	}
 	if keep {
-		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, full.String(), cites); err == nil {
+		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites); err == nil {
 			done["conversationId"] = id
 		} else {
 			s.Log.Error("save chat history", "err", err)

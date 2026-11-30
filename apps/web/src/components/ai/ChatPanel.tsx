@@ -36,7 +36,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
         onReplace: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: t } : m))),
         onDone: (d) => {
-          setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
+          setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations, suggest: d.suggest } : m)));
           onQuota?.({ remaining: d.remaining, limit: d.limit });
           if (d.conversationId) convId.current = d.conversationId;
         },
