@@ -69,7 +69,7 @@ func (s *Server) quotaFor(w http.ResponseWriter, r *http.Request) quota {
 		gid = auth.NewToken()
 		http.SetCookie(w, &http.Cookie{Name: "gid", Value: gid, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 	}
-	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
+	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	// The IP counter is looser (NAT, offices) but stops cookie-clearing abuse.
 	return quota{subject: "guest:" + gid, limit: s.Cfg.AIGuestLimit, ipSubject: "ip:" + ip, ipLimit: s.Cfg.AIGuestLimit * 4}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/db"
+	"github.com/dogovor-ai/api/internal/seal"
 	"github.com/dogovor-ai/api/internal/store"
 )
 
@@ -23,7 +24,15 @@ func main() {
 	email := flag.String("email", "", "email of a registered user")
 	role := flag.String("role", string(store.RoleAdmin), "user | editor | lawyer | admin")
 	resetMFA := flag.Bool("reset-mfa", false, "reset two-factor sign-in and end all sessions (role unchanged)")
+	checkData := flag.Bool("check-data", false, "check DATA_KEY and decrypt every document and card (after restoring a backup)")
 	flag.Parse()
+	if *checkData {
+		if err := runCheckData(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(*email, *role, *resetMFA); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -82,4 +91,32 @@ func apply(ctx context.Context, s *store.Store, email, role string, resetMFA boo
 		return "", err
 	}
 	return fmt.Sprintf("%s: роль %s", u.Email, u.Role), nil
+}
+
+// runCheckData opens the database with DATA_KEY and decrypts every row.
+func runCheckData() error {
+	ctx := context.Background()
+	cfg := config.Load()
+	master, err := seal.MasterKey("DATA_KEY", cfg.DataKey)
+	if err != nil {
+		return err
+	}
+	box, err := seal.New(master, seal.PurposeUserData)
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	c, err := store.New(pool).WithCipher(box).CheckAllData(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Документов: %d, карточек: %d, не расшифровано: %d\n", c.Documents, c.Parties, c.Failed)
+	if c.Failed > 0 {
+		return userErr("Часть данных не расшифровалась: проверьте DATA_KEY")
+	}
+	return nil
 }

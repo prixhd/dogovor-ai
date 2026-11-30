@@ -9,14 +9,17 @@ import (
 
 // Config holds all runtime settings of the API service.
 type Config struct {
-	Addr               string
-	AppURL             string
-	DatabaseURL        string
-	TemplatesDir       string
-	KnowledgeDir       string
-	UploadsDir         string
-	CookieSecure       bool
-	TrustProxy         bool
+	Addr         string
+	AppURL       string
+	DatabaseURL  string
+	TemplatesDir string
+	KnowledgeDir string
+	UploadsDir   string
+	CookieSecure bool
+	TrustProxy   bool
+	// ProxyHops is how many trusted proxies stand before the API (dev:
+	// Next.js = 1; server: Caddy and Next.js = 2); 0 trusts no header.
+	ProxyHops          int
 	LLMProvider        string
 	GigaChatAuthKey    string
 	GigaChatScope      string
@@ -54,6 +57,7 @@ func Load() Config {
 		UploadsDir:          env("UPLOADS_DIR", "../../uploads"),
 		CookieSecure:        envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
 		TrustProxy:          envBool("TRUST_PROXY", true),
+		ProxyHops:           proxyHops(),
 		LLMProvider:         env("LLM_PROVIDER", "stub"),
 		GigaChatAuthKey:     os.Getenv("GIGACHAT_AUTH_KEY"),
 		GigaChatScope:       env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
@@ -96,6 +100,18 @@ func envInt(key string, def int) int {
 		return n
 	}
 	return def
+}
+
+// proxyHops reads TRUST_PROXY_HOPS; without it TRUST_PROXY=true means one
+// proxy (Next.js in development) and false means none.
+func proxyHops() int {
+	if n := envInt("TRUST_PROXY_HOPS", -1); n >= 0 {
+		return n
+	}
+	if envBool("TRUST_PROXY", true) {
+		return 1
+	}
+	return 0
 }
 
 func envFloat(key string, def float64) float64 {

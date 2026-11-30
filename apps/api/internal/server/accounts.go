@@ -219,7 +219,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.TrustProxy), 30, 15*time.Minute) {
+	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), 30, 15*time.Minute) {
 		return
 	}
 	u, err := s.Store.VerifyEmail(r.Context(), req.Token, sessionFrom(r).User.ID)
@@ -251,7 +251,7 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": map[string]string{"email": "Введите корректный адрес почты"}})
 		return
 	}
-	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
+	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
 		return
 	}
@@ -279,7 +279,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.TrustProxy), 30, 15*time.Minute) {
+	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), 30, 15*time.Minute) {
 		return
 	}
 	if err := auth.CheckPasswordPolicy(req.Password); err != nil {

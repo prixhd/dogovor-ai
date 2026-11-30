@@ -44,6 +44,10 @@ func run(log *slog.Logger) error {
 		Addr:              cfg.Addr,
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Whole request body (contract uploads up to the size limit) and idle
+		// keep-alive connections. No write timeout: AI answers stream for minutes.
+		ReadTimeout: 60 * time.Second,
+		IdleTimeout: 120 * time.Second,
 	}
 	go func() {
 		<-ctx.Done()

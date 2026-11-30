@@ -14,7 +14,7 @@ import (
 // browsers (report-uri). Only the directive and the blocked origin are
 // logged: page addresses and query strings may carry personal data.
 func (s *Server) cspReport(w http.ResponseWriter, r *http.Request) {
-	if !s.limit(w, r, "csp:"+httpx.ClientIP(r, s.Cfg.TrustProxy), 30, time.Minute) {
+	if !s.limit(w, r, "csp:"+httpx.ClientIP(r, s.Cfg.ProxyHops), 30, time.Minute) {
 		return
 	}
 	var body struct {

@@ -88,11 +88,18 @@ func Logger(log *slog.Logger) func(http.Handler) http.Handler {
 // ClientIP returns the caller IP. When trustProxy is set (the API sits behind
 // the Next.js proxy) it uses the right-most X-Forwarded-For entry, which is
 // the one appended by our own proxy and cannot be forged by the client.
-func ClientIP(r *http.Request, trustProxy bool) string {
-	if trustProxy {
+func ClientIP(r *http.Request, hops int) string {
+	if hops > 0 {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+			// Each trusted proxy appends the address it saw: the client is
+			// `hops` entries from the right. Entries further left were sent by
+			// the client itself and are ignored.
+			i := len(parts) - hops
+			if i < 0 {
+				i = 0
+			}
+			if ip := strings.TrimSpace(parts[i]); net.ParseIP(ip) != nil {
 				return ip
 			}
 		}

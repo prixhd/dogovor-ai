@@ -64,7 +64,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := reg.credentials
-	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
+	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	if !s.limit(w, r, "register:"+ip, max(s.Cfg.RegisterPerHour, 1), time.Hour) {
 		return
 	}
@@ -114,7 +114,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	ip := httpx.ClientIP(r, s.Cfg.TrustProxy)
+	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	if !s.limit(w, r, "login-ip:"+ip, 30, 15*time.Minute) ||
 		!s.limit(w, r, "login-email:"+emailKey(c.Email), 10, 15*time.Minute) {
 		return

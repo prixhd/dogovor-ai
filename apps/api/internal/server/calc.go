@@ -136,7 +136,7 @@ type move struct{ Date, Amount string }
 
 // parseCalc validates the form; it writes the 400 itself.
 func (s *Server) parseCalc(w http.ResponseWriter, r *http.Request) (calc.Input, []calc.Rate, bool) {
-	if allowed, err := s.Store.Hit(r.Context(), "calc:"+httpx.ClientIP(r, s.Cfg.TrustProxy), 120, time.Hour); err == nil && !allowed {
+	if allowed, err := s.Store.Hit(r.Context(), "calc:"+httpx.ClientIP(r, s.Cfg.ProxyHops), 120, time.Hour); err == nil && !allowed {
 		httpx.Error(w, http.StatusTooManyRequests, "calc_rate", "Слишком много расчётов. Попробуйте через час")
 		return calc.Input{}, nil, false
 	}

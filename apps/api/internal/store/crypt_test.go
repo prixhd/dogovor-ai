@@ -286,3 +286,21 @@ func TestWrongDataKey(t *testing.T) {
 		t.Fatalf("wrong key: %v", err)
 	}
 }
+
+func TestCheckAllData(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	_, _ = s.CreateDocument(ctx, u.ID, "trudovoy", 1, "A", json.RawMessage(`{"x":"y"}`), nil)
+	_, _ = s.CreateParty(ctx, u.ID, "person", "P", map[string]string{"a": "b"})
+	c, err := s.CheckAllData(ctx)
+	if err != nil || c.Documents < 1 || c.Parties < 1 {
+		t.Fatalf("check: %+v %v", c, err)
+	}
+	k := make([]byte, 32)
+	k[1] = 7
+	box, _ := seal.New(k, seal.PurposeUserData)
+	if _, err := New(s.DB).WithCipher(box).CheckAllData(ctx); !errors.Is(err, ErrWrongDataKey) {
+		t.Fatalf("wrong key: %v", err)
+	}
+}

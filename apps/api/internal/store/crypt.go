@@ -231,3 +231,43 @@ func (s *Store) encryptLegacyDocuments(ctx context.Context, owner, id uuid.UUID)
 	})
 	return n, err
 }
+
+// DataCheck counts rows that open with the configured key.
+type DataCheck struct{ Documents, Parties, Failed int }
+
+// CheckAllData decrypts every document and card: the check after restoring a
+// backup (right DATA_KEY, no damaged rows).
+func (s *Store) CheckAllData(ctx context.Context) (DataCheck, error) {
+	var c DataCheck
+	if err := s.CheckDataKey(ctx); err != nil {
+		return c, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT `+docCols+` FROM documents`)
+	if err != nil {
+		return c, err
+	}
+	for rows.Next() {
+		if _, err := s.scanDoc(rows); err != nil {
+			c.Failed++
+		} else {
+			c.Documents++
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return c, err
+	}
+	prows, err := s.DB.Query(ctx, `SELECT `+partyCols+` FROM parties`)
+	if err != nil {
+		return c, err
+	}
+	for prows.Next() {
+		if _, err := s.scanParty(prows); err != nil {
+			c.Failed++
+		} else {
+			c.Parties++
+		}
+	}
+	prows.Close()
+	return c, prows.Err()
+}
