@@ -1,0 +1,122 @@
+# Production stack for one server. Run from the repository root:
+#   docker compose --env-file .env -f infra/docker-compose.prod.yml up -d --build
+# ENV_FILE (relative to infra/) points the services at another settings file
+# (make prod-local uses infra/prod-local.env).
+# Only Caddy publishes ports (80, 443); everything else is internal.
+name: dogovor-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dogovor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: dogovor
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dogovor"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  api:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    env_file:
+      - ${ENV_FILE:-../.env}
+    environment:
+      DATABASE_URL: postgres://dogovor:${POSTGRES_PASSWORD}@postgres:5432/dogovor?sslmode=disable
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+      TEMPLATES_DIR: /app/templates
+      KNOWLEDGE_DIR: /app/knowledge
+      UPLOADS_DIR: /app/uploads
+      # Caddy and Next.js stand before the API (client IP position in X-Forwarded-For).
+      TRUST_PROXY_HOPS: "2"
+      GIGACHAT_CA_FILE: /app/certs/russian_trusted_root_ca_pem.crt
+    volumes:
+      - uploads:/app/uploads
+      - ../certs:/app/certs:ro
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build:
+      context: ../apps/web
+      args: { API_INTERNAL_URL: "http://api:8080" }
+    environment:
+      API_INTERNAL_URL: http://api:8080
+      APP_URL: https://${DOMAIN}
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: { web: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *logging
+
+  # Daily encrypted database backup (03:00, kept 14 days, optional S3 copy).
+  backup:
+    build: { context: ./ops }
+    command: ["backup-cron"]
+    env_file:
+      - ${ENV_FILE:-../.env}
+    environment:
+      PGHOST: postgres
+      PGUSER: dogovor
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: dogovor
+    volumes: [backups:/backups]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *logging
+
+  # Checks the site every minute and posts state changes to Telegram.
+  monitor:
+    build: { context: ./ops }
+    command: ["monitor"]
+    env_file:
+      - ${ENV_FILE:-../.env}
+    environment:
+      CHECK_API: http://api:8080/readyz
+      CHECK_SITE: https://caddy
+      CHECK_SITE_HOST: ${DOMAIN}
+    volumes:
+      - backups:/backups:ro
+      - monitor_state:/state
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+  backups:
+  monitor_state:

@@ -71,10 +71,20 @@ func newMailer(cfg config.Config) (mail.Mailer, error) {
 		}
 		return nil, nil
 	}
-	if cfg.CookieSecure && cfg.SMTPTLS == "none" {
+	if cfg.CookieSecure && cfg.SMTPTLS == "none" && !localMailHost(cfg.SMTPHost) {
 		return nil, errors.New("SMTP_TLS=none is for the local Mailpit only; use starttls or tls")
 	}
 	return mail.NewSMTP(mail.Config{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, TLS: cfg.SMTPTLS})
+}
+
+// localMailHost: plaintext SMTP stays on this machine (Mailpit in a local
+// production test), so it is allowed even with Secure cookies.
+func localMailHost(h string) bool {
+	switch h {
+	case "localhost", "127.0.0.1", "::1", "mailpit", "host.docker.internal":
+		return true
+	}
+	return false
 }
 
 // mailSlots bounds concurrent background emails (a flood of «forgot

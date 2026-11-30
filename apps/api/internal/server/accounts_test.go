@@ -281,6 +281,9 @@ func TestEmailRulesAndPrivacyOfLimits(t *testing.T) {
 	if _, err := newMailer(config.Config{CookieSecure: true, SMTPHost: "smtp.test", SMTPPort: "25", SMTPFrom: "a@b.ru", SMTPTLS: "none"}); err == nil {
 		t.Fatal("plaintext SMTP accepted on a server")
 	}
+	if _, err := newMailer(config.Config{CookieSecure: true, SMTPHost: "host.docker.internal", SMTPPort: "1025", SMTPFrom: "a@b.ru", SMTPTLS: "none"}); err != nil {
+		t.Fatalf("local Mailpit refused: %v", err)
+	}
 }
 
 func TestYandexLinkIsReportedToTheOwner(t *testing.T) {

@@ -24,3 +24,7 @@ private/
 
 # Local CA certificates (e.g. Mintsifry root for GigaChat); public, but not part of the code
 /certs/
+
+# Local production test (make prod-local): generated keys and settings
+/infra/prod-local.env
+/infra/.prod-local/

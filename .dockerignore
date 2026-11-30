@@ -1,0 +1,20 @@
+# Build context of the API image is the repository root: keep secrets,
+# private documents and heavy folders out of it.
+.git
+.env
+.env.*
+!.env.example
+private/
+certs/
+.governor/
+apps/web/
+infra/
+docs/
+design/
+**/node_modules
+**/.next
+**/.next-dev
+**/test-results
+**/playwright-report
+uploads/
+backups/

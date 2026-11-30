@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset ai-eval dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -95,6 +95,26 @@ admin-mfa-reset:
 ## ai-eval: typical questions against the real AI model from .env (spends tokens; not in CI)
 ai-eval: test-db
 	set -o pipefail; cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run TestAIEvalReal -count=1 -v -timeout 15m | grep -E "eval_test|--- |^(ok|FAIL)"
+
+PROD_LOCAL = ENV_FILE=prod-local.env docker compose --env-file infra/prod-local.env -f infra/docker-compose.prod.yml -p dogovor-prodlocal
+
+## prod-local: the production stack on this machine at https://localhost (Caddy's local certificate)
+prod-local: db
+	@infra/prod-local.sh
+	$(PROD_LOCAL) up -d --build --wait
+	@echo "Готово: https://localhost (сертификат локальный, браузер предупредит). Остановить: make prod-local-down"
+
+prod-local-down:
+	$(PROD_LOCAL) down
+
+## prod-local-reset: stop and delete the local production data and keys
+prod-local-reset:
+	$(PROD_LOCAL) down -v
+	rm -rf infra/.prod-local infra/prod-local.env
+
+## restore-test: backup → decrypt → restore into an empty database → decrypt every document (needs prod-local)
+restore-test:
+	@infra/restore-test.sh
 
 test: test-api test-web
 
