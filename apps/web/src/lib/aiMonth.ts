@@ -1,6 +1,11 @@
 /** Monthly AI spending as the admin overview shows it. */
 
-export type AIMonth = { requests: number; tokens: number; costRub: number; budgetRub: number; tokenLimit: number; provider: string; model: string };
+export type AIMonth = { requests: number; tokens: number; costRub: number; budgetRub: number; tokenLimit: number; provider: string; model: string; priceRubPer1K?: number };
+
+/** A ruble ceiling with no price set never triggers: the overview says so. */
+export function budgetWithoutPrice(m: AIMonth): boolean {
+  return m.budgetRub > 0 && !m.priceRubPer1K;
+}
 
 const rub = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 2 });
 const num = new Intl.NumberFormat("ru-RU");

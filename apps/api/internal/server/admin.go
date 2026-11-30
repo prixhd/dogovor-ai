@@ -1,7 +1,6 @@
 package server
 
 import (
-	"github.com/dogovor-ai/api/internal/ai"
 	"net/http"
 	"strconv"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/store"
 )
@@ -129,7 +129,7 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiMonth": map[string]any{
 		"requests": month.Requests, "tokens": month.Tokens(), "costRub": float64(month.CostKopecks) / 100,
-		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
+		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "priceRubPer1K": s.Cfg.AIPriceRubPer1K, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
 	}})
 }
 

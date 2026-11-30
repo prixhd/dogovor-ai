@@ -94,7 +94,7 @@ admin-mfa-reset:
 
 ## ai-eval: typical questions against the real AI model from .env (spends tokens; not in CI)
 ai-eval: test-db
-	cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run TestAIEvalReal -count=1 -v -timeout 15m | grep -E "eval_test|--- |^(ok|FAIL)"
+	set -o pipefail; cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run TestAIEvalReal -count=1 -v -timeout 15m | grep -E "eval_test|--- |^(ok|FAIL)"
 
 test: test-api test-web
 

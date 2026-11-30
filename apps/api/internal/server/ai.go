@@ -39,6 +39,8 @@ func (s *Server) initAI() error {
 		}
 		s.AI.Provider = p
 	}
+	// Spending is counted even when the provider reports no token usage.
+	s.AI.Provider = ai.WithEstimates(s.AI.Provider)
 	k, err := ai.LoadKnowledge(s.Cfg.KnowledgeDir)
 	if err != nil {
 		return fmt.Errorf("knowledge: %w", err)
@@ -170,7 +172,8 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 // aiCost is the price of a request in kopecks, rounded up.
 func (s *Server) aiCost(u ai.Usage) int64 {
 	tokens := float64(u.PromptTokens + u.CompletionTokens)
-	return int64(math.Ceil(tokens * s.Cfg.AIPriceRubPer1K * 100 / 1000))
+	// The epsilon absorbs float error (1.1 ₽ × 100 tokens is 11 kopecks, not 12).
+	return int64(math.Ceil(tokens*s.Cfg.AIPriceRubPer1K*100/1000 - 1e-6))
 }
 
 // aiBudgetLeft reports whether this month's AI ceilings still allow requests.

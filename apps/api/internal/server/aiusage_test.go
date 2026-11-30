@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/store"
 )
 
@@ -34,14 +35,17 @@ func TestAIUsageIsRecordedWithCost(t *testing.T) {
 func TestAIStopsAtTheMonthlyCeilings(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
-	cur := monthUsage(t, s)
-	s.Cfg.AIMonthlyTokenLimit = cur.Tokens() + 50
+	// Other packages add spending to the shared test database at any time:
+	// the "under" check uses a ceiling far away, the "over" check a ceiling
+	// at the current total (which can only grow).
+	s.Cfg.AIMonthlyTokenLimit = monthUsage(t, s).Tokens() + 1_000_000_000
 	if r := chat(c, "вопрос про отпуск", nil); r.Code != 200 {
 		t.Fatalf("under the ceiling: %d %s", r.Code, r.Body)
 	}
-	if err := s.Store.RecordAIUsage(context.Background(), "chat", "test", "ceiling", 60, 0, 0); err != nil {
+	if err := s.Store.RecordAIUsage(context.Background(), "chat", "test", "ceiling", 1, 0, 100); err != nil {
 		t.Fatal(err)
 	}
+	s.Cfg.AIMonthlyTokenLimit = monthUsage(t, s).Tokens()
 	r := chat(c, "вопрос про отпуск", nil)
 	if r.Code != 503 || !strings.Contains(r.Body, "ai_budget") {
 		t.Fatalf("token ceiling: %d %s", r.Code, r.Body)
@@ -50,15 +54,24 @@ func TestAIStopsAtTheMonthlyCeilings(t *testing.T) {
 	if r := c.do("GET", "/templates", nil); r.Code != 200 {
 		t.Fatalf("catalog: %d", r.Code)
 	}
-
 	s.Cfg.AIMonthlyTokenLimit = 0
-	cur = monthUsage(t, s)
-	s.Cfg.AIMonthlyBudgetRub = int(cur.CostKopecks/100) + 1
-	if err := s.Store.RecordAIUsage(context.Background(), "chat", "test", "ceiling", 0, 0, 100); err != nil {
-		t.Fatal(err)
-	}
+	s.Cfg.AIMonthlyBudgetRub = int(monthUsage(t, s).CostKopecks / 100) // already reached
 	if r := chat(c, "вопрос про отпуск", nil); r.Code != 503 {
 		t.Fatalf("money ceiling: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestAICostRounding(t *testing.T) {
+	s := &Server{}
+	for _, c := range []struct {
+		price  float64
+		tokens int
+		want   int64
+	}{{1.1, 100, 11}, {0.2, 780, 16}, {0.2, 1, 1}, {0, 5000, 0}} {
+		s.Cfg.AIPriceRubPer1K = c.price
+		if got := s.aiCost(ai.Usage{PromptTokens: c.tokens}); got != c.want {
+			t.Errorf("price %v × %d tokens = %d kopecks, want %d", c.price, c.tokens, got, c.want)
+		}
 	}
 }
 

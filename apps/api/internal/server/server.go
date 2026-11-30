@@ -237,6 +237,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if err := s.initCalc(); err != nil {
 		return nil, err
 	}
+	if cfg.AIMonthlyBudgetRub > 0 && cfg.AIPriceRubPer1K == 0 {
+		log.Warn("AI_MONTHLY_BUDGET_RUB is set but AI_PRICE_RUB_PER_1K_TOKENS is 0: the ruble ceiling never triggers")
+	}
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))
 	return s, nil
 }

@@ -6,7 +6,7 @@ import { AdminPageHead } from "@/components/admin/AdminPageHead";
 import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton } from "@/components/ui/Card";
 import { api } from "@/lib/api";
-import { aiMonthRows, ceilingUsed, type AIMonth } from "@/lib/aiMonth";
+import { aiMonthRows, budgetWithoutPrice, ceilingUsed, type AIMonth } from "@/lib/aiMonth";
 import { cn } from "@/lib/cn";
 
 type Stats = {
@@ -129,6 +129,9 @@ function AIMonthCard({ m }: { m: AIMonth }) {
           </div>
         ))}
       </dl>
+      {budgetWithoutPrice(m) && (
+        <p role="alert" className="mt-3 text-sm text-danger">Задан лимит в рублях, но не задана цена (AI_PRICE_RUB_PER_1K_TOKENS): рублёвый лимит не сработает.</p>
+      )}
       {used === null ? (
         <p className="mt-3 text-sm text-text-2">Месячный лимит не задан (AI_MONTHLY_BUDGET_RUB, AI_MONTHLY_TOKEN_LIMIT).</p>
       ) : (

@@ -19,7 +19,9 @@ type Chunk struct {
 	Num   string // "70"
 	Title string
 	Text  string
-	stems map[string]bool
+	// search holds extra search words (lines "Поиск: …"), not shown to the model.
+	search string
+	stems  map[string]bool
 }
 
 // Knowledge is the in-memory norms index (small: plain keyword search).
@@ -65,6 +67,12 @@ func LoadKnowledge(dir string) (*Knowledge, error) {
 				continue
 			}
 			if cur != nil {
+				// "Поиск: …" lists everyday words people use for the article:
+				// they help the search and never reach the prompt as norm text.
+				if kw, ok := strings.CutPrefix(line, "Поиск:"); ok {
+					cur.search += kw + " "
+					continue
+				}
 				cur.Text += line + "\n"
 			}
 		}
@@ -73,7 +81,7 @@ func LoadKnowledge(dir string) (*Knowledge, error) {
 	}
 	for i := range k.Chunks {
 		c := &k.Chunks[i]
-		c.stems = stems(c.Title + " " + c.Title + " " + c.Text)
+		c.stems = stems(c.Title + " " + c.Title + " " + c.Text + " " + c.search)
 		for s := range c.stems {
 			k.df[s]++
 		}
