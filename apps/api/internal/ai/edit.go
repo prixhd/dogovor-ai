@@ -3,7 +3,6 @@ package ai
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -43,20 +42,36 @@ func newBlockID() string {
 // ParseEdit validates model output against the real block ids: unknown ids,
 // unknown operations and oversize texts are dropped, never applied.
 func ParseEdit(raw string, ids map[string]bool) (EditResult, error) {
-	js, err := extractJSON(raw)
-	if err != nil {
+	return ParseEditWith(raw, ids, nil)
+}
+
+// ParseEditWith also accepts point numbers ("1.2") that models use instead
+// of block ids: alias maps a number without its final dot to the block id.
+func ParseEditWith(raw string, ids map[string]bool, alias map[string]string) (EditResult, error) {
+	var in EditResult
+	if err := decodeJSON(raw, &in); err != nil {
 		return EditResult{}, err
 	}
-	var in EditResult
-	if err := json.Unmarshal([]byte(js), &in); err != nil {
-		return EditResult{}, err
+	resolve := func(id string) string {
+		if ids[id] {
+			return id
+		}
+		id = strings.Trim(id, " []") // copied with the brackets of the prompt
+		if ids[id] {
+			return id
+		}
+		if a, ok := alias[strings.TrimSuffix(id, ".")]; ok {
+			return a
+		}
+		return id
 	}
 	out := EditResult{Summary: truncate(in.Summary, 600)}
 	for _, op := range in.Ops {
 		if len(out.Ops) >= 10 {
 			break
 		}
-		op.Text = strings.TrimSpace(op.Text)
+		op.ID, op.After = resolve(op.ID), resolve(op.After)
+		op.Text = StripNumbering(strings.TrimSpace(op.Text))
 		op.Reason = truncate(op.Reason, 300)
 		if utf8.RuneCountInString(op.Text) > 2000 {
 			continue
@@ -87,14 +102,10 @@ func ParseEdit(raw string, ids map[string]bool) (EditResult, error) {
 
 // ParseExtract parses {"fields": {...}} keeping only allowed keys.
 func ParseExtract(raw string, allowed map[string]bool) (map[string]string, error) {
-	js, err := extractJSON(raw)
-	if err != nil {
-		return nil, err
-	}
 	var in struct {
 		Fields map[string]any `json:"fields"`
 	}
-	if err := json.Unmarshal([]byte(js), &in); err != nil {
+	if err := decodeJSON(raw, &in); err != nil {
 		return nil, err
 	}
 	out := map[string]string{}

@@ -30,10 +30,6 @@ const DraftFormat = `{"title": "название документа", "blocks": 
 // ParseDraft extracts a drafted document from the model output, assigns block
 // ids (b1…bN) and validates it.
 func ParseDraft(raw string) (string, []tmpl.Block, error) {
-	js, err := extractJSON(raw)
-	if err != nil {
-		return "", nil, err
-	}
 	var in struct {
 		Title  string `json:"title"`
 		Blocks []struct {
@@ -42,12 +38,15 @@ func ParseDraft(raw string) (string, []tmpl.Block, error) {
 			Cols  []string `json:"cols"`
 		} `json:"blocks"`
 	}
-	if err := json.Unmarshal([]byte(js), &in); err != nil {
+	if err := decodeJSON(raw, &in); err != nil {
 		return "", nil, err
 	}
 	blocks := make([]tmpl.Block, 0, len(in.Blocks))
 	for i, b := range in.Blocks {
 		blk := tmpl.Block{ID: fmt.Sprintf("b%d", i+1), Style: strings.TrimSpace(b.Style), Text: plainText(b.Text)}
+		if blk.Style == "heading" || blk.Style == "clause" {
+			blk.Text = StripNumbering(blk.Text) // headings and clauses are numbered by the document
+		}
 		if blk.Style == "cols" {
 			for _, c := range b.Cols {
 				blk.Cols = append(blk.Cols, plainText(c))

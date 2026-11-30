@@ -486,12 +486,16 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ids := map[string]bool{}
+	alias := map[string]string{} // "1.2" → block id: models cite point numbers
 	var lines strings.Builder
 	for _, b := range doc.Blocks {
 		if b.Style == "cols" || b.Style == "title" || b.Style == "subtitle" {
 			continue
 		}
 		ids[b.ID] = true
+		if n := strings.TrimSuffix(strings.TrimSpace(b.Num), "."); n != "" {
+			alias[n] = b.ID
+		}
 		fmt.Fprintf(&lines, "[%s] %s\n", b.ID, b.Plain())
 	}
 	norms := s.AI.Knowledge.Search(instr+" "+t.Title, 4)
@@ -505,7 +509,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
   {"op": "insert", "after": "<id пункта>", "text": "текст нового пункта", "reason": "..."},
   {"op": "delete", "id": "<id пункта>", "reason": "..."}
 ]}
-Используй только id из документа. Не больше 5 операций.
+id пункта — значение в квадратных скобках в начале строки <document> (например, [pay-1]), а не номер пункта. Текст пункта пиши без номера: номера проставятся сами. Не больше 5 операций.
 
 <norms>
 ` + ai.Format(norms) + `</norms>
@@ -531,10 +535,15 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		offTopic(w)
 		return
 	}
-	res, err := ai.ParseEdit(raw, ids)
+	res, err := ai.ParseEditWith(raw, ids, alias)
 	if err != nil {
 		refund()
 		httpx.Error(w, http.StatusBadGateway, "ai_bad_output", "ИИ вернул ответ в неверном формате. Попробуйте переформулировать")
+		return
+	}
+	if len(res.Ops) == 0 { // nothing applicable survived validation
+		refund()
+		httpx.Error(w, http.StatusUnprocessableEntity, "no_edits", "ИИ не смог предложить правки к этому документу. Попробуйте сформулировать просьбу иначе")
 		return
 	}
 	var reasons strings.Builder

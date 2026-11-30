@@ -42,15 +42,11 @@ var severities = map[string]bool{"high": true, "medium": true, "low": true}
 // ParseCheck extracts the risk list, dropping findings about unknown blocks
 // or with an unknown operation; an unknown severity becomes "medium".
 func ParseCheck(raw string, ids map[string]bool) (string, []Finding, error) {
-	js, err := extractJSON(raw)
-	if err != nil {
-		return "", nil, err
-	}
 	var in struct {
 		Summary  string    `json:"summary"`
 		Findings []Finding `json:"findings"`
 	}
-	if err := json.Unmarshal([]byte(js), &in); err != nil {
+	if err := decodeJSON(raw, &in); err != nil {
 		return "", nil, err
 	}
 	out := make([]Finding, 0, len(in.Findings))
