@@ -1,0 +1,37 @@
+name: deploy
+# After a green CI run on main: deploy to the server over SSH (infra/deploy.sh
+# builds, waits for health checks and rolls back on failure). Skipped until
+# the repository has the secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY and
+# DEPLOY_KNOWN_HOSTS (the server's host key line, so the connection cannot be
+# redirected).
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: { group: deploy, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: check that a server is configured
+        id: cfg
+        env: { HOST: "${{ secrets.DEPLOY_HOST }}" }
+        run: |
+          if [ -z "$HOST" ]; then echo "No DEPLOY_HOST secret: nothing to deploy to."; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - name: deploy over SSH
+        if: steps.cfg.outputs.skip != '1'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "$USER_@$HOST" 'cd /opt/dogovor && infra/deploy.sh'
