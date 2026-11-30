@@ -1,0 +1,123 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/dogovor-ai/api/internal/ai"
+)
+
+// scripted streams a fixed reply in the given chunks and counts calls.
+type scripted struct {
+	chunks []string
+	calls  atomic.Int32
+}
+
+func (p *scripted) Name() string { return "scripted" }
+
+func (p *scripted) Stream(_ context.Context, _ ai.Request, on func(string) error) (ai.Usage, error) {
+	p.calls.Add(1)
+	for _, c := range p.chunks {
+		if err := on(c); err != nil {
+			return ai.Usage{}, err
+		}
+	}
+	return ai.Usage{PromptTokens: 10, CompletionTokens: 2}, nil
+}
+
+func remaining(t *testing.T, c *client) int {
+	t.Helper()
+	var q struct{ Remaining int }
+	c.do("GET", "/ai/quota", nil).JSON(t, &q)
+	return q.Remaining
+}
+
+func TestChatRefusesObviousOffTopicWithoutModel(t *testing.T) {
+	p := &scripted{chunks: []string{"не должно прийти"}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	before := remaining(t, c)
+	r := chat(c, "Напиши программу на Python, которая сортирует список", nil)
+	if r.Code != 200 || !strings.Contains(r.Body, "Я помогаю только с российским правом") || !strings.Contains(r.Body, `"offTopic":true`) {
+		t.Fatalf("refusal: %d %s", r.Code, r.Body)
+	}
+	if p.calls.Load() != 0 {
+		t.Fatal("the model was asked")
+	}
+	if remaining(t, c) != before {
+		t.Fatal("quota spent on a refused request")
+	}
+}
+
+func TestChatHidesTheModelsOffTopicMarker(t *testing.T) {
+	p := &scripted{chunks: []string{"[[OFF", "TOP", "IC]]"}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	r := chat(c, "Что такое квантовая запутанность?", nil)
+	if strings.Contains(r.Body, "OFF") && !strings.Contains(r.Body, `"offTopic":true`) || strings.Contains(r.Body, "[[") {
+		t.Fatalf("marker leaked: %s", r.Body)
+	}
+	if !strings.Contains(r.Body, "Я помогаю только с российским правом") || !strings.Contains(r.Body, `"offTopic":true`) {
+		t.Fatalf("no refusal: %s", r.Body)
+	}
+}
+
+func TestChatStreamsNormalAnswersWhole(t *testing.T) {
+	for _, chunks := range [][]string{
+		{"Испытательный срок ", "— до трёх месяцев (ст. 70 ТК РФ)."},
+		{"[", "1] Сначала проверьте договор."}, // starts like the marker, then is not
+		{"Да"}, // too short to leave the hold on its own
+	} {
+		p := &scripted{chunks: chunks}
+		ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+		c := newClient(t, ts)
+		r := chat(c, "вопрос про отпуск", nil)
+		want := strings.Join(chunks, "")
+		var got strings.Builder
+		for _, line := range strings.Split(r.Body, "\n") {
+			var ev struct{ Type, Text string }
+			if strings.HasPrefix(line, "data: ") && json.Unmarshal([]byte(line[6:]), &ev) == nil && ev.Type == "delta" {
+				got.WriteString(ev.Text)
+			}
+		}
+		if got.String() != want || strings.Contains(r.Body, `"offTopic"`) {
+			t.Errorf("answer %q came as %q", want, got.String())
+		}
+	}
+}
+
+func TestDraftAndEditRefuseOffTopic(t *testing.T) {
+	p := &scripted{chunks: []string{"[[OFFTOPIC]]"}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	c.register()
+	if r := c.do("POST", "/ai/draft", map[string]string{"description": "реши уравнение x^2 = 4"}); r.Code != 422 || !strings.Contains(r.Body, "off_topic") {
+		t.Fatalf("draft pre-filter: %d %s", r.Code, r.Body)
+	}
+	if p.calls.Load() != 0 {
+		t.Fatal("the model was asked for an obvious refusal")
+	}
+	if r := c.do("POST", "/ai/draft", map[string]string{"description": "что-нибудь интересное про космос"}); r.Code != 422 || !strings.Contains(r.Body, "off_topic") {
+		t.Fatalf("draft marker: %d %s", r.Code, r.Body)
+	}
+	doc := map[string]any{"templateSlug": "trudovoy-dogovor", "data": map[string]any{}, "instruction": "напиши стих про море"}
+	if r := c.do("POST", "/ai/edit", doc); r.Code != 422 || !strings.Contains(r.Body, "off_topic") {
+		t.Fatalf("edit pre-filter: %d %s", r.Code, r.Body)
+	}
+	doc["instruction"] = "добавь что-нибудь про космос"
+	if r := c.do("POST", "/ai/edit", doc); r.Code != 422 || !strings.Contains(r.Body, "off_topic") {
+		t.Fatalf("edit marker: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestCheckRefusesNonContract(t *testing.T) {
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = &scripted{chunks: []string{"[[OFFTOPIC]]"}} })
+	c := newClient(t, ts)
+	c.register()
+	if r := c.upload("c.docx", contractDOCX(t)); r.Code != 422 || !strings.Contains(r.Body, "not_contract") {
+		t.Fatalf("not a contract: %d %s", r.Code, r.Body)
+	}
+}

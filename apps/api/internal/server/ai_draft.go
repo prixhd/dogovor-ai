@@ -26,6 +26,10 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите, какой документ нужен")
 		return
 	}
+	if ai.ObviouslyOffTopic(desc) {
+		offTopic(w)
+		return
+	}
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAI(w, r, q)
 	if !ok {
@@ -54,6 +58,10 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		refund()
 		httpx.Error(w, http.StatusBadGateway, "ai_error", "ИИ сейчас недоступен. Попробуйте позже")
+		return
+	}
+	if ai.IsOffTopicReply(raw) {
+		offTopic(w)
 		return
 	}
 	title, blocks, err := ai.ParseDraft(raw)
