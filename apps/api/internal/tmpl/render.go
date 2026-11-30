@@ -82,7 +82,7 @@ func (d Document) Text() string {
 
 // Render produces a document from template, data and accepted edits.
 func Render(t *Template, in Data, e Edits) Document {
-	d := withDefaults(t, in)
+	d := visibleData(t, withDefaults(t, in))
 	deleted := map[string]bool{}
 	for _, id := range e.Deleted {
 		deleted[id] = true
@@ -247,4 +247,24 @@ func formatValue(t *Template, id, filter string, v any) (string, bool) {
 		s = strings.ToLower(s)
 	}
 	return s, true
+}
+
+// visibleData drops values of fields their conditions hide: an option the
+// user switched off must not reach the document with what was typed before.
+// Repeats until stable, since a field can be hidden by a hidden field.
+func visibleData(t *Template, d Data) Data {
+	out := make(Data, len(d))
+	for k, v := range d {
+		out[k] = v
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, f := range t.Fields() {
+			if _, has := out[f.ID]; has && f.ShowIf != "" && !Visible(f, out) {
+				delete(out, f.ID)
+				changed = true
+			}
+		}
+	}
+	return out
 }

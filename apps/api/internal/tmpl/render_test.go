@@ -129,3 +129,48 @@ func TestHintRendered(t *testing.T) {
 		t.Fatal("replaced block must keep its hint")
 	}
 }
+
+// A value left in a field that its condition now hides must not reach the
+// document: the user switched the option off. Example: a claim with the
+// contract penalty must not also demand art. 395 interest (art. 395 p.4).
+func TestRenderIgnoresHiddenFields(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, ok := reg.Get("pretenziya")
+	if !ok {
+		t.Fatal("pretenziya not loaded")
+	}
+	raw, _ := os.ReadFile(filepath.Join(templatesDir(), "testdata", "pretenziya.json"))
+	var d Data
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	d["interest"] = true // chosen first…
+	d["penalty"] = true  // …then the penalty, which hides the interest option
+	d["penalty_rate"] = "0,1"
+	text := Render(tp, d, Edits{}).Text()
+	if strings.Contains(text, "395") {
+		t.Fatalf("hidden interest option still rendered:\n%s", text)
+	}
+	if !strings.Contains(text, "неустойк") {
+		t.Fatal("the penalty should be there")
+	}
+}
+
+// Visibility can chain: a field hidden by a hidden field is hidden too.
+func TestVisibleDataChains(t *testing.T) {
+	tp := &Template{Steps: []Step{{ID: "s", Fields: []Field{
+		{ID: "a", Type: TypeToggle},
+		{ID: "b", Type: TypeToggle, ShowIf: "a"},
+		{ID: "c", Type: TypeText, ShowIf: "b"},
+	}}}}
+	got := visibleData(tp, Data{"a": false, "b": true, "c": "x"})
+	if _, ok := got["b"]; ok {
+		t.Fatal("b is hidden by a")
+	}
+	if _, ok := got["c"]; ok {
+		t.Fatal("c is hidden by b, which is hidden")
+	}
+}
