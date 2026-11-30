@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin admin-mfa-reset ai-eval dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -91,6 +91,10 @@ admin-mfa-reset:
 	else \
 	  cd apps/api && go run ./cmd/admin -email "$(EMAIL)" -reset-mfa; \
 	fi
+
+## ai-eval: typical questions against the real AI model from .env (spends tokens; not in CI)
+ai-eval: test-db
+	cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run TestAIEvalReal -count=1 -v -timeout 15m | grep -E "eval_test|--- |^(ok|FAIL)"
 
 test: test-api test-web
 
