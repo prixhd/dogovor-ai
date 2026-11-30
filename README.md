@@ -130,7 +130,7 @@ make admin EMAIL=you@example.ru
 | `editor` | статьи: создание, редактор с предпросмотром, картинки, публикация |
 | `user` | ничего: админка отвечает 404 |
 
-Как писать и проверять шаблоны: `docs/template-guide.md`.
+Инструкция для сотрудников: `docs/admin-guide.md`. Как писать и проверять шаблоны: `docs/template-guide.md`.
 
 Другую роль можно выдать в админке или командой `make admin EMAIL=... ROLE=lawyer`. Все изменения ролей и блокировки записываются в журнал. Администратор не может снять роль или заблокировать сам себя. Заблокированный пользователь сразу выходит из всех сессий.
 
@@ -184,4 +184,4 @@ docs/         продукт, архитектура, дизайн, безопа
 
 ## Документация
 
-Статус и журнал этапов: `STATUS.md`. Архитектура: `docs/04-architecture.md`, ключевые решения: `docs/decisions.md`. Персональные данные: `docs/data-privacy.md`. Инфраструктура и безопасность: `docs/07-infrastructure-and-security.md`. План MVP: `docs/08-mvp-plan.md`, исходная дорожная карта с отметками: `docs/03-roadmap.md`. Планы этапов: `docs/superpowers/plans/`.
+Статус и журнал этапов: `STATUS.md`. **Инструкция для сотрудников (админка): `docs/admin-guide.md`**, шаблоны подробно: `docs/template-guide.md`. Сервер: `docs/runbook.md`. Архитектура: `docs/04-architecture.md`, ключевые решения: `docs/decisions.md`. Персональные данные: `docs/data-privacy.md`. Инфраструктура и безопасность: `docs/07-infrastructure-and-security.md`. План MVP: `docs/08-mvp-plan.md`, исходная дорожная карта с отметками: `docs/03-roadmap.md`. Планы этапов: `docs/superpowers/plans/`.

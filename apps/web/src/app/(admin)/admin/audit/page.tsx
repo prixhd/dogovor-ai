@@ -6,35 +6,11 @@ import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton } from "@/components/ui/Card";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { api } from "@/lib/api";
-import { formatDate, formatRate } from "@/lib/calc";
-import { roleLabels, type Role } from "@/lib/roles";
+import { actionLabel, describeEntry } from "@/lib/audit";
 
 type Entry = { id: string; actorEmail: string; action: string; target: string; details: Record<string, string>; createdAt: string };
 
-const actions: Record<string, string> = {
-  "user.role": "Смена роли",
-  "user.block": "Блокировка",
-  "user.unblock": "Разблокировка",
-  "user.role.cli": "Роль через консоль",
-  "key_rate.set": "Ключевая ставка",
-  "key_rate.delete": "Удаление ставки",
-  "article.create": "Новая статья",
-  "article.save": "Статья сохранена",
-  "article.publish": "Статья опубликована",
-  "article.unpublish": "Статья снята",
-  "article.delete": "Статья удалена",
-  upload: "Загрузка картинки",
-};
 const fmt = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-const role = (r?: string) => (r && r in roleLabels ? roleLabels[r as Role] : r ?? "");
-
-function describe(e: Entry): string {
-  if (e.action === "user.role") return `${role(e.details.from)} → ${role(e.details.to)}`;
-  if (e.action === "user.role.cli") return `→ ${role(e.details.to)}`;
-  if (e.action === "key_rate.set") return `${e.details.previous ? `${formatRate(e.details.previous)} → ` : ""}${formatRate(e.details.rate)} с ${formatDate(e.target)}`;
-  if (e.action === "key_rate.delete") return `${e.details.rate ? formatRate(e.details.rate) : ""} с ${formatDate(e.target)}`;
-  return "";
-}
 
 export default function AdminAuditPage() {
   return (
@@ -67,8 +43,8 @@ function Audit() {
                 <tr key={e.id}>
                   <Td className="whitespace-nowrap text-text-2">{fmt.format(new Date(e.createdAt))}</Td>
                   <Td className="max-w-[200px] truncate">{e.actorEmail || "консоль"}</Td>
-                  <Td className="font-medium">{actions[e.action] ?? e.action}</Td>
-                  <Td className="hidden md:table-cell">{describe(e)}</Td>
+                  <Td className="font-medium">{actionLabel(e.action)}</Td>
+                  <Td className="hidden md:table-cell">{describeEntry(e)}</Td>
                   <Td className="hidden font-mono text-xs text-text-2 lg:table-cell">{e.target}</Td>
                 </tr>
               ))}
