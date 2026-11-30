@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { announceSignOut } from "@/lib/drafts";
 
 function Heading({ title, text }: { title: string; text: string }) {
   return (
@@ -68,9 +69,23 @@ export function ForgotForm() {
   );
 }
 
+/**
+ * Reads the one-time token from the link once and removes it from the
+ * address bar, so it does not stay in history or get copied with the URL.
+ */
+function useLinkToken(): string {
+  const params = useSearchParams();
+  const [token] = useState(() => params.get("token") ?? "");
+  useEffect(() => {
+    if (token) window.history.replaceState(null, "", window.location.pathname);
+  }, [token]);
+  return token;
+}
+
 /** Sets a new password with the token from the email. */
 export function ResetForm() {
-  const token = useSearchParams().get("token") ?? "";
+  const token = useLinkToken();
+  const { refresh } = useAuth();
   const [password, setPassword] = useState("");
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -84,6 +99,9 @@ export function ResetForm() {
     setFieldError("");
     try {
       await api("/auth/password/reset", { method: "POST", json: { token, password } });
+      // Every session ended on the server: this browser forgets it too.
+      announceSignOut();
+      await refresh();
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError && err.fields?.password) setFieldError(err.fields.password);
@@ -97,7 +115,7 @@ export function ResetForm() {
     return (
       <div className="flex animate-rise flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
-        <Heading title="Пароль изменён" text="Мы завершили все сеансы на других устройствах. Войдите с новым паролем." />
+        <Heading title="Пароль изменён" text="Мы завершили все сеансы, в том числе на других устройствах. Войдите с новым паролем." />
         <Link href="/login" className="font-medium text-accent hover:underline">Войти</Link>
       </div>
     );
@@ -113,43 +131,61 @@ export function ResetForm() {
   );
 }
 
-/** Confirms the address with the token from the email, once. */
+/**
+ * Confirms the address with the token from the email. It waits for a click
+ * by the signed-in owner: link scanners that open pages confirm nothing.
+ */
 export function VerifyEmail() {
-  const token = useSearchParams().get("token") ?? "";
-  const { user, refresh } = useAuth();
-  const [state, setState] = useState<"working" | "done" | "failed">(token ? "working" : "failed");
+  const token = useLinkToken();
+  const { user, loading, refresh } = useAuth();
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(token ? "idle" : "failed");
   const [error, setError] = useState(token ? "" : "В ссылке нет кода. Откройте ссылку из письма целиком.");
-  const started = useRef(false);
 
-  useEffect(() => {
-    if (!token || started.current) return;
-    started.current = true; // the token is single-use: never post it twice
-    api("/auth/verify", { method: "POST", json: { token } })
-      .then(async () => {
-        setState("done");
-        await refresh();
-      })
-      .catch((err) => {
-        setState("failed");
-        setError(errText(err));
-      });
-  }, [token, refresh]);
+  const confirm = async () => {
+    setState("busy");
+    try {
+      await api("/auth/verify", { method: "POST", json: { token } });
+      await refresh();
+      setState("done");
+    } catch (err) {
+      setState("failed");
+      setError(errText(err));
+    }
+  };
 
-  if (state === "working") return <Heading title="Подтверждаем почту…" text="Секунду." />;
   if (state === "done") {
     return (
       <div className="flex animate-rise flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
         <Heading title="Почта подтверждена" text="Теперь документы можно скачивать в DOCX и PDF." />
-        <Link href={user ? "/account" : "/login"} className="font-medium text-accent hover:underline">{user ? "В кабинет" : "Войти"}</Link>
+        <Link href="/account" className="font-medium text-accent hover:underline">В кабинет</Link>
+      </div>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <div className="flex animate-rise flex-col gap-6">
+        <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа), уже использована или пришла для другого аккаунта." />
+        <Alert text={error} />
+        {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
+      </div>
+    );
+  }
+  if (loading) return <Heading title="Подтверждение почты" text="Секунду…" />;
+  if (!user) {
+    return (
+      <div className="flex animate-rise flex-col gap-6">
+        <MailCheck className="size-10 text-ai" aria-hidden />
+        <Heading title="Подтверждение почты" text="Войдите в аккаунт, на который пришло письмо, и подтвердите адрес." />
+        <Link href={`/login?next=${encodeURIComponent(`/verify?token=${token}`)}`} className="font-medium text-accent hover:underline">Войти и подтвердить</Link>
       </div>
     );
   }
   return (
     <div className="flex animate-rise flex-col gap-6">
-      <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа) или уже использована." />
-      <Alert text={error} />
-      {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
+      <MailCheck className="size-10 text-ai" aria-hidden />
+      <Heading title="Подтверждение почты" text={`Подтвердите, что адрес ${user.email} ваш.`} />
+      <Button size="lg" loading={state === "busy"} onClick={confirm}>Подтвердить почту</Button>
     </div>
   );
 }

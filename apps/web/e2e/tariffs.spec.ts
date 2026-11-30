@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, signUp, test } from "./fixtures";
 
 test("tariffs: three cards, limits from the API, no purchase", async ({ page }) => {
   await page.goto("/tariffs");
@@ -24,10 +24,7 @@ test("tariffs: three cards, limits from the API, no purchase", async ({ page }) 
 
 test("tariffs: a signed-in user is offered to create a document", async ({ page }) => {
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(`e2e-tariffs-${Date.now()}@example.test`);
-  await page.getByLabel("Пароль").fill("e2e-tariffs-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, `e2e-tariffs-${Date.now()}@example.test`, "e2e-tariffs-password");
   await expect(page).toHaveURL(/\/account/);
   await page.goto("/tariffs");
   const free = page.getByTestId("tariff-free");

@@ -1,7 +1,8 @@
-import { expect, hydrated, mailToken, test, watchCsp } from "./fixtures";
+import { expect, hydrated, mailToken, newReadyPage, test, watchCsp } from "./fixtures";
 
-test("accounts: confirm the address, reset the password, delete the account", async ({ page }) => {
-  const email = `e2e-acc-${Date.now()}@example.test`;
+test("accounts: confirm the address, reset the password, delete the account", async ({ page, browser }) => {
+  const started = Date.now();
+  const email = `e2e-acc-${started}@example.test`;
   const password = "e2e-accounts-password";
 
   // Registration needs the consent.
@@ -16,7 +17,15 @@ test("accounts: confirm the address, reset the password, delete the account", as
 
   // The cabinet reminds to confirm; the link from the email confirms.
   await expect(page.getByText("Подтвердите почту.")).toBeVisible();
-  await page.goto(`/verify?token=${await mailToken(email, /Подтвердите/)}`);
+  const verifyLink = `/verify?token=${await mailToken(email, /Подтвердите/, started)}`;
+  // Opened without signing in (or by a mail scanner), the link confirms nothing.
+  const stranger = await newReadyPage(browser);
+  await stranger.goto(verifyLink);
+  await expect(stranger.getByRole("link", { name: "Войти и подтвердить" })).toBeVisible();
+  await stranger.context().close();
+  await page.goto(verifyLink);
+  await expect(page).toHaveURL(/\/verify$/); // the token left the address bar
+  await page.getByRole("button", { name: "Подтвердить почту" }).click();
   await expect(page.getByRole("heading", { name: "Почта подтверждена" })).toBeVisible();
   await page.getByRole("link", { name: "В кабинет" }).click();
   await expect(page).toHaveURL(/\/account$/);
@@ -24,15 +33,15 @@ test("accounts: confirm the address, reset the password, delete the account", as
   await expect(page.getByText("Подтвердите почту.")).toHaveCount(0);
 
   // Forgotten password: the link from the email sets a new one.
-  await page.getByRole("button", { name: "Выйти" }).click();
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/auth/logout")), page.getByRole("button", { name: "Выйти" }).click()]);
   await page.goto("/login");
   await page.getByRole("link", { name: "Забыли пароль?" }).click();
-  await expect(page).toHaveURL(/\/forgot$/);
+  await expect(page).toHaveURL(/\/forgot$/, { timeout: 30_000 }); // first visit compiles the page in dev
   await hydrated(page); // a client-side navigation: wait until the form is live
   await page.getByLabel("Почта").fill(email);
   await page.getByRole("button", { name: "Отправить ссылку" }).click();
   await expect(page.getByRole("heading", { name: "Проверьте почту" })).toBeVisible();
-  await page.goto(`/reset?token=${await mailToken(email, /Сброс пароля/)}`);
+  await page.goto(`/reset?token=${await mailToken(email, /Сброс пароля/, started)}`);
   await page.getByLabel("Новый пароль").fill("e2e-accounts-new-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect(page.getByRole("heading", { name: "Пароль изменён" })).toBeVisible();

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, newReadyPage, test, totp, type Browser, type Page } from "./fixtures";
+import { type Browser, enrollMfa, expect, gotoRedirecting, newReadyPage, type Page, signUp, test, totp } from "./fixtures";
 
 const password = "e2e-admin-password";
 const stamp = Date.now();
@@ -11,10 +11,7 @@ const editorEmail = `e2e-editor2fa-${stamp}@example.test`;
 async function register(browser: Browser, email: string): Promise<Page> {
   const page = await newReadyPage(browser);
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, password);
   await expect(page).toHaveURL(/\/account/);
   return page;
 }
@@ -97,7 +94,7 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await admin.getByRole("dialog").getByRole("button", { name: "Заблокировать" }).click();
   await expect(admin.getByText("Пользователь заблокирован")).toBeVisible();
 
-  await user.goto("/account");
+  await gotoRedirecting(user, "/account");
   await expect(user).toHaveURL(/\/login/);
   await user.getByLabel("Почта").fill(userEmail);
   await user.getByLabel("Пароль").fill(password);
@@ -116,6 +113,6 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await admin.getByRole("dialog").getByRole("button", { name: "Сбросить 2FA" }).click();
   await expect(admin.getByText(/2FA сброшена/)).toBeVisible();
   await expect(editorRow.getByText("нет")).toBeVisible();
-  await editor.goto("/account");
+  await gotoRedirecting(editor, "/account");
   await expect(editor).toHaveURL(/\/login/);
 });

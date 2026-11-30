@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, newReadyPage, test, type Browser, type Page } from "./fixtures";
+import { type Browser, enrollMfa, expect, newReadyPage, type Page, signUp, test } from "./fixtures";
 
 const password = "e2e-templates-password";
 const stamp = Date.now();
@@ -9,10 +9,7 @@ const copySlug = `zaym-e2e-${stamp}`;
 async function staff(browser: Browser, email: string, role: string): Promise<Page> {
   const page = await newReadyPage(browser);
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, password);
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", role], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
   await enrollMfa(page);

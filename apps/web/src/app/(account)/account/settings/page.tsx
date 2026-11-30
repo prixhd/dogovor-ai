@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { PageHead } from "@/components/account/AccountShell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/Button";
@@ -12,13 +12,35 @@ import { useAuth } from "@/lib/auth";
 import { announceSignOut } from "@/lib/drafts";
 
 export default function SettingsPage() {
+  return (
+    <Suspense>
+      <Settings />
+    </Suspense>
+  );
+}
+
+// Where a Yandex-only account signs in again before deleting itself.
+const yandexReauth = `/api/auth/yandex/start?next=${encodeURIComponent("/account/settings?delete=1")}`;
+
+function Settings() {
   const { user, refresh } = useAuth();
   const router = useRouter();
+  const params = useSearchParams();
   const [confirmOut, setConfirmOut] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [secret, setSecret] = useState("");
   const [error, setError] = useState("");
+  const [outError, setOutError] = useState("");
+  const [needReauth, setNeedReauth] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Back from the Yandex sign-in: continue the deletion.
+  useEffect(() => {
+    if (params.get("delete") === "1") {
+      setDeleting(true);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [params]);
 
   const leaveSite = async () => {
     announceSignOut();
@@ -28,9 +50,12 @@ export default function SettingsPage() {
 
   const logoutAll = async () => {
     setBusy(true);
+    setOutError("");
     try {
       await api("/auth/logout-all", { method: "POST" });
       await leaveSite();
+    } catch (e) {
+      setOutError(e instanceof Error ? e.message : "Не получилось. Попробуйте ещё раз.");
     } finally {
       setBusy(false);
     }
@@ -40,10 +65,11 @@ export default function SettingsPage() {
     setBusy(true);
     setError("");
     try {
-      await api("/auth/account", { method: "DELETE", json: user?.hasPassword ? { password: secret } : { email: secret } });
+      await api("/auth/account", { method: "DELETE", json: user?.hasPassword ? { password: secret } : {} });
       await leaveSite();
     } catch (e) {
-      setError(e instanceof ApiError ? (e.fields?.password ?? e.fields?.email ?? e.message) : "Сеть недоступна. Попробуйте ещё раз.");
+      if (e instanceof ApiError && e.code === "reauth") setNeedReauth(true);
+      setError(e instanceof ApiError ? (e.fields?.password ?? e.message) : "Сеть недоступна. Попробуйте ещё раз.");
     } finally {
       setBusy(false);
     }
@@ -83,19 +109,28 @@ export default function SettingsPage() {
         footer={<><Button variant="ghost" onClick={() => setConfirmOut(false)}>Отмена</Button><Button loading={busy} onClick={logoutAll}>Выйти везде</Button></>}
       >
         <p className="text-text-2">Все сеансы завершатся, в том числе этот. Войти снова можно будет с паролем или через Яндекс.</p>
+        {outError && <p role="alert" className="mt-3 text-sm text-danger">{outError}</p>}
       </Modal>
       <Modal
         open={deleting}
         onClose={() => setDeleting(false)}
         title="Удалить аккаунт навсегда?"
-        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Отмена</Button><Button variant="danger" loading={busy} disabled={!secret} onClick={deleteAccount}>Удалить навсегда</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Отмена</Button><Button variant="danger" loading={busy} disabled={user?.hasPassword ? !secret : needReauth} onClick={deleteAccount}>Удалить навсегда</Button></>}
       >
         <div className="flex flex-col gap-4">
           <p className="text-text-2">Будут удалены аккаунт, все документы, карточки сторон и история ИИ. Восстановить их будет нельзя. Скачайте нужные документы заранее.</p>
           {user?.hasPassword ? (
             <Input label="Пароль" type="password" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} />
+          ) : needReauth ? (
+            <div className="flex flex-col gap-2">
+              <p role="alert" className="text-sm text-danger">{error}</p>
+              <a href={yandexReauth} className="font-medium text-accent hover:underline">Войти через Яндекс ещё раз</a>
+            </div>
           ) : (
-            <Input label="Введите адрес своей почты" type="email" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} hint={user?.email} />
+            <>
+              <p className="text-sm text-text-2">Вы входите через Яндекс: если вход был давно, попросим войти ещё раз.</p>
+              {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            </>
           )}
         </div>
       </Modal>

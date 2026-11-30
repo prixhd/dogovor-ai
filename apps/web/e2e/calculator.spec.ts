@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, test } from "./fixtures";
+import { enrollMfa, expect, signUp, test } from "./fixtures";
 
 test("calculator: reference example, payment, copy and DOCX", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -41,10 +41,7 @@ test("calculator: reference example, payment, copy and DOCX", async ({ page, con
 test("calculator: admin adds and removes a key rate", async ({ page }) => {
   const email = `e2e-rates-${Date.now()}@example.test`;
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-rates-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, "e2e-rates-password");
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
   await enrollMfa(page);

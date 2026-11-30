@@ -87,12 +87,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         {!isLogin && (
           <div className="flex flex-col gap-1">
             <label className="flex items-start gap-3 text-sm leading-snug">
-              <Checkbox className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent || undefined} />
+              <Checkbox className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent || undefined} aria-describedby={errors.consent ? "consent-error" : undefined} />
               <span>
                 Принимаю <Link href="/legal/terms" target="_blank" className="text-accent hover:underline">пользовательское соглашение</Link> и даю согласие на обработку персональных данных по <Link href="/legal/privacy" target="_blank" className="text-accent hover:underline">политике</Link>
               </span>
             </label>
-            {errors.consent && <p className="text-[13px] text-danger">{errors.consent}</p>}
+            {errors.consent && <p id="consent-error" className="text-[13px] text-danger">{errors.consent}</p>}
           </div>
         )}
         {message && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{message}</p>}

@@ -109,12 +109,17 @@ export async function enrollMfa(page: Page): Promise<string[]> {
 
 const mailpit = process.env.MAILPIT_URL ?? "http://localhost:8025";
 
-/** The token of the latest link sent to an address (read from Mailpit). */
-export async function mailToken(to: string, subject: RegExp): Promise<string> {
+/**
+ * The token of the latest link sent to an address (read from Mailpit),
+ * only from emails created at or after `since` (ms).
+ */
+export async function mailToken(to: string, subject: RegExp, since = 0): Promise<string> {
   for (let i = 0; i < 50; i++) {
     const res = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
-    const { messages = [] } = (await res.json()) as { messages?: { ID: string; Subject: string }[] };
-    const m = messages.find((x) => subject.test(x.Subject));
+    const { messages = [] } = (await res.json()) as { messages?: { ID: string; Subject: string; Created: string }[] };
+    const m = messages
+      .filter((x) => subject.test(x.Subject) && Date.parse(x.Created) >= since - 1000)
+      .sort((a, b) => Date.parse(b.Created) - Date.parse(a.Created))[0];
     if (m) {
       const full = (await (await fetch(`${mailpit}/api/v1/message/${m.ID}`)).json()) as { Text: string };
       const tok = /token=([A-Za-z0-9_-]+)/.exec(full.Text)?.[1];
@@ -142,4 +147,35 @@ export async function skipCookieNotice(page: Page) {
       /* blocked */
     }
   });
+}
+
+/**
+ * Opens a page that redirects on its own (e.g. the cabinet sends a signed-out
+ * visitor to /login): the redirect may abort the original navigation.
+ */
+export async function gotoRedirecting(page: Page, url: string) {
+  await page.goto(url).catch((e: Error) => {
+    if (!/ERR_ABORTED|interrupted by another navigation/.test(e.message)) throw e;
+  });
+}
+
+/**
+ * Fills and sends the sign-up form. The dev server sometimes reloads a page
+ * right after a field was filled, so the values are re-checked (and refilled)
+ * just before sending.
+ */
+export async function signUp(page: Page, email: string, password: string) {
+  const emailBox = page.getByLabel("Почта");
+  const passBox = page.getByLabel("Пароль");
+  const consent = page.getByRole("checkbox", { name: /Принимаю/ });
+  await expect(async () => {
+    if ((await emailBox.inputValue()) !== email) await emailBox.fill(email);
+    if ((await passBox.inputValue()) !== password) await passBox.fill(password);
+    if (!(await consent.isChecked())) await consent.check();
+    await page.waitForTimeout(200); // a dev reload would land here
+    await expect(emailBox).toHaveValue(email, { timeout: 500 });
+    await expect(passBox).toHaveValue(password, { timeout: 500 });
+    await expect(consent).toBeChecked({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
 }

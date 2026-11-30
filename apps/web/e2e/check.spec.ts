@@ -1,15 +1,12 @@
 import path from "node:path";
-import { confirmEmail, expect, test } from "./fixtures";
+import { confirmEmail, expect, signUp, test } from "./fixtures";
 
 const contract = path.resolve(__dirname, "fixtures/contract.docx");
 
 test("contract check: upload, risk table, edits, downloads, history", async ({ page }) => {
   await page.goto("/register");
   const email = `e2e-check-${Date.now()}@example.test`;
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-check-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, "e2e-check-password");
   await expect(page).toHaveURL(/\/account/);
   await confirmEmail(page, email); // downloads need a confirmed address
 
@@ -41,7 +38,7 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
   const penalty = page.getByTestId("check-finding").filter({ hasText: "неустойк" });
   await penalty.getByRole("button", { name: /^Принять правку/ }).click();
   await expect(penalty).toContainText("Принято");
-  await expect(sheet).toContainText("не может превышать 10%");
+  await expect(sheet).toContainText("не может превышать 10%", { timeout: 30_000 }); // preview re-renders on the server
   await page.reload();
   await page.getByRole("tab", { name: "Правки в договоре" }).click();
   await expect(penalty).toContainText("Принято");

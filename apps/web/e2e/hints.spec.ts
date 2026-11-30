@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, readyPage, test } from "./fixtures";
+import { enrollMfa, expect, readyPage, signUp, test } from "./fixtures";
 
 const stamp = Date.now();
 const copySlug = `zaym-hint-${stamp}`;
@@ -10,10 +10,7 @@ test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, brow
   // An admin publishes a copy of «zaym» with a hint on subject-1.
   const email = `e2e-hints-${stamp}@example.test`;
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-hints-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, "e2e-hints-password");
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
   await enrollMfa(page);

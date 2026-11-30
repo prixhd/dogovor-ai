@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, test } from "./fixtures";
+import { enrollMfa, expect, hydrated, signUp, test } from "./fixtures";
 
 const image = path.resolve(__dirname, "fixtures/cover.png");
 
@@ -8,10 +8,7 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
   const stamp = Date.now();
   const email = `e2e-editor-${stamp}@example.test`;
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-editor-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, "e2e-editor-password");
   await expect(page).toHaveURL(/\/account/);
   execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "editor"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
   await enrollMfa(page);
@@ -47,13 +44,14 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
     await page.goto(`/articles?q=${encodeURIComponent("составить договор аренды")}`);
     await page.getByRole("link", { name: /Как составить договор аренды/ }).first().click();
     await expect(page).toHaveURL(new RegExp(`/articles/${slug}$`));
+    await hydrated(page); // a client-side navigation: wait until the page is live
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Как составить договор аренды");
     await expect(page.getByRole("navigation", { name: "Содержание" })).toContainText("Что указать в договоре");
     const img = page.locator(".article-body img");
     await expect(img).toHaveCount(1);
     expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
     await page.getByTestId("article-templates").getByRole("link", { name: /квартиры/ }).click();
-    await expect(page).toHaveURL(/\/c\/arenda-zhilya/);
+    await expect(page).toHaveURL(/\/c\/arenda-zhilya/, { timeout: 30_000 }); // the constructor compiles on first visit in dev
 
     // Sitemap, then unpublishing hides the page.
     const sitemap = await (await page.request.get("/sitemap.xml")).text();

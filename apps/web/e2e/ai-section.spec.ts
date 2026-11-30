@@ -1,12 +1,9 @@
-import { confirmEmail, expect, test } from "./fixtures";
+import { confirmEmail, expect, signUp, test } from "./fixtures";
 
 test("AI section: question, drafting a document, DOCX, history", async ({ page }) => {
   await page.goto("/register");
   const email = `e2e-ai-${Date.now()}@example.test`;
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-ai-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, "e2e-ai-password");
   await expect(page).toHaveURL(/\/account/);
   await confirmEmail(page, email); // downloads need a confirmed address
 

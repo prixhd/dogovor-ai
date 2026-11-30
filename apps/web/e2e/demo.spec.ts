@@ -1,4 +1,4 @@
-import { confirmEmail, expect, newReadyPage, type Page, test } from "./fixtures";
+import { confirmEmail, expect, newReadyPage, type Page, signUp, test } from "./fixtures";
 
 const email = `e2e-${Date.now()}@example.test`;
 const password = "e2e-demo-password";
@@ -32,10 +32,7 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await expect(page.getByRole("dialog", { name: "Войдите, чтобы продолжить" })).toBeVisible();
   await page.getByRole("link", { name: "Создать аккаунт" }).click();
   await page.getByLabel("Имя").fill("Демо");
-  await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, email, password);
   await expect(page).toHaveURL(/\/c\/trudovoy-dogovor/);
   await confirmEmail(page, email); // downloads need a confirmed address
   await expect(sheet).toContainText("№ 42");
@@ -101,10 +98,7 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   const otherPage = await newReadyPage(browser);
   const other = otherPage.context();
   await otherPage.goto("/register");
-  await otherPage.getByLabel("Почта").fill(`other-${email}`);
-  await otherPage.getByLabel("Пароль").fill(password);
-  await otherPage.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await otherPage.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(otherPage, `other-${email}`, password);
   await expect(otherPage).toHaveURL(/\/account/);
   const res = await otherPage.request.get(`/api/documents/${docId}`);
   expect(res.status()).toBe(404);

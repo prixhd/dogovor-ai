@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, signUp, test } from "./fixtures";
 
 test("home: sections in the header and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
@@ -29,10 +29,7 @@ test("home: sections in the header and three entries on the first screen", async
 test("home: a question from the first screen is answered in the AI section", async ({ page }) => {
   // A fresh account has its own daily quota (guest quota is shared per IP in e2e runs).
   await page.goto("/register");
-  await page.getByLabel("Почта").fill(`e2e-home-${Date.now()}@example.test`);
-  await page.getByLabel("Пароль").fill("e2e-home-password");
-  await page.getByRole("checkbox", { name: /Принимаю/ }).check();
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await signUp(page, `e2e-home-${Date.now()}@example.test`, "e2e-home-password");
   await expect(page).toHaveURL(/\/account/);
 
   let chatRequests = 0;
