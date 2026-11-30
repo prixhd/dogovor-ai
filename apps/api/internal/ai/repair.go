@@ -2,34 +2,35 @@ package ai
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 )
 
 // decodeJSON finds the JSON object in a model answer and decodes it. Models
 // sometimes break only the brackets (GigaChat closed an array with ")"):
-// then the brackets are repaired and decoding is tried once more. The result
-// still goes through the same strict validation as any answer.
+// then mismatched or extra closers are repaired and decoding is tried once
+// more. A cut-off answer (unclosed string or brackets) is never completed:
+// it stays an error, since the missing part is real content.
 func decodeJSON(raw string, v any) error {
 	js, err := extractJSON(raw)
 	if err != nil {
-		// A missing final "}" leaves no closing brace to find.
-		i := strings.Index(raw, "{")
-		if i < 0 {
-			return err
-		}
-		js = raw[i:]
+		return err
 	}
 	if err := json.Unmarshal([]byte(js), v); err == nil {
 		return nil
 	}
-	return json.Unmarshal([]byte(repairBrackets(strings.TrimRight(raw[strings.Index(raw, "{"):], " \n\t`"))), v)
+	fixed, ok := repairBrackets(raw[strings.Index(raw, "{"):])
+	if !ok {
+		return errors.New("malformed or cut-off JSON in model output")
+	}
+	return json.Unmarshal([]byte(fixed), v)
 }
 
-// repairBrackets fixes the bracket structure outside strings: drops ")",
-// turns a mismatched closer into the expected one, drops extra closers and
-// appends the missing ones (closing an unterminated string first).
-func repairBrackets(s string) string {
+// repairBrackets fixes the bracket structure outside strings: a mismatched
+// closer (including ")") becomes the expected one, extra closers are dropped.
+// It reports false when the object is not complete (cut off).
+func repairBrackets(s string) (string, bool) {
 	var out strings.Builder
 	var stack []byte
 	inStr, esc := false, false
@@ -54,7 +55,7 @@ func repairBrackets(s string) string {
 		case '{', '[':
 			stack = append(stack, c)
 			out.WriteByte(c)
-		case '}', ']':
+		case '}', ']', ')': // ")" is never valid outside a string: a closer typed wrong
 			if len(stack) == 0 {
 				continue // a closer with nothing open
 			}
@@ -65,31 +66,23 @@ func repairBrackets(s string) string {
 			} else {
 				out.WriteByte(']')
 			}
-		case ')':
-			// never valid outside a string
 		default:
 			out.WriteByte(c)
 		}
-		if len(stack) == 0 && (c == '}' || c == ']') {
+		if len(stack) == 0 && (c == '}' || c == ']' || c == ')') {
 			break // the top-level object is complete: ignore what follows
 		}
 	}
-	if inStr {
-		out.WriteByte('"')
+	if inStr || len(stack) > 0 {
+		return "", false
 	}
-	for i := len(stack) - 1; i >= 0; i-- {
-		if stack[i] == '{' {
-			out.WriteByte('}')
-		} else {
-			out.WriteByte(']')
-		}
-	}
-	return out.String()
+	return out.String(), true
 }
 
 // leadingNumber is a point number models put before a clause text
-// ("1.4. ", "2.1 "): the document numbers clauses itself.
-var leadingNumber = regexp.MustCompile(`^\s*\d+(\.\d+)*\.?\s+`)
+// ("1.4. ", "2.1 ", "3. "): the document numbers clauses itself. A bare
+// number without a dot ("30 дней", "1 000 рублей") is content and stays.
+var leadingNumber = regexp.MustCompile(`^\s*(\d+\.\d+(\.\d+)*\.?|\d+\.)\s+`)
 
 // StripNumbering removes a leading point number from a clause text.
 func StripNumbering(s string) string {

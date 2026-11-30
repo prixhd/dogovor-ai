@@ -5,6 +5,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -36,6 +37,10 @@ type Request struct {
 	// Meta carries structured hints for the stub provider only.
 	Meta map[string]string
 }
+
+// ErrTruncated means the answer stopped at the token limit: structured
+// answers (JSON) are incomplete then; a chat answer is just cut short.
+var ErrTruncated = errors.New("model output cut off at the token limit")
 
 // Usage reports token consumption (0 when the provider does not say).
 type Usage struct{ PromptTokens, CompletionTokens int }

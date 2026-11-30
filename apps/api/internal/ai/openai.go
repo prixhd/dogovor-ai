@@ -65,6 +65,7 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 		return Usage{}, fmt.Errorf("%s: status %d: %s", o.name, res.StatusCode, strings.TrimSpace(string(b)))
 	}
 	var usage Usage
+	truncated := false
 	sc := bufio.NewScanner(res.Body)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
@@ -81,6 +82,7 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 				Delta struct {
 					Content string `json:"content"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
 			Usage *struct {
 				PromptTokens     int `json:"prompt_tokens"`
@@ -99,10 +101,16 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 					return usage, err
 				}
 			}
+			if c.FinishReason == "length" {
+				truncated = true
+			}
 		}
 	}
 	if err := sc.Err(); err != nil && !errors.Is(err, context.Canceled) {
 		return usage, err
+	}
+	if truncated {
+		return usage, ErrTruncated
 	}
 	return usage, nil
 }

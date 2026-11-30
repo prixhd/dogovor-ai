@@ -9,8 +9,7 @@ func TestDecodeJSONRepairsBrackets(t *testing.T) {
 	cases := map[string]string{
 		// Seen from GigaChat: the ops array closed with ")".
 		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "a (b) c"})}`:                             `a (b) c`,
-		`Вот ответ: {"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "x"}}`:                         `x`,
-		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "y"}`:                                     `y`,
+		`Вот ответ: {"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "x"}}]}`:                       `x`,
 		"```json\n{\"summary\": \"s\", \"ops\": [{\"op\": \"insert\", \"after\": \"b1\", \"text\": \"z ]\"}]}\n```": `z ]`,
 	}
 	for raw, want := range cases {
@@ -22,8 +21,10 @@ func TestDecodeJSONRepairsBrackets(t *testing.T) {
 		}
 	}
 	var v map[string]any
-	if err := decodeJSON("no json here", &v); err == nil {
-		t.Error("garbage accepted")
+	for _, bad := range []string{"no json here", "{", `{"summary": "s", "ops": [{"op": "insert", "text": "полови`, `{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "y"}`} {
+		if err := decodeJSON(bad, &v); err == nil {
+			t.Errorf("cut-off or garbage output accepted: %q", bad)
+		}
 	}
 	// Valid JSON is not touched.
 	if err := decodeJSON(`{"a": ")"}`, &v); err != nil || v["a"] != ")" {
@@ -49,5 +50,20 @@ func TestParseEditAcceptsPointNumbersAndStripsNumbering(t *testing.T) {
 	}
 	if res.Ops[1].ID != "pay-1" || res.Ops[1].Text != "Новый текст." {
 		t.Fatalf("replace: %+v", res.Ops[1])
+	}
+}
+
+func TestStripNumberingKeepsContentNumbers(t *testing.T) {
+	for in, want := range map[string]string{
+		"1.4. Работник может работать дистанционно.": "Работник может работать дистанционно.",
+		"2.1 Новый текст.":                           "Новый текст.",
+		"3. Предмет договора":                        "Предмет договора",
+		"30 дней с момента подписания":               "30 дней с момента подписания",
+		"1 000 рублей в месяц":                       "1 000 рублей в месяц",
+		"3 экземпляра, по одному для каждой стороны": "3 экземпляра, по одному для каждой стороны",
+	} {
+		if got := StripNumbering(in); got != want {
+			t.Errorf("StripNumbering(%q) = %q", in, got)
+		}
 	}
 }

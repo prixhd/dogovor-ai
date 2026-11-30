@@ -58,7 +58,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	s.logAI(ai.TaskDraft, start, usage, q, err)
 	if err != nil {
 		refund()
-		httpx.Error(w, http.StatusBadGateway, "ai_error", "ИИ сейчас недоступен. Попробуйте позже")
+		aiFailed(w, err)
 		return
 	}
 	if ai.IsOffTopicReply(raw) {

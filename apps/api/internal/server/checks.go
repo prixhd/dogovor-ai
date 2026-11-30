@@ -123,7 +123,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	s.logAI(ai.TaskCheck, start, usage, q, err)
 	if err != nil {
 		refund()
-		httpx.Error(w, http.StatusBadGateway, "ai_error", "ИИ сейчас недоступен. Попробуйте позже")
+		aiFailed(w, err)
 		return
 	}
 	if ai.IsOffTopicReply(raw) {

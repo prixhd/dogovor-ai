@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -43,14 +44,17 @@ var severities = map[string]bool{"high": true, "medium": true, "low": true}
 // or with an unknown operation; an unknown severity becomes "medium".
 func ParseCheck(raw string, ids map[string]bool) (string, []Finding, error) {
 	var in struct {
-		Summary  string    `json:"summary"`
-		Findings []Finding `json:"findings"`
+		Summary  string     `json:"summary"`
+		Findings *[]Finding `json:"findings"`
 	}
 	if err := decodeJSON(raw, &in); err != nil {
 		return "", nil, err
 	}
-	out := make([]Finding, 0, len(in.Findings))
-	for _, f := range in.Findings {
+	if in.Findings == nil { // "{}" or a broken answer is not "no risks"
+		return "", nil, errors.New("model output has no findings list")
+	}
+	out := make([]Finding, 0, len(*in.Findings))
+	for _, f := range *in.Findings {
 		if len(out) >= maxFindings {
 			break
 		}
