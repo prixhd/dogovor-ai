@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dogovor-ai/api/internal/auth"
+	"github.com/dogovor-ai/api/internal/errtrack"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
@@ -170,6 +171,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	s.Log.Error("internal", "err", err)
+	errtrack.Report(w, err)
 	httpx.Error(w, http.StatusInternalServerError, "internal", "Внутренняя ошибка. Попробуйте ещё раз")
 }
 

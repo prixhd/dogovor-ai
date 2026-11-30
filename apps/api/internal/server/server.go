@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dogovor-ai/api/internal/config"
+	"github.com/dogovor-ai/api/internal/errtrack"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/mfa"
@@ -40,6 +41,8 @@ type Server struct {
 	MFA *mfa.Sealer
 	// Mailer sends confirmation and password-reset emails (nil: not configured).
 	Mailer mail.Mailer
+	// Errors sends 500s, panics and site errors to GlitchTip (nil: disabled).
+	Errors *errtrack.Tracker
 	// Background emails: a queue served by mailSenders goroutines, awaited
 	// at shutdown through bg.
 	mailOnce   sync.Once
@@ -52,7 +55,9 @@ type Server struct {
 // Router builds the chi router with all routes.
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer, httpx.SecurityHeaders, httpx.Logger(s.Log))
+	// errtrack sits inside the logger, so its 500 for a panic is logged too;
+	// chi's Recoverer stays outermost as the last resort.
+	r.Use(middleware.Recoverer, httpx.SecurityHeaders, httpx.Logger(s.Log), s.Errors.Middleware)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -77,6 +82,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/uploads/{name}", s.serveUpload)
 	// Browsers post CSP reports without our CSRF header; nothing is stored.
 	r.Post("/csp-report", s.cspReport)
+	r.Post("/client-errors", s.clientError)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.withSession, s.csrfProtect)
@@ -234,7 +240,15 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
-	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer}
+	tracker, err := errtrack.New(errtrack.Options{
+		DSN:         cfg.SentryDSN,
+		Environment: cfg.SentryEnvironment,
+		Notify:      errtrack.Telegram(cfg.TelegramBotToken, cfg.TelegramChatID, "", log),
+	})
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}

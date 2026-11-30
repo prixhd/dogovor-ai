@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { themeScript } from "@/components/layout/ThemeToggle";
 import { CookieNotice } from "@/components/layout/CookieNotice";
+import { ErrorReporter } from "@/components/layout/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/lib/auth";
 
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
           <CookieNotice />
+          <ErrorReporter />
         </AuthProvider>
       </body>
     </html>

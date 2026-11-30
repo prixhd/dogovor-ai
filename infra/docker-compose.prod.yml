@@ -115,6 +115,53 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # Error collection (GlitchTip, Sentry protocol). Its page is reachable only
+  # from the server itself (127.0.0.1:8000): open it through an SSH tunnel
+  # (docs/runbook.md). Own database in our Postgres, not in the backups.
+  glitchtip-db:
+    build: { context: ./ops }
+    command: ["ensure-db", "glitchtip"]
+    environment:
+      PGHOST: postgres
+      PGUSER: dogovor
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+    logging: *logging
+
+  glitchtip:
+    image: glitchtip/glitchtip:6.2.6
+    environment:
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?set GLITCHTIP_SECRET_KEY in .env}
+      DATABASE_HOST: postgres
+      DATABASE_NAME: glitchtip
+      DATABASE_USER: dogovor
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      GLITCHTIP_DOMAIN: http://localhost:8000
+      # Web and worker in one process; cache and task queue in Postgres
+      # (an empty VALKEY_URL turns Valkey/Redis off).
+      GLITCHTIP_EMBED_WORKER: "true"
+      VALKEY_URL: ""
+      ENABLE_USER_REGISTRATION: "false"
+      GLITCHTIP_RETENTION_DAYS: "30"
+      # Second layer of cleaning on GlitchTip's side (the API cleans first).
+      GLITCHTIP_PII_SCRUB_DEFAULT: '{"enabled": true}'
+      GLITCHTIP_ENABLE_LOGS: "false"
+      GLITCHTIP_ENABLE_UPTIME: "false"
+      DEFAULT_FROM_EMAIL: ${SMTP_FROM:-no-reply@localhost}
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 512m
+    depends_on:
+      glitchtip-db: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py"]
+      interval: 30s
+      timeout: 6s
+      retries: 5
+      start_period: 180s
+    restart: unless-stopped
+    logging: *logging
+
   # Checks the site every minute and posts state changes to Telegram.
   monitor:
     build: { context: ./ops }

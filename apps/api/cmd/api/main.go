@@ -59,6 +59,7 @@ func run(log *slog.Logger) error {
 	<-shutdownDone
 	srv.CloseMail()
 	srv.WaitBackground(20 * time.Second)
+	srv.Errors.Flush(5 * time.Second)
 	return nil
 }
 

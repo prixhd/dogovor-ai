@@ -20,6 +20,8 @@ if [ ! -f "$env" ]; then
     echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
     echo "MFA_KEY=$(openssl rand -base64 32)"
     echo "DATA_KEY=$(openssl rand -base64 32)"
+    echo "GLITCHTIP_SECRET_KEY=$(openssl rand -hex 32)"
+    echo "SENTRY_ENVIRONMENT=prod-local"
     echo "LLM_PROVIDER=stub"
     echo "SMTP_HOST=host.docker.internal"
     echo "SMTP_PORT=1025"

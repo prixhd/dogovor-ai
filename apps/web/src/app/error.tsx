@@ -2,8 +2,13 @@
 
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { useEffect } from "react";
+import { reportError } from "@/lib/reportError";
 
-export default function ErrorPage({ reset }: { error: Error; reset: () => void }) {
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    reportError("browser", error, window.location.pathname);
+  }, [error]);
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-4 text-center">
       <span className="grid size-20 place-items-center rounded-3xl bg-surface shadow-lift"><AlertTriangle className="size-9 text-danger" /></span>

@@ -1,6 +1,7 @@
 # Load test only: the target VPS, 2 CPU and 2 GB. All services share the same
-# two cores (cpuset), as on a real server. Memory: about 1.6 GB for the
-# containers, the rest is left to the system; no swap beyond the limit.
+# two cores (cpuset), as on a real server. Memory: caps per container, no
+# swap beyond them; the sum of caps is about 2 GB, real use is far lower
+# (docs/load-test.md).
 services:
   api:      { cpuset: "0,1", mem_limit: 640m, memswap_limit: 640m }
   web:      { cpuset: "0,1", mem_limit: 448m, memswap_limit: 448m }
@@ -8,3 +9,5 @@ services:
   caddy:    { cpuset: "0,1", mem_limit: 96m, memswap_limit: 96m }
   backup:   { cpuset: "0,1", mem_limit: 48m, memswap_limit: 48m }
   monitor:  { cpuset: "0,1", mem_limit: 32m, memswap_limit: 32m }
+  glitchtip: { cpuset: "0,1", mem_limit: 384m, memswap_limit: 384m }
+  glitchtip-db: { cpuset: "0,1", mem_limit: 32m, memswap_limit: 32m }

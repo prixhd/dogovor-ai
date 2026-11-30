@@ -180,7 +180,7 @@ docs/         продукт, архитектура, дизайн, безопа
 
 ## Сервер
 
-Выкладка на VPS (Ubuntu 24.04): `infra/server-setup.sh` (пользователь `deploy`, вход только по ключу, firewall, fail2ban), `infra/deploy.sh` (обновление с автоматическим откатом), `infra/docker-compose.prod.yml` (Caddy с HTTPS, ежедневные зашифрованные бэкапы, монитор с сообщениями в Telegram). Пошагово, вместе с восстановлением из бэкапа и действиями при аварии: [`docs/runbook.md`](docs/runbook.md).
+Выкладка на VPS (Ubuntu 24.04): `infra/server-setup.sh` (пользователь `deploy`, вход только по ключу, firewall, fail2ban), `infra/deploy.sh` (обновление с автоматическим откатом), `infra/docker-compose.prod.yml` (Caddy с HTTPS, ежедневные зашифрованные бэкапы, монитор с сообщениями в Telegram, сбор ошибок GlitchTip). Пошагово, вместе с восстановлением из бэкапа и действиями при аварии: [`docs/runbook.md`](docs/runbook.md).
 
 ## Документация
 

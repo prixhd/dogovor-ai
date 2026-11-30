@@ -10,14 +10,21 @@ import (
 
 // Config holds all runtime settings of the API service.
 type Config struct {
-	Addr         string
-	AppURL       string
-	DatabaseURL  string
-	TemplatesDir string
-	KnowledgeDir string
-	UploadsDir   string
-	CookieSecure bool
-	TrustProxy   bool
+	// SentryDSN is the GlitchTip project address (Sentry protocol); empty:
+	// errors are not sent anywhere (development, tests).
+	SentryDSN         string
+	SentryEnvironment string
+	// Telegram alert group: new kinds of errors are posted there.
+	TelegramBotToken string
+	TelegramChatID   string
+	Addr             string
+	AppURL           string
+	DatabaseURL      string
+	TemplatesDir     string
+	KnowledgeDir     string
+	UploadsDir       string
+	CookieSecure     bool
+	TrustProxy       bool
 	// ProxyHops is how many trusted proxies stand before the API (dev:
 	// Next.js = 1; server: Caddy and Next.js = 2); 0 trusts no header.
 	ProxyHops          int
@@ -55,6 +62,10 @@ func Load() Config {
 	appURL := env("APP_URL", "http://localhost:3000")
 	return Config{
 		Addr:                env("API_ADDR", ":8080"),
+		SentryDSN:           os.Getenv("SENTRY_DSN"),
+		SentryEnvironment:   env("SENTRY_ENVIRONMENT", "production"),
+		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramChatID:      os.Getenv("TELEGRAM_CHAT_ID"),
 		AppURL:              appURL,
 		DatabaseURL:         env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
 		TemplatesDir:        env("TEMPLATES_DIR", "../../templates"),
