@@ -15,12 +15,15 @@ test("AI suggests a document and fills its questionnaire from the story", async 
   await expect(page).toHaveURL(/\/c\/pretenziya\?from=ai$/, { timeout: 20_000 });
   const offer = page.getByTestId("ai-prefill");
   await expect(offer).toContainText("250 000 рублей");
+  // Until used, the offer survives a reload.
+  await page.reload();
+  await expect(offer).toContainText("250 000 рублей");
 
   await offer.getByRole("button", { name: "Заполнить из описания" }).click();
   await expect(offer).toHaveCount(0);
   await expect(page.getByRole("article", { name: "Предпросмотр документа" })).toContainText("250 000 (двести пятьдесят тысяч) рублей");
 
-  // The story is offered once: reloading the constructor does not ask again.
+  // Once used, it is not offered again.
   await page.reload();
   await expect(page.getByTestId("ai-prefill")).toHaveCount(0);
 });

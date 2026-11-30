@@ -101,3 +101,13 @@ func TestStubSuggestsByKeywords(t *testing.T) {
 		t.Fatalf("demo mode suggested nothing: %s", r.Body)
 	}
 }
+
+// An answer that is only the marker still reads as an answer.
+func TestMarkerOnlyAnswerGetsText(t *testing.T) {
+	p := &replyAs{reply: "[[DOC:pretenziya]]"}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	r := chat(newClient(t, ts), "Нужна претензия должнику", nil)
+	if !strings.Contains(r.Body, "подойдёт документ из каталога") || !strings.Contains(r.Body, `"slug":"pretenziya"`) {
+		t.Fatalf("stream: %s", r.Body)
+	}
+}

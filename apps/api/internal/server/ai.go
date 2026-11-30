@@ -448,15 +448,20 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer := ai.StripDocMarker(full.String())
+	var card map[string]any
+	if req.Document == nil {
+		card, _ = s.suggestCard(ai.DocMarker(full.String()))
+	}
+	if strings.TrimSpace(answer) == "" && card != nil {
+		answer = "Для вашей ситуации подойдёт документ из каталога:" // the model gave only the marker
+	}
 	if len(answer) > sent { // a short answer that never left the hold, or a held tail
 		_ = send(map[string]string{"type": "delta", "text": answer[min(sent, len(answer)):]})
 	}
 	cites := s.AI.Knowledge.Citations(answer)
 	done := map[string]any{"type": "done", "citations": cites, "remaining": s.remaining(r.Context(), q), "limit": q.limit}
-	if req.Document == nil {
-		if card, ok := s.suggestCard(ai.DocMarker(full.String())); ok {
-			done["suggest"] = card
-		}
+	if card != nil {
+		done["suggest"] = card
 	}
 	if keep {
 		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites); err == nil {

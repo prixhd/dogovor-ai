@@ -9,8 +9,9 @@ import (
 // answer as [[DOC:slug]] (tolerant of spaces, case and single brackets, as
 // with the off-topic marker). The server hides it and shows a card instead.
 var (
-	docMarkerRe  = regexp.MustCompile(`(?i)\[{1,2}\s*DOC\s*:\s*([a-z0-9-]+)\s*\]{1,2}`)
-	docPartialRe = regexp.MustCompile(`(?i)^\[{1,2}\s*(D\s*(O\s*(C\s*(:\s*[a-z0-9-]*\s*(\]\s*)?)?)?)?)?$`)
+	// Bounded (spaces, slug length) so a marker always fits the held tail.
+	docMarkerRe  = regexp.MustCompile(`(?i)\[{1,2} {0,3}DOC {0,3}: {0,3}([a-z0-9-]{1,64}) {0,3}\]{1,2}`)
+	docPartialRe = regexp.MustCompile(`(?i)^\[{1,2} {0,3}(D {0,3}(O {0,3}(C {0,3}(: {0,3}[a-z0-9-]{0,64} {0,3}(\] {0,3})?)?)?)?)?$`)
 	slugRe       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
 
@@ -27,9 +28,10 @@ func DocMarker(text string) string {
 	return slug
 }
 
-// StripDocMarker removes document markers from a finished answer.
+// StripDocMarker removes document markers from a finished answer, and a
+// marker cut off at its end (the token limit stopped the answer).
 func StripDocMarker(text string) string {
-	return strings.TrimRight(docMarkerRe.ReplaceAllString(text, ""), " \t\r\n")
+	return strings.TrimRight(ChatVisible(text), " \t\r\n")
 }
 
 // ChatVisible is the part of a streaming answer that can be shown now:

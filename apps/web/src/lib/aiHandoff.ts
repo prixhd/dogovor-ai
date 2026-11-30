@@ -20,27 +20,44 @@ export function handoffText(messages: ChatMessage[]): string {
     .slice(-MAX);
 }
 
-export function saveHandoff(slug: string, text: string) {
+type Stored = Record<string, { text: string; at: number }>;
+
+function read(): Stored {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ slug, text, at: Date.now() }));
+    return JSON.parse(sessionStorage.getItem(KEY) ?? "{}") as Stored;
+  } catch {
+    return {};
+  }
+}
+
+function write(v: Stored) {
+  try {
+    if (Object.keys(v).length) sessionStorage.setItem(KEY, JSON.stringify(v));
+    else sessionStorage.removeItem(KEY);
   } catch {
     // storage blocked: the constructor simply opens without the offer
   }
 }
 
-/** The story for this document, once: it is removed when taken. */
-export function takeHandoff(slug: string): string | null {
-  try {
-    const raw = sessionStorage.getItem(KEY);
-    if (!raw) return null;
-    const h = JSON.parse(raw) as { slug?: string; text?: string; at?: number };
-    if (h.slug !== slug) return null;
-    sessionStorage.removeItem(KEY);
-    if (!h.text || !h.at || Date.now() - h.at > TTL) return null;
-    return h.text;
-  } catch {
-    return null;
-  }
+/** Keeps the story for a suggested document (one per document). */
+export function saveHandoff(slug: string, text: string) {
+  if (!text) return;
+  write({ ...read(), [slug]: { text, at: Date.now() } });
+}
+
+/** The story for this document, if fresh; it stays until cleared, so a
+ *  reload still offers it. */
+export function peekHandoff(slug: string): string | null {
+  const h = read()[slug];
+  if (!h?.text || !h.at || Date.now() - h.at > TTL) return null;
+  return h.text;
+}
+
+/** Forgets the story once the user filled the questionnaire or declined. */
+export function clearHandoff(slug: string) {
+  const all = read();
+  delete all[slug];
+  write(all);
 }
 
 /** Puts AI values into empty fields and fields still at their default. */

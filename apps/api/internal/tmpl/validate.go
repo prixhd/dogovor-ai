@@ -187,55 +187,73 @@ func ValidateData(t *Template, in Data) map[string]string {
 			}
 			continue
 		}
-		if len(s) > 5000 {
-			errs[f.ID] = "Слишком длинное значение"
-			continue
-		}
-		var err error
-		switch f.Type {
-		case TypeNumber, TypeMoney:
-			n, ok := parseNumber(s)
-			switch {
-			case !ok:
-				err = errors.New("введите число")
-			case f.Min != nil && n < *f.Min:
-				err = fmt.Errorf("не меньше %v", *f.Min)
-			case f.Max != nil && n > *f.Max:
-				err = fmt.Errorf("не больше %v", *f.Max)
-			case n < 0:
-				err = errors.New("не может быть отрицательным")
-			}
-		case TypeDate:
-			if _, e := time.Parse("2006-01-02", s); e != nil {
-				err = errors.New("неверная дата")
-			}
-		case TypeSelect:
-			ok := false
-			for _, o := range f.Options {
-				ok = ok || o.Value == s
-			}
-			if !ok {
-				err = errors.New("выберите вариант из списка")
-			}
-		case TypeINN:
-			err = validate.INN(s)
-		case TypeOGRN:
-			err = validate.OGRN(s)
-		case TypeBIK:
-			err = validate.BIK(s)
-		case TypeAccount:
-			if len(strings.TrimSpace(s)) != 20 {
-				err = errors.New("счёт содержит 20 цифр")
-			}
-		case TypeEmail:
-			err = validate.Email(s)
-		case TypePhone:
-			err = validate.Phone(s)
-		}
-		if err != nil {
-			r := []rune(err.Error())
-			errs[f.ID] = strings.ToUpper(string(r[0])) + string(r[1:])
+		if msg := checkValue(f, s); msg != "" {
+			errs[f.ID] = msg
 		}
 	}
 	return errs
+}
+
+// ValidateValue checks one non-empty value against its field, whatever the
+// field's condition: for values from outside the questionnaire (AI prefill).
+// Returns a message, or "" when the value is acceptable.
+func ValidateValue(f Field, v any) string {
+	s := valueString(v)
+	if s == "" {
+		return "Пустое значение"
+	}
+	return checkValue(f, s)
+}
+
+// checkValue checks a non-empty value's type, range and format.
+func checkValue(f Field, s string) string {
+	if len(s) > 5000 {
+		return "Слишком длинное значение"
+	}
+	var err error
+	switch f.Type {
+	case TypeNumber, TypeMoney:
+		n, ok := parseNumber(s)
+		switch {
+		case !ok:
+			err = errors.New("введите число")
+		case f.Min != nil && n < *f.Min:
+			err = fmt.Errorf("не меньше %v", *f.Min)
+		case f.Max != nil && n > *f.Max:
+			err = fmt.Errorf("не больше %v", *f.Max)
+		case n < 0:
+			err = errors.New("не может быть отрицательным")
+		}
+	case TypeDate:
+		if _, e := time.Parse("2006-01-02", s); e != nil {
+			err = errors.New("неверная дата")
+		}
+	case TypeSelect:
+		ok := false
+		for _, o := range f.Options {
+			ok = ok || o.Value == s
+		}
+		if !ok {
+			err = errors.New("выберите вариант из списка")
+		}
+	case TypeINN:
+		err = validate.INN(s)
+	case TypeOGRN:
+		err = validate.OGRN(s)
+	case TypeBIK:
+		err = validate.BIK(s)
+	case TypeAccount:
+		if len(strings.TrimSpace(s)) != 20 {
+			err = errors.New("счёт содержит 20 цифр")
+		}
+	case TypeEmail:
+		err = validate.Email(s)
+	case TypePhone:
+		err = validate.Phone(s)
+	}
+	if err != nil {
+		r := []rune(err.Error())
+		return strings.ToUpper(string(r[0])) + string(r[1:])
+	}
+	return ""
 }

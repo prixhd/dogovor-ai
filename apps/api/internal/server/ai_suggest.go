@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -123,27 +125,29 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 		if v == "" || len([]rune(v)) > 500 {
 			continue
 		}
+		var val any = v
 		switch byID[id].Type {
 		case tmpl.TypeNumber:
-			if n, err := strconv.ParseFloat(strings.ReplaceAll(v, ",", "."), 64); err == nil {
-				data[id] = n
+			n, err := strconv.ParseFloat(strings.ReplaceAll(strings.ReplaceAll(v, " ", ""), ",", "."), 64)
+			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+				continue
 			}
+			val = n
 		case tmpl.TypeToggle:
-			data[id] = v == "true"
+			val = v == "true"
 		case tmpl.TypeMoney:
-			data[id] = strings.Map(func(r rune) rune {
-				if r >= '0' && r <= '9' {
-					return r
-				}
-				return -1
-			}, v)
-		default:
-			data[id] = v
+			m, ok := prefillMoney(v)
+			if !ok {
+				continue
+			}
+			val = m
 		}
-	}
-	// The questionnaire's checks: a value they reject is dropped, not shown.
-	for id := range tmpl.ValidateData(t, data) {
-		delete(data, id)
+		// Each value on its own, its condition ignored: a field hidden now
+		// may show once the user picks the option.
+		if tmpl.ValidateValue(byID[id], val) != "" {
+			continue
+		}
+		data[id] = val
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"fields": data, "count": len(data)})
 }
@@ -156,4 +160,30 @@ func moneyFieldIDs(t *tmpl.Template) []string {
 		}
 	}
 	return ids
+}
+
+var moneyRe = regexp.MustCompile(`^\d+(?:[.,]\d{1,2})?$`)
+
+// prefillMoney turns a sum from the model into the questionnaire's format:
+// spaces dropped, kopecks after a comma ("150000,50"), zero kopecks removed.
+// Anything else ("1,5 млн", negative) is rejected rather than guessed.
+func prefillMoney(v string) (string, bool) {
+	v = strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\u00a0' {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(v))
+	if !moneyRe.MatchString(v) {
+		return "", false
+	}
+	v = strings.Replace(v, ".", ",", 1)
+	rub, kop, _ := strings.Cut(v, ",")
+	if strings.Trim(kop, "0") == "" {
+		return rub, true
+	}
+	if len(kop) == 1 {
+		kop += "0"
+	}
+	return rub + "," + kop, true
 }

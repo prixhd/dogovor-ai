@@ -1,6 +1,9 @@
 package ai
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDocMarker(t *testing.T) {
 	for in, want := range map[string]string{
@@ -61,5 +64,32 @@ func TestChatVisibleIsPrefixStable(t *testing.T) {
 	}
 	if prev != "Это задолженность по договору (ст. 309 ГК РФ). Сумма [без НДС] не важна.\n" {
 		t.Fatalf("final = %q", prev)
+	}
+}
+
+// An answer cut off by the token limit mid-marker must not show or save
+// the half marker.
+func TestStripDocMarkerDropsCutMarker(t *testing.T) {
+	for _, in := range []string{"Ответ.\n[[DOC:pretenz", "Ответ.\n[[DO", "Ответ.\n["} {
+		if got := StripDocMarker(in); got != "Ответ." {
+			t.Errorf("StripDocMarker(%q) = %q", in, got)
+		}
+	}
+}
+
+// A marker always fits the held tail, so the shown text only grows.
+func TestMarkerIsBounded(t *testing.T) {
+	long := "[[DOC:" + strings.Repeat("a", 200) + "]]"
+	if DocMarker("Ответ "+long) != "" {
+		t.Fatal("an over-long slug must not count as a marker")
+	}
+	full := "Ответ.\n[[  DOC  :  arenda-pomeshcheniya  ]]"
+	prev := ""
+	for i := 1; i <= len(full); i++ {
+		v := ChatVisible(full[:i])
+		if len(v) < len(prev) || v[:len(prev)] != prev {
+			t.Fatalf("at %d: %q does not continue %q", i, v, prev)
+		}
+		prev = v
 	}
 }

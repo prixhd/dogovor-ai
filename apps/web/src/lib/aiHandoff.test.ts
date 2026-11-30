@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { handoffText, mergePrefill, saveHandoff, takeHandoff } from "./aiHandoff";
+import { clearHandoff, handoffText, mergePrefill, peekHandoff, saveHandoff } from "./aiHandoff";
 import type { Template } from "./template";
 
 const t = {
@@ -33,16 +33,20 @@ describe("handoff from chat to constructor", () => {
     expect(handoffText([{ role: "user", content: "x".repeat(5000) }]).length).toBe(2000);
   });
 
-  it("is taken once, only for the suggested document", () => {
+  it("is kept per document until cleared, so a reload still offers it", () => {
     saveHandoff("zaym", "Друг взял в долг 150 тысяч");
-    expect(takeHandoff("podryad")).toBeNull();
-    expect(takeHandoff("zaym")).toBe("Друг взял в долг 150 тысяч");
-    expect(takeHandoff("zaym")).toBeNull();
+    saveHandoff("pretenziya", "Покупатель не платит");
+    expect(peekHandoff("podryad")).toBeNull();
+    expect(peekHandoff("zaym")).toBe("Друг взял в долг 150 тысяч");
+    expect(peekHandoff("zaym")).toBe("Друг взял в долг 150 тысяч");
+    clearHandoff("zaym");
+    expect(peekHandoff("zaym")).toBeNull();
+    expect(peekHandoff("pretenziya")).toBe("Покупатель не платит");
   });
 
   it("expires after an hour", () => {
-    sessionStorage.setItem("ai-handoff", JSON.stringify({ slug: "zaym", text: "старый рассказ", at: Date.now() - 2 * 3600_000 }));
-    expect(takeHandoff("zaym")).toBeNull();
+    sessionStorage.setItem("ai-handoff", JSON.stringify({ zaym: { text: "старый рассказ", at: Date.now() - 2 * 3600_000 } }));
+    expect(peekHandoff("zaym")).toBeNull();
   });
 });
 

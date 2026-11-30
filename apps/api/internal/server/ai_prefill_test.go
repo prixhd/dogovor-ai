@@ -88,3 +88,35 @@ func TestPrefillRefundsOnFailure(t *testing.T) {
 		t.Fatalf("quota not refunded: %d", q.Remaining)
 	}
 }
+
+// A field its condition hides is still checked on its own: the questionnaire
+// may show it once the user picks the option (a 500% rate must not slip in).
+func TestPrefillChecksHiddenFieldsAndNumbers(t *testing.T) {
+	p := &replyAs{reply: `{"fields": {"interest_rate": "500", "term_months": "NaN", "amount": "150 000,00"}}`}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	r := prefill(newClient(t, ts), "zaym", "Я одолжил другу 150 тысяч рублей под огромный процент")
+	if r.Code != 200 {
+		t.Fatalf("prefill: %d %s", r.Code, r.Body)
+	}
+	var out prefillOut
+	r.JSON(t, &out)
+	if _, ok := out.Fields["interest_rate"]; ok {
+		t.Fatalf("a rate over the field's max got through: %v", out.Fields)
+	}
+	if out.Fields["amount"] != "150000" {
+		t.Fatalf("amount = %v, want 150000", out.Fields["amount"])
+	}
+}
+
+// Money keeps its value: a decimal part is not glued onto the rubles.
+func TestPrefillMoneyIsParsedNotStripped(t *testing.T) {
+	for in, want := range map[string]any{"150000.50": "150000,50", "1,5 млн": nil, "-5000": nil, "200 000": "200000", "200000,00": "200000"} {
+		got, ok := prefillMoney(in)
+		if want == nil && ok {
+			t.Errorf("prefillMoney(%q) = %q, want rejected", in, got)
+		}
+		if want != nil && (!ok || got != want) {
+			t.Errorf("prefillMoney(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+}

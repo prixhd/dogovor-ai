@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { ArrowRight, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import type { ChatMessage, Citation, Suggestion } from "@/lib/ai";
 import { handoffText, saveHandoff } from "@/lib/aiHandoff";
@@ -11,6 +12,10 @@ export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boole
 /** The document the AI suggested: one click to its constructor, with the
  *  user's story handed over for filling the questionnaire. */
 function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
+  const story = handoffText(items);
+  // Saved when the card appears, not on click: a middle-click or "open in
+  // new tab" also carries the story (the new tab copies sessionStorage).
+  useEffect(() => saveHandoff(s.slug, story), [s.slug, story]);
   return (
     <div className="mt-1 flex flex-col gap-3 rounded-2xl border border-ai/30 bg-ai-soft p-4" data-testid="ai-suggest">
       <div className="flex items-start gap-3">
@@ -24,7 +29,7 @@ function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
       </div>
       <Link
         href={`/c/${s.slug}?from=ai`}
-        onClick={() => saveHandoff(s.slug, handoffText(items))}
+        aria-label={`Составить документ: ${s.title}`}
         className="inline-flex h-10 items-center justify-center gap-1.5 self-start rounded-full bg-ai px-5 text-sm font-semibold text-surface hover:bg-ai-strong"
       >
         Составить документ <ArrowRight className="size-4" />
