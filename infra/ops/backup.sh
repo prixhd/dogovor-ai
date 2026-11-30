@@ -12,10 +12,17 @@ pg_dump --format=custom --no-owner | age -r "$BACKUP_AGE_RECIPIENT" -o "$tmp" ||
 size=$(stat -c %s "$tmp")
 [ "$size" -gt 1024 ] || { rm -f "$tmp"; fail "подозрительно маленький файл ($size байт)"; }
 mv "$tmp" "$dir/$name"
+# Article images (the uploads volume), same key; small, so a full copy each time.
+up=""
+if [ -d /uploads ]; then
+  up="uploads-$(date +%Y%m%d-%H%M%S).tar.age"
+  tar -C /uploads -cf - . | age -r "$BACKUP_AGE_RECIPIENT" -o "$dir/.partial-$up" || { rm -f "$dir/.partial-$up"; fail "архив картинок статей"; }
+  mv "$dir/.partial-$up" "$dir/$up"
+fi
 date +%s > "$dir/.last-ok"
-find "$dir" -name 'dogovor-*.dump.age' -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
+find "$dir" \( -name 'dogovor-*.dump.age' -o -name 'uploads-*.tar.age' \) -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
 if [ -n "${BACKUP_S3_REMOTE:-}" ]; then
-  rclone copy "$dir/$name" "$BACKUP_S3_REMOTE" || fail "копия в хранилище S3 не отправлена (локальная копия есть)"
-  rclone delete --min-age "${BACKUP_KEEP_DAYS:-14}d" "$BACKUP_S3_REMOTE" --include 'dogovor-*.dump.age' || true
+  for f in "$name" ${up:+"$up"}; do rclone copy "$dir/$f" "$BACKUP_S3_REMOTE" || fail "копия в хранилище S3 не отправлена (локальная копия есть)"; done
+  rclone delete --min-age "${BACKUP_KEEP_DAYS:-14}d" "$BACKUP_S3_REMOTE" --include 'dogovor-*.dump.age' --include 'uploads-*.tar.age' || true
 fi
 echo "backup ok: $name ($size bytes)"

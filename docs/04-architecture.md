@@ -58,5 +58,8 @@
 ## Публичные разделы
 Главная, каталог (`/catalog`), конструктор (`/c/{slug}`), ИИ-помощник (`/ai`), документ ИИ (`/d/{id}`), проверка договоров (`/check`, результат `/check/{id}`), тарифы, калькулятор ст. 395, статьи (`/articles`). Кабинет, админка, документы и результаты проверок закрыты от индексации и требуют входа.
 
+## Сервер
+Один VPS, Docker Compose (`infra/docker-compose.prod.yml`): Caddy (вместо Traefik из `07-infrastructure-and-security.md`: проще для одного сервера, см. `decisions.md`) → сайт → API → Postgres; плюс контейнеры `backup` (pg_dump + age) и `monitor`. Бэкап — ежедневный логический дамп, а не WAL-архив (pgBackRest): при объёме MVP точки восстановления раз в сутки достаточно. Эксплуатация — `docs/runbook.md`.
+
 ## Тесты
 Go: юнит и интеграционные с настоящим Postgres в отдельной базе `dogovor_test`, золотые файлы рендера, эталонные примеры калькулятора. Веб: Vitest. Сквозные: Playwright против `make dev`. CI: gofmt, vet, тесты, golangci-lint, eslint, tsc, Vitest, сборка сайта.

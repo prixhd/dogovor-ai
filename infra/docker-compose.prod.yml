@@ -92,7 +92,7 @@ services:
       PGUSER: dogovor
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: dogovor
-    volumes: [backups:/backups]
+    volumes: [backups:/backups, uploads:/uploads:ro]
     depends_on: { postgres: { condition: service_healthy } }
     restart: unless-stopped
     logging: *logging
