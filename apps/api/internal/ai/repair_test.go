@@ -8,9 +8,9 @@ import (
 func TestDecodeJSONRepairsBrackets(t *testing.T) {
 	cases := map[string]string{
 		// Seen from GigaChat: the ops array closed with ")".
-		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "a (b) c"})}`: `a (b) c`,
-		`Вот ответ: {"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "x"}}`:  `x`,
-		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "y"}`:              `y`,
+		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "a (b) c"})}`:                             `a (b) c`,
+		`Вот ответ: {"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "x"}}`:                         `x`,
+		`{"summary": "s", "ops": [{"op": "insert", "after": "b1", "text": "y"}`:                                     `y`,
 		"```json\n{\"summary\": \"s\", \"ops\": [{\"op\": \"insert\", \"after\": \"b1\", \"text\": \"z ]\"}]}\n```": `z ]`,
 	}
 	for raw, want := range cases {
