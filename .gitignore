@@ -21,3 +21,6 @@ private/
 
 # Uploaded article images (local storage)
 /uploads/
+
+# Local CA certificates (e.g. Mintsifry root for GigaChat); public, but not part of the code
+/certs/

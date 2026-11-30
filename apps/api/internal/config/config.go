@@ -52,7 +52,7 @@ func Load() Config {
 		LLMProvider:        env("LLM_PROVIDER", "stub"),
 		GigaChatAuthKey:    os.Getenv("GIGACHAT_AUTH_KEY"),
 		GigaChatScope:      env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
-		GigaChatURL:        env("GIGACHAT_URL", "https://api.giga.chat"),
+		GigaChatURL:        env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
 		OpenRouterKey:      os.Getenv("OPENROUTER_API_KEY"),
 		OpenRouterModel:    os.Getenv("OPENROUTER_MODEL"),
 		YandexClientID:     os.Getenv("YANDEX_CLIENT_ID"),
