@@ -80,7 +80,7 @@ export function PartyPanel({ template: t, data, setData }: Props) {
           const fit = (parties ?? []).filter((p) => role.kinds.includes(p.kind));
           return (
             <div key={role.id} className="flex flex-col gap-2">
-              <p className="text-sm font-semibold">{role.label} <span className="font-normal text-text-2">· {role.kinds.map((k) => kindLabels[k as PartyKind]).join(", ")}</span></p>
+              <p className="text-sm font-semibold">{role.label} <span className="font-normal text-text-2">({role.kinds.map((k) => kindLabels[k as PartyKind]).join(", ")})</span></p>
               {parties === null ? (
                 <Skeleton className="h-11" />
               ) : (

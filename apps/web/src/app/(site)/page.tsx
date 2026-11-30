@@ -25,7 +25,7 @@ export default async function Home() {
   return (
     <>
       {/* First screen (brief): templates, AI and contract check at once, beside the live sheet */}
-      <section className="mx-auto grid max-w-[1240px] items-start gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:pb-24 lg:pt-10">
+      <section className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] items-start gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:pb-24 lg:pt-10">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[44px]">

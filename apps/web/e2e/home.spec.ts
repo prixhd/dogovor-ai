@@ -17,7 +17,6 @@ test("home: sections in the header and three entries on the first screen", async
   // The live sheet: a field edited in the sheet changes the clause text.
   const sheet = page.getByTestId("live-sheet");
   await sheet.getByLabel("Должность").fill("бухгалтера");
-  await expect(sheet).toContainText("на должность");
   await expect(sheet.getByLabel("Должность")).toHaveValue("бухгалтера");
   await sheet.getByLabel("Работодатель").fill("ООО «Вектор»");
   await expect(sheet).toContainText("на работу в ООО «Вектор»");
@@ -68,4 +67,13 @@ test("home: a question from the first screen is answered in the AI section", asy
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
+});
+
+test("home: the live sheet fits a phone screen even with long values", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const sheet = page.getByTestId("live-sheet");
+  await sheet.getByLabel("Должность").fill("ведущего специалиста по информационной безопасности");
+  await sheet.getByLabel("Работодатель").fill("ООО«ОченьДлинноеНазваниеБезПробеловДляПроверки»");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

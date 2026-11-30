@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowRight, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { articleJsonLd, type Heading } from "@/lib/articles";
 
 type Article = { slug: string; title: string; cover: string; seoTitle: string; tags: string[]; authorName: string; publishedAt?: string; updatedAt: string };
@@ -58,7 +58,7 @@ export default async function ArticlePage({ params }: Props) {
           <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{a.title}</h1>
           <p className="text-sm text-text-2">
             {a.publishedAt && fmt.format(new Date(a.publishedAt))}
-            {a.authorName && ` · ${a.authorName}`}
+            {a.authorName && `, ${a.authorName}`}
           </p>
           {a.tags.length > 0 && (
             <p className="flex flex-wrap gap-2">{a.tags.map((t) => <Link key={t} href={`/articles?tag=${encodeURIComponent(t)}`} className="rounded-full bg-surface-2 px-3 py-1 text-xs text-text-2 hover:text-text">#{t}</Link>)}</p>
@@ -88,7 +88,6 @@ export default async function ArticlePage({ params }: Props) {
               <Link key={t.slug} href={`/c/${t.slug}`} className="flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-surface-2">
                 <FileText className="size-4 shrink-0 text-accent" aria-hidden />
                 <span className="flex-1">{t.title}</span>
-                <ArrowRight className="size-4 text-text-2" aria-hidden />
               </Link>
             ))}
           </section>

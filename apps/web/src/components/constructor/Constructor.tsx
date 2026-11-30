@@ -148,7 +148,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               <div className="flex items-center gap-2 text-xs text-text-2">
                 <span>{t.title}</span>
                 {t.status === "draft" && <Tag tone="amber" className="h-5 px-2 text-[10px]">не проверен юристом</Tag>}
-                <span className="hidden sm:inline">· заполнено {total}%</span>
+                <span className="hidden sm:inline">заполнено на {total}%</span>
               </div>
             </div>
           </div>

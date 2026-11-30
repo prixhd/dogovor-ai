@@ -6,7 +6,7 @@ import { heroDefaults, probationOptions, probationText, shown, type HeroValues }
 
 // An editable field set inside the contract text, sized to its content.
 const field =
-  "rounded bg-[#fde3df] px-1 [font:inherit] text-inherit outline-none [field-sizing:content] focus:bg-[#fbd0ca] focus:ring-2 focus:ring-accent/40";
+  "max-w-full min-w-0 rounded bg-[#fde3df] px-1 [font:inherit] text-inherit outline-none [field-sizing:content] focus:bg-[#fbd0ca] focus:ring-2 focus:ring-[#b8392f]";
 
 /**
  * The home page's live sheet: a piece of an employment contract whose
@@ -30,14 +30,14 @@ export function LiveSheet() {
 
   return (
     <figure data-testid="live-sheet" className="flex flex-col gap-4">
-      <div className="doc-sheet rounded-md border border-line px-7 py-8 text-[14px] leading-[1.75] shadow-lift sm:px-10 sm:py-10 sm:text-[15px]">
+      <div className="doc-sheet rounded-md border border-line px-5 py-8 [color-scheme:light] [overflow-wrap:anywhere] text-[14px] leading-[1.75] shadow-lift sm:px-10 sm:py-10 sm:text-[15px]">
         <p className="text-center font-bold tracking-wide">ТРУДОВОЙ ДОГОВОР</p>
         <div className="mt-2 flex justify-between text-[13px] text-[#555]">
           <span>г. Москва</span>
-          <span>1 декабря 2026 г.</span>
+          <span>«___» __________ 20__ г.</span>
         </div>
         <p className="mt-5">
-          {input("employer", "Работодатель")}, именуемое в дальнейшем «Работодатель», и {input("employee", "Работник")},
+          {input("employer", "Работодатель")}, именуемое(-ый) в дальнейшем «Работодатель», и {input("employee", "Работник")},
           именуемый(-ая) в дальнейшем «Работник», заключили настоящий договор о нижеследующем.
         </p>
         <p className="mt-4 text-center font-bold">1. Предмет договора</p>
@@ -49,7 +49,7 @@ export function LiveSheet() {
           <span aria-live="polite">{probationText(v.probation)}</span>{" "}
           <label className="whitespace-nowrap text-[13px] text-[#555]">
             Срок:{" "}
-            <select value={v.probation} onChange={set("probation")} className={`${field} cursor-pointer`}>
+            <select aria-label="Срок испытания" value={v.probation} onChange={set("probation")} className={`${field} cursor-pointer`}>
               {probationOptions.map((m) => (
                 <option key={m} value={m}>{m === 0 ? "без испытания" : `${m} мес.`}</option>
               ))}

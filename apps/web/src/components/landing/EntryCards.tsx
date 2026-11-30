@@ -7,6 +7,7 @@ import { ArrowRight, FileSearch, FileText, Search, Sparkles, Upload } from "luci
 import type { TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { aiQuestionHref } from "@/lib/sections";
+import { plural } from "@/lib/heroSheet";
 
 const aiExamples = ["Какой максимальный испытательный срок?", "Сколько дней отпуска положено?"];
 const chipTone: Record<string, string> = {
@@ -16,6 +17,9 @@ const chipTone: Record<string, string> = {
   sale: "bg-[#fbeccb] text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]",
   finance: "bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]",
   power: "bg-surface-2 text-text",
+  gift: "bg-[#ece4ff] text-[#5b3bc4] dark:bg-[#271f3d] dark:text-[#c3b1ff]",
+  claims: "bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]",
+  docs: "bg-surface-2 text-text",
 };
 
 /**
@@ -49,7 +53,7 @@ export function EntryCards({ templates }: { templates: TemplateSummary[] }) {
           ))}
         </ul>
         <Link href="/catalog" className="self-start text-sm font-medium text-accent hover:underline">
-          {templates.length ? `Весь каталог: ${templates.length} документов` : "Весь каталог"}
+          {templates.length ? `Весь каталог: ${templates.length} ${plural(templates.length, "документ", "документа", "документов")}` : "Весь каталог"}
         </Link>
       </section>
 

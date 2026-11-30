@@ -6,7 +6,7 @@ export function HeroSheet() {
     <div aria-hidden className="relative mx-auto w-full max-w-[460px] select-none">
       <div className="absolute -left-6 top-10 h-[88%] w-[92%] rotate-[-5deg] rounded-[22px] bg-accent/90" />
       <div className="doc-sheet relative rotate-[1.5deg] rounded-[22px] p-8 shadow-lift">
-        <p className="text-center text-[13px] font-bold tracking-[0.2em]">ТРУДОВОЙ ДОГОВОР № 14</p>
+        <p className="text-center text-[13px] font-bold tracking-wide">ТРУДОВОЙ ДОГОВОР № 14</p>
         <p className="mt-1 text-center text-[11px] text-[#666]">г. Москва, 25 ноября 2026 г.</p>
         <div className="mt-5 space-y-2 text-[12px] leading-relaxed">
           <p>
@@ -25,11 +25,11 @@ export function HeroSheet() {
           </div>
         </div>
       </div>
-      <div className="absolute -right-2 top-[46%] flex animate-rise items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.4s] sm:-right-10">
+      <div className="absolute -right-2 top-[46%] flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.4s] sm:-right-10">
         <span className="grid size-7 place-items-center rounded-full bg-ai text-white"><Sparkles className="size-3.5" /></span>
         ИИ добавил пункт про испытание
       </div>
-      <div className="absolute -bottom-5 left-4 flex animate-rise items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.7s]">
+      <div className="absolute -bottom-5 left-4 flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.7s]">
         <span className="grid size-7 place-items-center rounded-full bg-success text-white"><Check className="size-3.5" /></span>
         Реквизиты из карточки
       </div>
