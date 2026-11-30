@@ -127,6 +127,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ai.IsOffTopicReply(raw) {
+		refund() // an honest mistake with the file: the 5 requests come back
 		httpx.Error(w, http.StatusUnprocessableEntity, "not_contract", "Загруженный текст не похож на договор. Проверка работает с договорами и другими юридическими документами")
 		return
 	}

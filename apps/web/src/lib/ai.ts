@@ -2,9 +2,10 @@ import { ApiError } from "./api";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
-export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string };
+export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string; offTopic?: boolean };
 
-type StreamHandlers = { onDelta: (text: string) => void; onDone: (d: ChatDone) => void };
+/** onReplace swaps the answer shown so far (a late off-topic refusal). */
+type StreamHandlers = { onDelta: (text: string) => void; onReplace: (text: string) => void; onDone: (d: ChatDone) => void };
 
 function csrf(): string {
   const m = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
@@ -46,6 +47,7 @@ export async function streamChat(body: unknown, h: StreamHandlers, signal?: Abor
       if (!line) continue;
       const ev = JSON.parse(line.slice(6));
       if (ev.type === "delta") h.onDelta(ev.text);
+      else if (ev.type === "replace") h.onReplace(ev.text);
       else if (ev.type === "done") h.onDone(ev);
       else if (ev.type === "error") throw new ApiError(500, "ai_error", ev.message);
     }

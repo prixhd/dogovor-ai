@@ -67,6 +67,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
     try {
       await streamChat({ messages: history.slice(-6), conversationId: convId.current }, {
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
+        onReplace: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: t } : m))),
         onDone: (d) => {
           setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
           setQuota({ remaining: d.remaining, limit: d.limit });

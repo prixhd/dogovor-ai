@@ -34,6 +34,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
     try {
       await streamChat({ messages: history.slice(-8), document, conversationId: document ? undefined : convId.current }, {
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
+        onReplace: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: t } : m))),
         onDone: (d) => {
           setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations } : m)));
           onQuota?.({ remaining: d.remaining, limit: d.limit });

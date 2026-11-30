@@ -121,3 +121,41 @@ func TestCheckRefusesNonContract(t *testing.T) {
 		t.Fatalf("not a contract: %d %s", r.Code, r.Body)
 	}
 }
+
+func TestChatLateMarkerReplacesAndStops(t *testing.T) {
+	p := &scripted{chunks: []string{"Начало ответа. ", "[[OFFTOPIC]]", "ещё платный текст"}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	r := chat(c, "вопрос про отпуск", nil)
+	if !strings.Contains(r.Body, `"type":"replace"`) || !strings.Contains(r.Body, `"offTopic":true`) {
+		t.Fatalf("late marker not replaced: %s", r.Body)
+	}
+	if strings.Contains(r.Body, "ещё платный текст") || strings.Contains(r.Body, "OFFTOPIC") {
+		t.Fatalf("generation did not stop at the marker: %s", r.Body)
+	}
+}
+
+func TestChatFilterOnlyOnTheFirstQuestion(t *testing.T) {
+	p := &scripted{chunks: []string{"Уточню: 30 календарных дней."}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	body := map[string]any{"messages": []map[string]string{
+		{"role": "user", "content": "Какой срок для претензии?"},
+		{"role": "assistant", "content": "Сколько дней указано в договоре?"},
+		{"role": "user", "content": "сколько будет 15*2"},
+	}}
+	if r := c.do("POST", "/ai/chat", body); r.Code != 200 || p.calls.Load() != 1 {
+		t.Fatalf("a later turn must go to the model: %d calls, %s", p.calls.Load(), r.Body)
+	}
+}
+
+func TestNotAContractRefunds(t *testing.T) {
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = &scripted{chunks: []string{"[[OFFTOPIC]]"}} })
+	c := newClient(t, ts)
+	c.register()
+	before := remaining(t, c)
+	c.upload("c.docx", contractDOCX(t))
+	if after := remaining(t, c); after != before {
+		t.Fatalf("not a contract must refund: %d → %d", before, after)
+	}
+}
