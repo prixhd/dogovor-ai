@@ -158,7 +158,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                   <article key={i} className={cn("flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm transition-opacity", p.status === "pending" ? "border-line" : "border-transparent bg-surface-2/50 opacity-70")}
                     onMouseEnter={() => document.getElementById(`blk-${p.op === "insert" ? p.after : p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
                     <div className="flex items-center justify-between">
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide", p.op === "insert" && "bg-[#dcf3e9] text-[#1d7a57]", p.op === "replace" && "bg-[#e8ecff] text-[#3048c9]", p.op === "delete" && "bg-[#fde3df] text-[#b8392f]")}>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.op === "insert" && "bg-[#dcf3e9] text-[#1d7a57]", p.op === "replace" && "bg-[#e8ecff] text-[#3048c9]", p.op === "delete" && "bg-[#fde3df] text-[#b8392f]")}>
                         {p.op === "insert" ? "Новый пункт" : p.op === "replace" ? "Изменение" : "Удаление"}
                       </span>
                       {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "accepted" ? "Принято" : "Отклонено"}</span>}
@@ -185,7 +185,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                 <div className="flex flex-wrap gap-1.5">
                   {citations.map((c) => (
                     <span key={c.ref} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", c.verified ? "bg-[#dcf3e9] text-[#1d7a57]" : "bg-[#fde3df] text-[#b8392f]")}>
-                      {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}{c.ref}{!c.verified && " · не подтверждено"}
+                      {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}{c.ref}{!c.verified && ", не подтверждено"}
                     </span>
                   ))}
                 </div>

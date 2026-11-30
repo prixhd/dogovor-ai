@@ -118,7 +118,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           <span className="grid size-8 place-items-center rounded-full bg-ai-strong text-surface"><Sparkles className="size-4" /></span>
           <div>
             <p className="text-sm font-semibold">Юридический ИИ-помощник</p>
-            <p className="text-xs text-text-2">ТК РФ · ГК РФ</p>
+            <p className="text-xs text-text-2">Трудовой и Гражданский кодексы</p>
           </div>
         </div>
         {quota && (

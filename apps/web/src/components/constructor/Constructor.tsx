@@ -205,7 +205,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           </nav>
           <section aria-labelledby="step-title" className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-soft sm:p-6">
             <header>
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent">Шаг {step + 1} из {t.steps.length}</p>
+              <p className="text-sm font-semibold text-accent">Шаг {step + 1} из {t.steps.length}</p>
               <h2 id="step-title" className="mt-1 font-display text-xl font-bold">{cur.title}</h2>
               {cur.hint && <p className="mt-1 text-sm text-text-2">{cur.hint}</p>}
             </header>

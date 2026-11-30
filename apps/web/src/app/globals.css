@@ -98,7 +98,7 @@ body {
 .doc-sheet {
   background: #ffffff;
   color: #1a1a1a;
-  font-family: var(--font-serif);
+  font-family: var(--font-pt-serif), "Times New Roman", serif; /* the font variable itself: theme inline vars are not emitted */
 }
 
 .skeleton {

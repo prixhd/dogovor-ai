@@ -34,28 +34,21 @@ export function TemplateCard({ t, layout = "grid" }: { t: TemplateSummary; layou
       </Link>
     );
   }
+  // A document card looks like the first page of the document itself.
   return (
-    <Link href={`/c/${t.slug}`} className="group flex flex-col rounded-[22px] border border-line bg-surface p-2 transition-all duration-200 hover:-translate-y-1 hover:shadow-lift">
-      <div className={cn("relative grid h-36 place-items-center overflow-hidden rounded-2xl", tints[t.category])}>
-        <div className="absolute inset-x-8 top-6 h-full rotate-[-3deg] rounded-xl bg-white/50 dark:bg-white/5" />
-        <div className="relative flex h-24 w-20 flex-col gap-1.5 rounded-lg bg-white p-3 shadow-soft transition-transform duration-300 group-hover:-translate-y-1.5 group-hover:rotate-[-2deg] dark:bg-[#22252c]">
-          <Icon className="size-4" />
-          <span className="h-1.5 w-full rounded bg-current opacity-20" />
-          <span className="h-1.5 w-4/5 rounded bg-current opacity-20" />
-          <span className="h-1.5 w-3/5 rounded bg-current opacity-20" />
-        </div>
+    <Link href={`/c/${t.slug}`} className="group flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6 transition-shadow duration-200 hover:shadow-lift">
+      <div className="flex items-center gap-2">
+        <span className={cn("grid size-8 place-items-center rounded-lg", tints[t.category])}><Icon className="size-4" /></span>
+        {cat && <Tag tone={cat.tone}>{cat.label}</Tag>}
+        {t.status === "draft" && <Tag tone="gray">черновик</Tag>}
       </div>
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-4">
-        <div className="flex items-center gap-2">
-          {cat && <Tag tone={cat.tone}>{cat.label}</Tag>}
-          {t.status === "draft" && <Tag tone="gray">черновик</Tag>}
-        </div>
-        <h3 className="font-display text-[17px] font-bold leading-snug">{t.title}</h3>
-        <p className="line-clamp-2 text-sm leading-relaxed text-text-2">{t.description}</p>
-        <div className="mt-auto flex items-center gap-4 pt-2 text-[13px] text-text-2">
-          <span className="flex items-center gap-1"><Clock className="size-3.5" />~{t.minutes} мин</span>
-          <span className="flex items-center gap-1"><ListChecks className="size-3.5" />{t.fieldsCount} полей</span>
-        </div>
+      <div className="flex flex-1 flex-col gap-2 border-t border-line pt-4">
+        <h3 className="font-serif text-[19px] font-bold leading-snug group-hover:text-accent">{t.title}</h3>
+        <p className="line-clamp-3 text-sm leading-relaxed text-text-2">{t.description}</p>
+      </div>
+      <div className="flex items-center gap-4 text-[13px] text-text-2">
+        <span className="flex items-center gap-1"><Clock className="size-3.5" aria-hidden />~{t.minutes} мин</span>
+        <span className="flex items-center gap-1"><ListChecks className="size-3.5" aria-hidden />{t.fieldsCount} полей</span>
       </div>
     </Link>
   );

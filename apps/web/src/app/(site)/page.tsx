@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ArrowRight, ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
+import { ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
 import { EntryCards } from "@/components/landing/EntryCards";
+import { LiveSheet } from "@/components/landing/LiveSheet";
 import { Topic } from "@/components/landing/Topic";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
@@ -23,20 +24,20 @@ export default async function Home() {
   const templates = await fetchCatalog();
   return (
     <>
-      {/* First screen (brief): templates, AI and contract check at once */}
-      <section className="relative overflow-hidden">
-        <div aria-hidden className="pointer-events-none absolute -top-48 right-[-10%] size-[560px] rounded-full bg-accent/10 blur-3xl" />
-        <div className="relative mx-auto flex max-w-[1240px] flex-col gap-7 px-4 pb-16 pt-8 sm:px-6 lg:pb-20 lg:pt-10">
+      {/* First screen (brief): templates, AI and contract check at once, beside the live sheet */}
+      <section className="mx-auto grid max-w-[1240px] items-start gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:pb-24 lg:pt-10">
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
-            <h1 className="animate-rise font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[56px]">
-              Юридические документы <span className="text-accent">за 5 минут</span>
+            <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[44px]">
+              Юридические документы за пять минут
             </h1>
-            <p className="max-w-2xl animate-rise text-lg text-text-2 [animation-delay:.05s]">
-              Составьте договор по анкете, спросите ИИ о нормах или проверьте готовый договор. Бесплатно, по российскому праву.
+            <p className="max-w-xl text-lg text-text-2">
+              Ответьте на вопросы анкеты, и договор соберётся сам. Бесплатно, по российскому праву.
             </p>
           </div>
-          <div className="animate-rise [animation-delay:.1s]"><EntryCards templates={templates} /></div>
+          <EntryCards templates={templates} />
         </div>
+        <div className="lg:pt-2"><LiveSheet /></div>
       </section>
 
       {/* Popular */}
@@ -46,16 +47,16 @@ export default async function Home() {
             <h2 id="popular-title" className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Популярные документы</h2>
             <p className="mt-2 text-text-2">Самое нужное: от трудового договора до доверенности.</p>
           </div>
-          <Link href="/catalog" className="hidden items-center gap-1.5 font-medium text-accent hover:underline sm:flex">Весь каталог <ArrowRight className="size-4" /></Link>
+          <Link href="/catalog" className="hidden font-medium text-accent hover:underline sm:block">Весь каталог</Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.length
             ? templates.slice(0, 6).map((t) => <TemplateCard key={t.slug} t={t} />)
-            : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[300px] rounded-[22px]" />)}
+            : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[220px] rounded-2xl" />)}
         </div>
       </section>
 
-      <Topic id="how" num="01" title="Как это работает" kicker="Три шага до готового файла">
+      <Topic id="how" title="Как это работает" kicker="Три шага до готового файла">
         <ol className="grid gap-5 md:grid-cols-3">
           {[
             [ClipboardList, "Ответьте на вопросы", "Анкета по шагам: только то, что нужно для вашего документа. Лист справа обновляется на лету."],
@@ -78,16 +79,15 @@ export default async function Home() {
             ["Конструктор", "Классическая анкета без ИИ: работает всегда и для всех."],
             ["По карточке", "Реквизиты сторон из профиля в один клик."],
             ["С ИИ", "Вопросы по нормам и правки в пользу нужной стороны."],
-          ].map(([t, d], i) => (
-            <div key={t} className="flex gap-4">
-              <span className="font-display text-sm font-bold text-accent">{String.fromCharCode(65 + i)}</span>
-              <div><p className="font-semibold">{t}</p><p className="mt-1 text-sm text-text-2">{d}</p></div>
+          ].map(([t, d]) => (
+            <div key={t}>
+              <p className="font-semibold">{t}</p><p className="mt-1 text-sm text-text-2">{d}</p>
             </div>
           ))}
         </div>
       </Topic>
 
-      <Topic id="security" num="02" title="Безопасность" kicker="Ваши данные остаются вашими">
+      <Topic id="security" title="Безопасность" kicker="Ваши данные остаются вашими">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             [Lock, "Шифрованные пароли", "Пароли хранятся только как хеш argon2id, сессии в защищённых cookie."],
@@ -113,7 +113,7 @@ export default async function Home() {
         </div>
       </Topic>
 
-      <Topic id="faq" num="03" title="Вопросы и ответы" kicker="Коротко о главном">
+      <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
         <div className="flex max-w-3xl flex-col gap-3">
           {faq.map(([q, a]) => (
             <details key={q} className="group rounded-2xl border border-line bg-surface px-6 shadow-soft open:shadow-lift">
@@ -129,7 +129,7 @@ export default async function Home() {
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
           <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-transform hover:scale-[1.02]">
-            Выбрать документ <ArrowRight className="size-4" />
+            Выбрать документ
           </Link>
         </div>
       </Topic>

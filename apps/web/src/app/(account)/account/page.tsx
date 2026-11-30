@@ -112,7 +112,7 @@ export default function DocumentsPage() {
                     </div>
                     <div className="px-2 pb-2 pt-3 text-center">
                       <p className="truncate font-semibold">{d.title}</p>
-                      <p className="mt-0.5 text-xs text-text-2">{d.templateTitle} · {fmt.format(new Date(d.updatedAt))}</p>
+                      <p className="mt-0.5 text-xs text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>
                     </div>
                   </Link>
                 ))}
@@ -168,7 +168,7 @@ export default function DocumentsPage() {
                         <Link href={docHref(d)} className="font-semibold hover:text-accent">{d.title}</Link>
                         <Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
                       </div>
-                      <p className="text-sm text-text-2">{d.templateTitle} · {fmt.format(new Date(d.updatedAt))}</p>
+                      <p className="text-sm text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>
                       <div className="mt-auto flex gap-2">
                         <Button size="sm" variant="secondary" onClick={() => duplicate(d.id)}><Copy className="size-4" />Копия</Button>
                         <Button size="sm" variant="ghost" onClick={() => setConfirm([d.id])} className="text-danger"><Trash2 className="size-4" />Удалить</Button>

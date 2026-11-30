@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { LinkButton } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth";
@@ -14,8 +13,8 @@ export function FreeCTA() {
   const { user, loading } = useAuth();
   if (loading) return <Skeleton className="h-11 w-full rounded-full" />;
   return user ? (
-    <LinkButton href="/catalog" className="w-full">Создать документ<ArrowRight className="size-4" /></LinkButton>
+    <LinkButton href="/catalog" className="w-full">Создать документ</LinkButton>
   ) : (
-    <LinkButton href="/register" className="w-full">Начать бесплатно<ArrowRight className="size-4" /></LinkButton>
+    <LinkButton href="/register" className="w-full">Начать бесплатно</LinkButton>
   );
 }

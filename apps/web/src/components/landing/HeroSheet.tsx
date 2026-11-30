@@ -7,7 +7,7 @@ export function HeroSheet() {
       <div className="absolute -left-6 top-10 h-[88%] w-[92%] rotate-[-5deg] rounded-[22px] bg-accent/90" />
       <div className="doc-sheet relative rotate-[1.5deg] rounded-[22px] p-8 shadow-lift">
         <p className="text-center text-[13px] font-bold tracking-[0.2em]">ТРУДОВОЙ ДОГОВОР № 14</p>
-        <p className="mt-1 text-center text-[11px] text-[#666]">г. Москва · 25 ноября 2026 г.</p>
+        <p className="mt-1 text-center text-[11px] text-[#666]">г. Москва, 25 ноября 2026 г.</p>
         <div className="mt-5 space-y-2 text-[12px] leading-relaxed">
           <p>
             <span className="rounded bg-[#fde3df] px-1">ООО «Ромашка»</span>, именуемое в дальнейшем «Работодатель», и{" "}

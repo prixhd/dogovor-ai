@@ -14,6 +14,18 @@ test("home: sections in the header and three entries on the first screen", async
   }
   await expect(page.getByTestId("entry-templates").getByRole("link")).toHaveCount(7); // 6 popular + catalog
 
+  // The live sheet: a field edited in the sheet changes the clause text.
+  const sheet = page.getByTestId("live-sheet");
+  await sheet.getByLabel("Должность").fill("бухгалтера");
+  await expect(sheet).toContainText("на должность");
+  await expect(sheet.getByLabel("Должность")).toHaveValue("бухгалтера");
+  await sheet.getByLabel("Работодатель").fill("ООО «Вектор»");
+  await expect(sheet).toContainText("на работу в ООО «Вектор»");
+  await sheet.getByRole("combobox").selectOption("0");
+  await expect(sheet).toContainText("Испытание при приёме на работу не устанавливается.");
+  await sheet.getByRole("combobox").selectOption("2");
+  await expect(sheet).toContainText("испытание сроком 2 месяца (ст. 70 ТК РФ)");
+
   // Templates entry → catalog with the query.
   await page.getByLabel("Какой документ нужен?").fill("аренда");
   await page.getByRole("button", { name: "Найти" }).click();

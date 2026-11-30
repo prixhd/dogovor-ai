@@ -186,7 +186,7 @@ export function AIDocument({ id }: { id: string }) {
                 >
                   {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
                   {c.ref}
-                  {!c.verified && " · не подтверждено"}
+                  {!c.verified && ", не подтверждено"}
                 </span>
               ))}
             </div>

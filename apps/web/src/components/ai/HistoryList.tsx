@@ -85,7 +85,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-semibold">{c.title}</span>
               <span className="text-xs text-text-2">
-                {kindLabel} · {fmt.format(new Date(c.updatedAt))}
+                {kindLabel}, {fmt.format(new Date(c.updatedAt))}
               </span>
             </span>
           </>

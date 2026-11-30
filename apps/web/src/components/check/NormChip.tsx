@@ -15,7 +15,7 @@ export function NormChip({ norm, verified }: { norm: string; verified?: boolean 
     >
       {ok ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
       {norm}
-      {!ok && " · не подтверждено"}
+      {!ok && ", не подтверждено"}
     </span>
   );
 }

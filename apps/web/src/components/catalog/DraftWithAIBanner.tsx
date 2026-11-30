@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { aiDraftHref } from "@/lib/sections";
 
 /**
@@ -17,7 +17,7 @@ export function DraftWithAIBanner({ query }: { query: string }) {
         <p className="text-sm text-text">ИИ поможет его составить: опишите, что нужно, и помощник подскажет, какой документ подойдёт.</p>
       </div>
       <Link href={aiDraftHref(query)} data-testid="draft-with-ai" className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-ai-strong px-5 text-sm font-semibold text-surface transition-opacity hover:opacity-90">
-        Составить с ИИ<ArrowRight className="size-4" aria-hidden />
+        Составить с ИИ
       </Link>
     </div>
   );

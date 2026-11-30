@@ -35,7 +35,7 @@ export function ResultTable({ r }: { r: CalcResult }) {
         {r.periods.map((p) => (
           <li key={p.from} className="rounded-2xl border border-line bg-surface p-3 text-sm">
             <p className="font-medium">{formatDate(p.from)} – {formatDate(p.to)}</p>
-            <p className="text-text-2">{p.days} дн. · {formatRate(p.rate)} · {p.yearDays} дн. в году</p>
+            <p className="text-text-2">{p.days} дн., {formatRate(p.rate)}, {p.yearDays} дн. в году</p>
             <p className="mt-1 flex justify-between"><span className="text-text-2">Долг {formatRub(p.debt)}</span><span className="font-semibold">{formatRub(p.interest)}</span></p>
           </li>
         ))}

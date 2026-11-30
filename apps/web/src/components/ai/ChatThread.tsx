@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { ArrowRight, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import type { ChatMessage, Citation, Suggestion } from "@/lib/ai";
 import { handoffText, saveHandoff } from "@/lib/aiHandoff";
 import { cn } from "@/lib/cn";
@@ -21,7 +21,7 @@ function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
       <div className="flex items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-ai text-surface"><FileText className="size-5" /></span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ai-strong">Подходящий документ</p>
+          <p className="text-sm font-semibold text-ai-strong">Подходящий документ</p>
           <p className="font-semibold leading-snug">{s.title}</p>
           <p className="mt-0.5 line-clamp-2 text-sm text-text-2">{s.description}</p>
           {s.minutes > 0 && <p className="mt-1 inline-flex items-center gap-1 text-xs text-text-2"><Clock className="size-3.5" />~{s.minutes} мин в конструкторе</p>}
@@ -32,7 +32,7 @@ function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
         aria-label={`Составить документ: ${s.title}`}
         className="inline-flex h-10 items-center justify-center gap-1.5 self-start rounded-full bg-ai px-5 text-sm font-semibold text-surface hover:bg-ai-strong"
       >
-        Составить документ <ArrowRight className="size-4" />
+        Составить документ
       </Link>
     </div>
   );
@@ -66,7 +66,7 @@ export function ChatThread({ items }: { items: ThreadItem[] }) {
                     >
                       {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
                       {c.ref}
-                      {!c.verified && " · не подтверждено"}
+                      {!c.verified && ", не подтверждено"}
                     </span>
                   ))}
                 </div>
