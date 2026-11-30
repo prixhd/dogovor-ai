@@ -240,13 +240,16 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
+	// Error collection is optional: a wrong SENTRY_DSN must not stop the
+	// site, so the API starts without it and says so in the log.
 	tracker, err := errtrack.New(errtrack.Options{
 		DSN:         cfg.SentryDSN,
 		Environment: cfg.SentryEnvironment,
 		Notify:      errtrack.Telegram(cfg.TelegramBotToken, cfg.TelegramChatID, "", log),
 	})
 	if err != nil {
-		return nil, err
+		log.Error("error collection is off: SENTRY_DSN is not a valid DSN")
+		tracker = nil
 	}
 	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	if err := s.initAI(); err != nil {

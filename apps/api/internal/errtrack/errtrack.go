@@ -26,6 +26,12 @@ const (
 	maxMessage  = 1000
 	maxStack    = 4096
 	noticeEvery = time.Hour
+	// Caps against floods: /client-errors is open to anyone, so neither the
+	// alert group nor GlitchTip's database may grow with what a sender wants.
+	maxNoticesPerHour      = 5
+	maxClientEventsPerHour = 300
+	maxKinds               = 1000
+	maxTag                 = 200
 )
 
 // Options configures the tracker.
@@ -47,6 +53,11 @@ type Tracker struct {
 
 	mu   sync.Mutex
 	seen map[string]time.Time // kind of error → last notice
+
+	window       time.Time // start of the current hour of caps
+	notices      int       // notices posted in this window
+	skipped      int       // notices held back by the cap in the previous window(s)
+	clientEvents int       // site errors sent in this window
 }
 
 // New returns nil (disabled) without a DSN.
@@ -186,12 +197,17 @@ func (t *Tracker) Middleware(next http.Handler) http.Handler {
 					panic(v) // deliberate abort, not an error
 				}
 				t.captureServer(fmt.Errorf("panic: %v", v), r, "panic")
-				if rw.status == 0 {
-					httpx.Error(rw, http.StatusInternalServerError, "internal", "Внутренняя ошибка. Попробуйте ещё раз")
+				if rw.status != 0 {
+					// Headers (part of a stream) are out: abort the connection so
+					// the client does not take a cut answer for a whole one.
+					panic(http.ErrAbortHandler)
 				}
+				httpx.Error(rw, http.StatusInternalServerError, "internal", "Внутренняя ошибка. Попробуйте ещё раз")
 				return
 			}
-			if rw.status >= 500 && rw.err != nil {
+			// s.fail reports only internal errors: send it even when it came
+			// after a streamed answer had started (status already 200).
+			if rw.err != nil {
 				t.captureServer(rw.err, r, kindOf(rw.err))
 			}
 		}()
@@ -229,7 +245,9 @@ func (t *Tracker) captureServer(err error, r *http.Request, kind string) {
 		s.SetTag("source", "api")
 		hub.CaptureException(err)
 	})
-	t.noticeOnce(rt+" "+kind, fmt.Sprintf("%s — %s", rt, clean(err.Error(), 200)))
+	// The notice names the route and the kind of error, never its text: the
+	// alert group is a third-party service, and texts may carry user data.
+	t.noticeOnce(rt+" "+kind, fmt.Sprintf("%s (%s)", rt, kind))
 }
 
 // ---------- site errors ----------
@@ -251,46 +269,91 @@ func (t *Tracker) CaptureClient(c ClientEvent) {
 	if c.Source == "render" {
 		src = "render"
 	}
+	if !t.takeClientEvent() {
+		return
+	}
 	path := cleanPath(c.Path)
-	msg := clean(c.Message, maxMessage)
+	if len(path) > maxTag {
+		path = strings.ToValidUTF8(path[:maxTag], "")
+	}
+	msg := clean(hideQuoted(c.Message), maxMessage)
 	hub := t.hub.Clone()
 	hub.WithScope(func(s *sentry.Scope) {
 		s.SetTag("source", src)
 		s.SetTag("path", path)
-		s.SetContext("site", sentry.Context{"stack": clean(c.Stack, maxStack)})
+		s.SetContext("site", sentry.Context{"stack": clean(hideQuoted(c.Stack), maxStack)})
 		hub.CaptureEvent(&sentry.Event{Message: msg, Level: sentry.LevelError})
 	})
-	first := msg
-	if len(first) > 80 {
-		first = strings.ToValidUTF8(first[:80], "")
+	// Kind = source and page only: the text is the sender's to choose.
+	t.noticeOnce("site "+src+" "+path, fmt.Sprintf("сайт (%s) %s", src, path))
+}
+
+// quotedRe finds quoted fragments: browser messages quote user input
+// (JSON.parse shows what it failed to parse).
+var quotedRe = regexp.MustCompile(`"[^"]*"|'[^']{2,}'|«[^»]*»|“[^”]*”`)
+
+func hideQuoted(s string) string { return quotedRe.ReplaceAllString(s, "[текст скрыт]") }
+
+// rollWindow starts a new hour of caps when the current one is over.
+// Called with t.mu held.
+func (t *Tracker) rollWindow(now time.Time) {
+	if now.Sub(t.window) >= noticeEvery {
+		t.window = now
+		t.notices = 0
+		t.clientEvents = 0
 	}
-	t.noticeOnce("site "+src+" "+path+" "+first, fmt.Sprintf("сайт (%s) %s — %s", src, path, clean(msg, 200)))
+}
+
+// takeClientEvent counts a site error against the hourly cap.
+func (t *Tracker) takeClientEvent() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rollWindow(t.now())
+	if t.clientEvents >= maxClientEventsPerHour {
+		return false
+	}
+	t.clientEvents++
+	return true
 }
 
 // ---------- notices ----------
 
-// noticeOnce posts to the alert group at most once an hour per kind.
+// noticeOnce posts to the alert group at most once an hour per kind and at
+// most maxNoticesPerHour in all; what the cap held back is counted and
+// mentioned in the first notice of the next hour.
 func (t *Tracker) noticeOnce(kind, text string) {
 	if t.notify == nil {
 		return
 	}
 	now := t.now()
 	t.mu.Lock()
-	last, ok := t.seen[kind]
-	if ok && now.Sub(last) < noticeEvery {
+	t.rollWindow(now)
+	if last, ok := t.seen[kind]; ok && now.Sub(last) < noticeEvery {
 		t.mu.Unlock()
 		return
 	}
-	t.seen[kind] = now
-	if len(t.seen) > 1000 { // forget old kinds: memory stays bounded
+	if len(t.seen) >= maxKinds { // forget old kinds; if all are fresh, stop adding
 		for k, at := range t.seen {
 			if now.Sub(at) >= noticeEvery {
 				delete(t.seen, k)
 			}
 		}
 	}
+	if t.notices >= maxNoticesPerHour || len(t.seen) >= maxKinds {
+		t.skipped++
+		t.mu.Unlock()
+		return
+	}
+	t.seen[kind] = now
+	t.notices++
+	skipped := t.skipped
+	t.skipped = 0
 	t.mu.Unlock()
-	t.notify("🐞 Ошибка на сайте договор.ai: " + text + ". Подробности в GlitchTip.")
+	msg := "🐞 Ошибка на сайте договор.ai: " + text + ". Подробности в GlitchTip."
+	if skipped > 0 {
+		msg += fmt.Sprintf(" (за прошлый час пропущено сообщений: %d)", skipped)
+	}
+	t.notify(msg)
 }
 
 // Flush waits for queued events (at shutdown).

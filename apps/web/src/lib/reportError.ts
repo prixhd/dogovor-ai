@@ -9,7 +9,8 @@ export type ErrorReport = { source: ErrorSource; message: string; stack: string;
 
 const MAX_MESSAGE = 1000;
 const MAX_STACK = 4000;
-const MAX_PER_PAGE = 10;
+const MAX_PER_WINDOW = 10;
+const WINDOW_MS = 10 * 60 * 1000;
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
 
@@ -20,6 +21,10 @@ export function buildReport(source: ErrorSource, err: unknown, path: string): Er
   if (err instanceof Error) {
     message = err.message || err.name;
     stack = err.stack ?? "";
+    // Next.js gives server errors a digest: it links this report to the
+    // render report the server sent.
+    const digest = (err as Error & { digest?: unknown }).digest;
+    if (typeof digest === "string" && digest) message += ` (digest ${digest})`;
   } else if (err !== null && err !== undefined) {
     message = String(err);
   }
@@ -33,19 +38,26 @@ export function isNoise(err: unknown): boolean {
 }
 
 let sent = new Set<string>();
+let windowStart = 0;
 
 /** Test helper: forget what this page already reported. */
 export function resetReportsForTest() {
   sent = new Set();
+  windowStart = 0;
 }
 
-/** Reports an error once per page load; at most MAX_PER_PAGE reports. */
+/** Reports each distinct error once per 10 minutes; at most 10 reports in that time. */
 export function reportError(source: ErrorSource, err: unknown, path: string) {
   try {
     if (isNoise(err)) return;
+    const now = Date.now();
+    if (now - windowStart > WINDOW_MS) {
+      windowStart = now;
+      sent = new Set();
+    }
     const report = buildReport(source, err, path);
     const key = `${report.source}|${report.message}`;
-    if (sent.has(key) || sent.size >= MAX_PER_PAGE) return;
+    if (sent.has(key) || sent.size >= MAX_PER_WINDOW) return;
     sent.add(key);
     void fetch("/api/client-errors", {
       method: "POST",

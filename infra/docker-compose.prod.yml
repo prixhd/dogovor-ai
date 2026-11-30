@@ -115,28 +115,34 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # Error collection (GlitchTip, Sentry protocol). Its page is reachable only
-  # from the server itself (127.0.0.1:8000): open it through an SSH tunnel
-  # (docs/runbook.md). Own database in our Postgres, not in the backups.
+  # Error collection (GlitchTip, Sentry protocol), on with COMPOSE_PROFILES=
+  # errors in .env. Its page is reachable only from the server itself
+  # (127.0.0.1:8000): open it through an SSH tunnel (docs/runbook.md). Own
+  # role and database in our Postgres (no access to the site's data), not in
+  # the backups.
   glitchtip-db:
+    profiles: [errors]
     build: { context: ./ops }
     command: ["ensure-db", "glitchtip"]
     environment:
       PGHOST: postgres
       PGUSER: dogovor
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: dogovor
+      SERVICE_DB_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-}
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
     logging: *logging
 
   glitchtip:
+    profiles: [errors]
     image: glitchtip/glitchtip:6.2.6
     environment:
-      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?set GLITCHTIP_SECRET_KEY in .env}
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-}
       DATABASE_HOST: postgres
       DATABASE_NAME: glitchtip
-      DATABASE_USER: dogovor
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_USER: glitchtip
+      DATABASE_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-}
       GLITCHTIP_DOMAIN: http://localhost:8000
       # Web and worker in one process; cache and task queue in Postgres
       # (an empty VALKEY_URL turns Valkey/Redis off).

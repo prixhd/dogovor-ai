@@ -13,6 +13,11 @@ describe("buildReport", () => {
     });
   });
 
+  it("adds Next.js error digest to match the server report", () => {
+    const err = Object.assign(new Error("boom"), { digest: "123456" });
+    expect(buildReport("browser", err, "/").message).toBe("boom (digest 123456)");
+  });
+
   it("accepts anything thrown and cuts long texts", () => {
     const r = buildReport("browser", "x".repeat(5000), "/");
     expect(r.message.length).toBeLessThanOrEqual(1000);
@@ -44,9 +49,17 @@ describe("reportError", () => {
     expect(() => reportError("browser", new Error("third"), "/a")).not.toThrow();
   });
 
-  it("sends at most 10 reports from one page", () => {
-    for (let i = 0; i < 30; i++) reportError("browser", new Error(`e${i}`), "/");
-    expect(vi.mocked(fetch).mock.calls).toHaveLength(10);
+  it("sends at most 10 reports in 10 minutes, then again", () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 30; i++) reportError("browser", new Error(`e${i}`), "/");
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(10);
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+      reportError("browser", new Error("later"), "/");
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(11);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

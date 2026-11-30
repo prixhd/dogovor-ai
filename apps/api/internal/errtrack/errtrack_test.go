@@ -3,6 +3,7 @@ package errtrack
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -210,8 +211,8 @@ func TestTelegramNoticeOncePerHourPerKind(t *testing.T) {
 		t.Fatalf("notices = %d, want 1", got)
 	}
 	msg := n.all()[0]
-	if !strings.Contains(msg, "POST /documents/{id}") || strings.Contains(msg, "0193c1a2") {
-		t.Fatalf("notice = %q", msg)
+	if !strings.Contains(msg, "POST /documents/{id}") || strings.Contains(msg, "0193c1a2") || strings.Contains(msg, "db down") {
+		t.Fatalf("notice = %q (route and kind only, no error text)", msg)
 	}
 	*now = now.Add(61 * time.Minute)
 	h.ServeHTTP(httptest.NewRecorder(), failingRequest())
@@ -249,6 +250,104 @@ func TestClientEventIsCleaned(t *testing.T) {
 	if len(n.all()) != 1 {
 		t.Errorf("a new client error should be noticed once")
 	}
+	if strings.Contains(n.all()[0], "TypeError") {
+		t.Errorf("site notice carries the error text: %q", n.all()[0])
+	}
+}
+
+// Site errors are reported by anyone: different texts on one page are one
+// kind for notices, and notices overall are capped per hour.
+func TestSiteNoticesCannotFloodTelegram(t *testing.T) {
+	tk, _, n, now := newTest(t)
+	for i := 0; i < 50; i++ {
+		tk.CaptureClient(ClientEvent{Message: fmt.Sprintf("spam %d", i), Path: "/"})
+	}
+	if got := len(n.all()); got != 1 {
+		t.Fatalf("same page, new texts: notices = %d, want 1", got)
+	}
+	for i := 0; i < 50; i++ {
+		tk.CaptureClient(ClientEvent{Message: "x", Path: fmt.Sprintf("/p%d", i)})
+	}
+	if got := len(n.all()); got != maxNoticesPerHour {
+		t.Fatalf("many pages: notices = %d, want the cap %d", got, maxNoticesPerHour)
+	}
+	*now = now.Add(61 * time.Minute)
+	tk.CaptureClient(ClientEvent{Message: "x", Path: "/new"})
+	last := n.all()[len(n.all())-1]
+	if !strings.Contains(last, "пропущено") {
+		t.Fatalf("first notice of the next hour should say how many were skipped: %q", last)
+	}
+}
+
+// Site errors sent to GlitchTip are capped per process, whatever the IP.
+func TestClientEventsCappedGlobally(t *testing.T) {
+	tk, tr, _, _ := newTest(t)
+	for i := 0; i < maxClientEventsPerHour+50; i++ {
+		tk.CaptureClient(ClientEvent{Message: fmt.Sprintf("e%d", i), Path: "/"})
+	}
+	tk.Flush(time.Second)
+	if got := len(tr.all()); got != maxClientEventsPerHour {
+		t.Fatalf("events = %d, want the cap %d", got, maxClientEventsPerHour)
+	}
+}
+
+// Browser messages may quote user input (JSON.parse quotes what it parsed):
+// quoted fragments are hidden.
+func TestClientMessageHidesQuotedText(t *testing.T) {
+	tk, tr, _, _ := newTest(t)
+	tk.CaptureClient(ClientEvent{Message: `SyntaxError: Unexpected token 'И', "Иванов Иван Иванович" is not valid JSON`, Path: "/"})
+	tk.Flush(time.Second)
+	m := tr.all()[0].Message
+	if strings.Contains(m, "Иванов") || !strings.Contains(m, "SyntaxError") {
+		t.Fatalf("message = %q", m)
+	}
+}
+
+// The path tag fits GlitchTip's 200-character tag limit.
+func TestPathTagFitsLimit(t *testing.T) {
+	tk, tr, _, _ := newTest(t)
+	tk.CaptureClient(ClientEvent{Message: "x", Path: "/" + strings.Repeat("a", 500)})
+	tk.Flush(time.Second)
+	if l := len(tr.all()[0].Tags["path"]); l > 200 {
+		t.Fatalf("path tag is %d characters", l)
+	}
+}
+
+// A panic in the middle of a streamed answer must not look like a finished
+// one: the connection is aborted (and the panic still reported).
+func TestPanicAfterHeadersAbortsResponse(t *testing.T) {
+	tk, tr, _, _ := newTest(t)
+	h := router(tk, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("data: part\n\n"))
+		panic("stream broke")
+	})
+	var got any
+	func() {
+		defer func() { got = recover() }()
+		h.ServeHTTP(httptest.NewRecorder(), failingRequest())
+	}()
+	if got != http.ErrAbortHandler {
+		t.Fatalf("recovered %v, want http.ErrAbortHandler", got)
+	}
+	tk.Flush(time.Second)
+	if len(tr.all()) != 1 {
+		t.Fatalf("events = %d, want 1", len(tr.all()))
+	}
+}
+
+// An internal error reported after streaming started is still sent.
+func TestErrorAfterStreamStartIsSent(t *testing.T) {
+	tk, tr, _, _ := newTest(t)
+	h := router(tk, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		Report(w, errors.New("model connection lost"))
+	})
+	h.ServeHTTP(httptest.NewRecorder(), failingRequest())
+	tk.Flush(time.Second)
+	if len(tr.all()) != 1 {
+		t.Fatalf("events = %d, want 1", len(tr.all()))
+	}
 }
 
 // Without a DSN nothing is set up and every method is a safe no-op.
@@ -278,5 +377,13 @@ func TestCleanPath(t *testing.T) {
 		if got := cleanPath(in); got != want {
 			t.Errorf("cleanPath(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A malformed DSN is an error the caller can see (the server then starts
+// without error collection instead of failing).
+func TestMalformedDSNIsAnError(t *testing.T) {
+	if tk, err := New(Options{DSN: "http://@glitchtip:8000/1"}); err == nil || tk != nil {
+		t.Fatalf("New = %v, %v; want nil and an error", tk, err)
 	}
 }
