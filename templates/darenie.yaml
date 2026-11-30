@@ -1,0 +1,74 @@
+slug: darenie
+version: 1
+order: 9
+title: Договор дарения
+category: gift
+description: "Безвозмездная передача вещи, денег или недвижимости между гражданами: предмет, передача дара и регистрация по главе 32 ГК РФ."
+status: draft
+minutes: 5
+keywords: [дарение, дарственная, подарить, подарок, квартира, машина, деньги, родственник]
+roles:
+  - { id: donor, label: Даритель, kinds: [person] }
+  - { id: donee, label: Одаряемый, kinds: [person] }
+
+steps:
+  - id: general
+    title: Общие сведения
+    fields:
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата договора", type: date, required: true }
+  - id: donor
+    title: Даритель
+    role: donor
+    fields:
+      - { id: donor.name, label: "ФИО", type: text, role: donor, bind: name, required: true }
+      - { id: donor.passport, label: "Паспорт", type: text, role: donor, bind: passport, required: true, sensitive: true, placeholder: "4510 123456, выдан ГУ МВД России по г. Москве 01.02.2015" }
+      - { id: donor.address, label: "Адрес регистрации", type: text, role: donor, bind: address, required: true, sensitive: true }
+  - id: donee
+    title: Одаряемый
+    role: donee
+    fields:
+      - { id: donee.name, label: "ФИО", type: text, role: donee, bind: name, required: true }
+      - { id: donee.passport, label: "Паспорт", type: text, role: donee, bind: passport, required: true, sensitive: true }
+      - { id: donee.address, label: "Адрес регистрации", type: text, role: donee, bind: address, required: true, sensitive: true }
+      - { id: relation, label: "Кем приходится дарителю", type: text, placeholder: "сын", hint: "Необязательно. Для налога важно: недвижимость, машина или акции в подарок от члена семьи или близкого родственника НДФЛ не облагаются — уточните у налогового консультанта" }
+  - id: gift
+    title: Подарок
+    fields:
+      - id: kind
+        label: "Что дарится"
+        type: select
+        default: thing
+        options:
+          - { value: thing, label: "вещь (автомобиль, техника, драгоценности и т. п.)" }
+          - { value: money, label: "деньги" }
+          - { value: realty, label: "недвижимость (квартира, дом, участок)" }
+      - { id: gift, label: "Описание подарка", type: textarea, required: true, show_if: kind != money, placeholder: "автомобиль Lada Vesta, 2022 г. в., VIN XTA000000N0000000, цвет белый" }
+      - { id: amount, label: "Сумма, руб.", type: money, required: true, show_if: kind == money }
+      - { id: basis_doc, label: "Документ о праве собственности дарителя", type: text, show_if: kind == realty, placeholder: "выписка из ЕГРН от 10.10.2026 № КУВИ-001/2026-000000" }
+      - { id: value, label: "Оценочная стоимость, руб.", type: money, show_if: kind != money, hint: "Необязательно. Пригодится для налогов и госпошлины" }
+
+body:
+  - { id: title, style: title, text: "ДОГОВОР ДАРЕНИЯ" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: preamble, style: para, text: "Гражданин(-ка) {{donor.name}}, паспорт {{donor.passport}}, зарегистрированный(-ая) по адресу: {{donor.address}}, именуемый(-ая) в дальнейшем «Даритель», с одной стороны, и гражданин(-ка) {{donee.name}}, паспорт {{donee.passport}}, зарегистрированный(-ая) по адресу: {{donee.address}}, именуемый(-ая) в дальнейшем «Одаряемый»{{#if relation}} ({{relation}} Дарителя){{/if}}, с другой стороны, заключили настоящий договор о нижеследующем." }
+  - { id: h-subject, style: heading, text: "ПРЕДМЕТ ДОГОВОРА" }
+  - { id: subject-thing, style: clause, if: kind != money, text: "Даритель безвозмездно передаёт в собственность Одаряемому следующее имущество: {{gift}} (далее: Дар) (статья 572 ГК РФ).", hint: "Дарение — только безвозмездно. Если одаряемый что-то даёт или обещает взамен, это уже не дарение, и договор могут признать притворной сделкой (ст. 572 ГК РФ)." }
+  - { id: subject-money, style: clause, if: kind == money, text: "Даритель безвозмездно передаёт в собственность Одаряемому денежные средства в сумме {{amount}} (далее: Дар) (статья 572 ГК РФ)." }
+  - { id: subject-value, style: clause, if: kind != money && value, text: "Стороны оценивают Дар в {{value}}." }
+  - { id: subject-owner, style: clause, if: kind == realty && basis_doc, text: "Дар принадлежит Дарителю на праве собственности, что подтверждается документом: {{basis_doc}}." }
+  - { id: subject-free, style: clause, text: "Даритель заверяет, что Дар не продан, не заложен, не находится под арестом и свободен от прав третьих лиц." }
+  - { id: h-transfer, style: heading, text: "ПЕРЕДАЧА ДАРА" }
+  - { id: transfer-now, style: clause, if: kind != realty, text: "Дар передаётся Одаряемому в момент подписания настоящего договора. Подписание договора подтверждает передачу Дара." }
+  - { id: transfer-realty, style: clause, if: kind == realty, text: "Переход права собственности на Дар к Одаряемому подлежит государственной регистрации. Право собственности возникает у Одаряемого с момента такой регистрации (статья 574 ГК РФ).", hint: "Сам договор дарения недвижимости регистрировать не нужно — регистрируется переход права собственности в Росреестре (ст. 574 ГК РФ)." }
+  - { id: transfer-refuse, style: clause, text: "Одаряемый вправе до передачи Дара отказаться от него. Отказ совершается в письменной форме (статья 573 ГК РФ)." }
+  - { id: h-final, style: heading, text: "ЗАКЛЮЧИТЕЛЬНЫЕ ПОЛОЖЕНИЯ" }
+  - { id: final-form, style: clause, text: "Договор заключён в письменной форме (статья 574 ГК РФ).", hint: "Подарок, который сразу передаётся, можно подарить и устно. Письменный договор нужен, если дарит организация на сумму больше 3 000 рублей, если дарение обещано на будущее, и всегда полезен как доказательство (ст. 574 ГК РФ)." }
+  - { id: final-copies, style: clause, if: kind != realty, text: "Договор составлен в двух экземплярах, по одному для каждой стороны." }
+  - { id: final-copies-realty, style: clause, if: kind == realty, text: "Договор составлен в трёх экземплярах: по одному для каждой стороны и один для органа государственной регистрации прав." }
+  - { id: h-sign, style: heading, text: "ПОДПИСИ СТОРОН" }
+  - id: sign
+    style: cols
+    cols:
+      - "Даритель:\n{{donor.name}}\n\n_____________ / {{donor.name}}"
+      - "Одаряемый:\n{{donee.name}}\n\n_____________ / {{donee.name}}"

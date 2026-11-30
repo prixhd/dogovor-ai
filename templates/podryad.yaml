@@ -1,0 +1,100 @@
+slug: podryad
+version: 1
+order: 7
+title: Договор подряда
+category: services
+description: "Работа с результатом: ремонт, строительство, изготовление. Сроки, твёрдая цена или смета, приёмка по акту и гарантия по главе 37 ГК РФ."
+status: draft
+minutes: 7
+keywords: [подряд, ремонт, строительство, отделка, изготовление, мастер, бригада, работы, смета]
+roles:
+  - { id: customer, label: Заказчик, kinds: [person, ip, org] }
+  - { id: contractor, label: Подрядчик, kinds: [person, ip, org] }
+
+steps:
+  - id: general
+    title: Общие сведения
+    fields:
+      - { id: number, label: "Номер договора", type: text, required: true, placeholder: "1" }
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата договора", type: date, required: true }
+  - id: customer
+    title: Заказчик
+    role: customer
+    fields:
+      - { id: customer.name, label: "Наименование или ФИО", type: text, role: customer, bind: name, required: true }
+      - { id: customer.signer, label: "ФИО подписанта", type: text, role: customer, bind: signer_name, required: true }
+      - { id: customer.basis, label: "Действует на основании", type: text, role: customer, bind: signer_basis, hint: "Для организации: «Устава», для физлица оставьте пустым" }
+      - { id: customer.inn, label: "ИНН", type: inn, role: customer, bind: inn }
+      - { id: customer.address, label: "Адрес", type: text, role: customer, bind: address, required: true, sensitive: true }
+  - id: contractor
+    title: Подрядчик
+    role: contractor
+    fields:
+      - { id: contractor.name, label: "Наименование или ФИО", type: text, role: contractor, bind: name, required: true }
+      - { id: contractor.signer, label: "ФИО подписанта", type: text, role: contractor, bind: signer_name, required: true }
+      - { id: contractor.basis, label: "Действует на основании", type: text, role: contractor, bind: signer_basis }
+      - { id: contractor.inn, label: "ИНН", type: inn, role: contractor, bind: inn }
+      - { id: contractor.address, label: "Адрес", type: text, role: contractor, bind: address, required: true, sensitive: true }
+      - { id: contractor.bank, label: "Банк", type: text, role: contractor, bind: bank }
+      - { id: contractor.bik, label: "БИК", type: bik, role: contractor, bind: bik }
+      - { id: contractor.account, label: "Расчётный счёт", type: account, role: contractor, bind: account }
+  - id: work
+    title: Работа и сроки
+    fields:
+      - { id: work, label: "Какую работу выполняет подрядчик", type: textarea, required: true, placeholder: "косметический ремонт двухкомнатной квартиры: выравнивание и покраска стен, укладка ламината 45 кв. м" }
+      - { id: work_address, label: "Адрес выполнения работ", type: text, sensitive: true, placeholder: "г. Москва, ул. Лесная, д. 7, кв. 12" }
+      - { id: start_date, label: "Начало работ", type: date, required: true }
+      - { id: end_date, label: "Окончание работ", type: date, required: true }
+      - id: materials
+        label: "Чьи материалы"
+        type: select
+        default: contractor
+        options:
+          - { value: contractor, label: "подрядчика (входят в цену)" }
+          - { value: customer, label: "заказчика" }
+  - id: price
+    title: Цена и оплата
+    fields:
+      - { id: price, label: "Цена работы, руб.", type: money, required: true, placeholder: "150000" }
+      - { id: estimate, label: "Цена определена сметой (приложение к договору)", type: toggle, hint: "Смета — перечень работ и материалов с ценами (ст. 709 ГК РФ)" }
+      - { id: advance, label: "Аванс", type: toggle }
+      - { id: advance_percent, label: "Аванс, % цены", type: number, min: 1, max: 99, default: 30, required: true, show_if: advance }
+      - { id: pay_days, label: "Срок оплаты после акта, рабочих дней", type: number, min: 1, max: 60, default: 5 }
+      - { id: warranty_months, label: "Гарантия на работу, месяцев", type: number, min: 0, max: 60, default: 12 }
+      - { id: penalty, label: "Неустойка за просрочку", type: toggle, hint: "Соглашение о неустойке только письменно (ст. 331 ГК РФ)" }
+      - { id: penalty_rate, label: "Пеня, % в день", type: text, default: "0,1", required: true, show_if: penalty }
+
+body:
+  - { id: title, style: title, text: "ДОГОВОР ПОДРЯДА № {{number}}" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: preamble, style: para, text: "{{customer.name}}, именуемый(-ое) в дальнейшем «Заказчик»{{#if customer.basis}}, от имени которого действует {{customer.signer}} на основании {{customer.basis}}{{/if}}, с одной стороны, и {{contractor.name}}, именуемый(-ое) в дальнейшем «Подрядчик»{{#if contractor.basis}}, от имени которого действует {{contractor.signer}} на основании {{contractor.basis}}{{/if}}, с другой стороны, заключили настоящий договор о нижеследующем." }
+  - { id: h-subject, style: heading, text: "ПРЕДМЕТ ДОГОВОРА" }
+  - { id: subject-1, style: clause, text: "Подрядчик обязуется по заданию Заказчика выполнить следующую работу: {{work}}, и сдать её результат Заказчику, а Заказчик обязуется принять результат работы и оплатить его (статья 702 ГК РФ).", hint: "Опишите работу так, чтобы по описанию можно было проверить результат: что сделать, где, в каком объёме и из каких материалов. Без ясного предмета договор могут признать незаключённым (ст. 432 ГК РФ)." }
+  - { id: subject-address, style: clause, if: work_address, text: "Работа выполняется по адресу: {{work_address}}." }
+  - { id: subject-materials-c, style: clause, if: materials == contractor, text: "Работа выполняется из материалов Подрядчика, их стоимость входит в цену работы." }
+  - { id: subject-materials-z, style: clause, if: materials == customer, text: "Работа выполняется из материалов Заказчика. Подрядчик отвечает за их сохранность и отчитывается об их расходовании после окончания работы." }
+  - { id: h-terms, style: heading, text: "СРОКИ ВЫПОЛНЕНИЯ РАБОТЫ" }
+  - { id: terms-1, style: clause, text: "Начало работы: {{start_date}}. Окончание работы: {{end_date}} (статья 708 ГК РФ).", hint: "Начальный и конечный сроки — важная часть договора подряда: за их нарушение подрядчик отвечает (ст. 708 ГК РФ)." }
+  - { id: h-price, style: heading, text: "ЦЕНА И ПОРЯДОК ОПЛАТЫ" }
+  - { id: price-1, style: clause, text: "Цена работы составляет {{price}}{{#if estimate}} и определена сметой, являющейся приложением к настоящему договору{{/if}}. Цена является твёрдой (статья 709 ГК РФ).", hint: "Твёрдую цену нельзя увеличить без согласия заказчика, даже если подрядчик потратил больше. Если цена приблизительная, это нужно прямо написать (ст. 709 ГК РФ)." }
+  - { id: price-advance, style: clause, if: advance, text: "Заказчик уплачивает аванс в размере {{advance_percent}}% цены работы в течение трёх рабочих дней после подписания договора. Оставшуюся часть цены Заказчик уплачивает в течение {{pay_days}} рабочих дней после подписания акта сдачи-приёмки." }
+  - { id: price-after, style: clause, if: "!advance", text: "Заказчик уплачивает цену работы в течение {{pay_days}} рабочих дней после подписания сторонами акта сдачи-приёмки (статья 711 ГК РФ).", hint: "Если аванс не предусмотрен, заказчик платит после окончательной сдачи результата, выполненного качественно и в срок (ст. 711 ГК РФ)." }
+  - { id: h-accept, style: heading, text: "СДАЧА И ПРИЁМКА РАБОТЫ" }
+  - { id: accept-1, style: clause, text: "Подрядчик уведомляет Заказчика о готовности результата работы. Заказчик в течение пяти рабочих дней с участием Подрядчика осматривает и принимает результат работы, а при обнаружении недостатков немедленно заявляет о них Подрядчику (статья 720 ГК РФ).", hint: "Проверяйте работу при приёмке: если принять её без проверки, потом нельзя ссылаться на недостатки, которые были видны сразу (ст. 720 ГК РФ)." }
+  - { id: accept-2, style: clause, text: "Сдача и приёмка результата работы оформляются актом, подписанным обеими сторонами." }
+  - { id: h-quality, style: heading, text: "КАЧЕСТВО И ГАРАНТИЯ" }
+  - { id: quality-1, style: clause, text: "При обнаружении недостатков работы Заказчик вправе по своему выбору потребовать от Подрядчика безвозмездного устранения недостатков в разумный срок или соразмерного уменьшения цены работы (статья 723 ГК РФ)." }
+  - { id: quality-warranty, style: clause, if: warranty_months, text: "Гарантийный срок на результат работы составляет {{warranty_months}} мес. со дня подписания акта сдачи-приёмки. Недостатки, обнаруженные в течение гарантийного срока, Подрядчик устраняет за свой счёт.", hint: "Гарантийный срок договор устанавливает сам. Если гарантия не нужна, укажите 0 — пункт исчезнет." }
+  - { id: h-liability, style: heading, text: "ОТВЕТСТВЕННОСТЬ СТОРОН" }
+  - { id: liab-1, style: clause, text: "Стороны исполняют обязательства надлежащим образом в соответствии с условиями договора (статья 309 ГК РФ)." }
+  - { id: liab-penalty, style: clause, if: penalty, text: "За нарушение сроков выполнения работы Подрядчик, а за просрочку оплаты Заказчик уплачивает другой стороне пеню в размере {{penalty_rate}}% от цены работы (неоплаченной суммы) за каждый день просрочки (статья 330 ГК РФ).", hint: "Явно завышенную неустойку суд может уменьшить (ст. 333 ГК РФ)." }
+  - { id: h-final, style: heading, text: "ЗАКЛЮЧИТЕЛЬНЫЕ ПОЛОЖЕНИЯ" }
+  - { id: final-1, style: clause, text: "Споры разрешаются путём переговоров, а при недостижении согласия: в суде по месту нахождения ответчика." }
+  - { id: final-2, style: clause, text: "Договор составлен в двух экземплярах, имеющих одинаковую юридическую силу." }
+  - { id: h-sign, style: heading, text: "РЕКВИЗИТЫ И ПОДПИСИ СТОРОН" }
+  - id: sign
+    style: cols
+    cols:
+      - "Заказчик:\n{{customer.name}}{{#if customer.inn}}\nИНН {{customer.inn}}{{/if}}\nАдрес: {{customer.address}}\n\n_____________ / {{customer.signer}}"
+      - "Подрядчик:\n{{contractor.name}}{{#if contractor.inn}}\nИНН {{contractor.inn}}{{/if}}\nАдрес: {{contractor.address}}{{#if contractor.account}}\nр/с {{contractor.account}}, {{contractor.bank}}, БИК {{contractor.bik}}{{/if}}\n\n_____________ / {{contractor.signer}}"

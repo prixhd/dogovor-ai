@@ -8,6 +8,9 @@ export const categories: Record<string, { label: string; tone: TagTone }> = {
   sale: { label: "Купля-продажа", tone: "amber" },
   finance: { label: "Займы", tone: "coral" },
   power: { label: "Доверенности", tone: "gray" },
+  gift: { label: "Дарение", tone: "violet" },
+  claims: { label: "Претензии", tone: "coral" },
+  docs: { label: "Акты и соглашения", tone: "gray" },
 };
 
 export type TemplateSummary = {

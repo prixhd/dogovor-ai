@@ -1,0 +1,71 @@
+slug: rastorzhenie
+version: 1
+order: 12
+title: Соглашение о расторжении договора
+category: docs
+description: "Расторжение любого договора по соглашению сторон: дата прекращения, взаиморасчёты, возврат имущества по ст. 450–453 ГК РФ."
+status: draft
+minutes: 4
+keywords: [расторжение, соглашение, прекращение договора, расторгнуть, досрочно, взаиморасчёты]
+roles:
+  - { id: party1, label: Сторона 1, kinds: [org, ip, person] }
+  - { id: party2, label: Сторона 2, kinds: [org, ip, person] }
+
+steps:
+  - id: general
+    title: Договор
+    fields:
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата соглашения", type: date, required: true }
+      - { id: contract, label: "Какой договор расторгается", type: text, required: true, placeholder: "договор оказания услуг № 7 от 25.11.2026" }
+      - { id: end_date, label: "Дата прекращения договора", type: date, required: true, hint: "Обычно — дата подписания соглашения: по умолчанию обязательства прекращаются с момента его заключения (ст. 453 ГК РФ). Можно указать и более позднюю дату" }
+  - id: party1
+    title: Сторона 1
+    role: party1
+    fields:
+      - { id: party1.name, label: "Наименование или ФИО", type: text, role: party1, bind: name, required: true }
+      - { id: party1.signer, label: "ФИО подписанта", type: text, role: party1, bind: signer_name, required: true }
+      - { id: party1.basis, label: "Действует на основании", type: text, role: party1, bind: signer_basis }
+      - { id: party1.role, label: "Роль по договору", type: text, required: true, placeholder: "Заказчик" }
+  - id: party2
+    title: Сторона 2
+    role: party2
+    fields:
+      - { id: party2.name, label: "Наименование или ФИО", type: text, role: party2, bind: name, required: true }
+      - { id: party2.signer, label: "ФИО подписанта", type: text, role: party2, bind: signer_name, required: true }
+      - { id: party2.basis, label: "Действует на основании", type: text, role: party2, bind: signer_basis }
+      - { id: party2.role, label: "Роль по договору", type: text, required: true, placeholder: "Исполнитель" }
+  - id: settle
+    title: Расчёты и имущество
+    fields:
+      - id: settlement
+        label: "Взаиморасчёты"
+        type: select
+        default: none
+        options:
+          - { value: none, label: "расчёты завершены, претензий нет" }
+          - { value: pay, label: "одна сторона доплачивает другой" }
+      - { id: payer, label: "Кто платит (роль по договору)", type: text, required: true, show_if: settlement == pay, placeholder: "Заказчик" }
+      - { id: pay_amount, label: "Сумма, руб.", type: money, required: true, show_if: settlement == pay }
+      - { id: pay_until, label: "Срок оплаты", type: date, required: true, show_if: settlement == pay }
+      - { id: return_property, label: "Нужно вернуть имущество или документы", type: toggle }
+      - { id: return_what, label: "Что и кому вернуть", type: textarea, required: true, show_if: return_property, placeholder: "Исполнитель возвращает Заказчику переданные материалы и пропуск" }
+      - { id: return_until, label: "Срок возврата", type: date, required: true, show_if: return_property }
+
+body:
+  - { id: title, style: title, text: "СОГЛАШЕНИЕ О РАСТОРЖЕНИИ ДОГОВОРА" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: preamble, style: para, text: "{{party1.name}} ({{party1.role}}){{#if party1.basis}}, от имени которого действует {{party1.signer}} на основании {{party1.basis}}{{/if}}, с одной стороны, и {{party2.name}} ({{party2.role}}){{#if party2.basis}}, от имени которого действует {{party2.signer}} на основании {{party2.basis}}{{/if}}, с другой стороны, заключили настоящее соглашение о нижеследующем." }
+  - { id: end-1, style: clause, text: "Стороны по взаимному согласию расторгают {{contract}} (далее: Договор) (статья 450 ГК РФ).", hint: "По соглашению сторон договор можно расторгнуть в любой момент, если закон или сам договор не запрещают (ст. 450 ГК РФ)." }
+  - { id: end-date, style: clause, text: "Договор прекращает действие {{end_date}}. С этой даты обязательства сторон по Договору прекращаются (статья 453 ГК РФ)." }
+  - { id: settle-none, style: clause, if: settlement == none, text: "На дату прекращения Договора взаиморасчёты между сторонами произведены полностью. Стороны не имеют друг к другу финансовых и иных претензий по Договору.", hint: "После подписания этого пункта требовать по договору уже ничего нельзя. Если долги остались, выберите «одна сторона доплачивает»." }
+  - { id: settle-pay, style: clause, if: settlement == pay, text: "{{payer}} уплачивает другой стороне {{pay_amount}} в срок до {{pay_until}}. После этой оплаты стороны не имеют друг к другу финансовых претензий по Договору." }
+  - { id: return-1, style: clause, if: return_property, text: "{{return_what}} в срок до {{return_until}}." }
+  - { id: kept, style: clause, text: "Исполненное сторонами по Договору до его расторжения возврату не подлежит, если иное не указано в настоящем соглашении (статья 453 ГК РФ)." }
+  - { id: form, style: clause, text: "Соглашение составлено в той же форме, что и Договор, в двух экземплярах, имеющих одинаковую юридическую силу, и вступает в силу с момента подписания (статья 452 ГК РФ).", hint: "Соглашение о расторжении оформляют в той же форме, что и договор: письменный договор — письменным соглашением. (ст. 452 ГК РФ)." }
+  - { id: h-sign, style: para, text: "ПОДПИСИ СТОРОН:" }
+  - id: sign
+    style: cols
+    cols:
+      - "{{party1.role}}:\n{{party1.name}}\n\n_____________ / {{party1.signer}}"
+      - "{{party2.role}}:\n{{party2.name}}\n\n_____________ / {{party2.signer}}"

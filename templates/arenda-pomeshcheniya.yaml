@@ -1,0 +1,94 @@
+slug: arenda-pomeshcheniya
+version: 1
+order: 8
+title: Договор аренды нежилого помещения
+category: realty
+description: "Аренда офиса, склада или торгового помещения: объект, срок, арендная плата, ремонт и возврат по главе 34 ГК РФ."
+status: draft
+minutes: 7
+keywords: [аренда, офис, склад, магазин, помещение, нежилое, арендатор, арендодатель, коммерческая недвижимость]
+roles:
+  - { id: landlord, label: Арендодатель, kinds: [org, ip, person] }
+  - { id: tenant, label: Арендатор, kinds: [org, ip, person] }
+
+steps:
+  - id: general
+    title: Общие сведения
+    fields:
+      - { id: number, label: "Номер договора", type: text, required: true, placeholder: "1" }
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата договора", type: date, required: true }
+  - id: landlord
+    title: Арендодатель
+    role: landlord
+    fields:
+      - { id: landlord.name, label: "Наименование или ФИО", type: text, role: landlord, bind: name, required: true }
+      - { id: landlord.signer, label: "ФИО подписанта", type: text, role: landlord, bind: signer_name, required: true }
+      - { id: landlord.basis, label: "Действует на основании", type: text, role: landlord, bind: signer_basis, hint: "Для организации: «Устава», для физлица оставьте пустым" }
+      - { id: landlord.inn, label: "ИНН", type: inn, role: landlord, bind: inn }
+      - { id: landlord.address, label: "Адрес", type: text, role: landlord, bind: address, required: true, sensitive: true }
+      - { id: landlord.bank, label: "Банк", type: text, role: landlord, bind: bank }
+      - { id: landlord.bik, label: "БИК", type: bik, role: landlord, bind: bik }
+      - { id: landlord.account, label: "Расчётный счёт", type: account, role: landlord, bind: account }
+  - id: tenant
+    title: Арендатор
+    role: tenant
+    fields:
+      - { id: tenant.name, label: "Наименование или ФИО", type: text, role: tenant, bind: name, required: true }
+      - { id: tenant.signer, label: "ФИО подписанта", type: text, role: tenant, bind: signer_name, required: true }
+      - { id: tenant.basis, label: "Действует на основании", type: text, role: tenant, bind: signer_basis }
+      - { id: tenant.inn, label: "ИНН", type: inn, role: tenant, bind: inn }
+      - { id: tenant.address, label: "Адрес", type: text, role: tenant, bind: address, required: true, sensitive: true }
+  - id: object
+    title: Помещение
+    fields:
+      - { id: object_address, label: "Адрес помещения", type: text, required: true, placeholder: "г. Москва, ул. Тверская, д. 10, пом. III" }
+      - { id: area, label: "Площадь, кв. м", type: text, required: true, placeholder: "45,6" }
+      - { id: cadastral, label: "Кадастровый номер", type: text, placeholder: "77:01:0001001:1234", hint: "Есть в выписке из ЕГРН. Вместе с адресом и площадью позволяет точно определить помещение (ст. 607 ГК РФ)" }
+      - { id: purpose, label: "Назначение использования", type: text, required: true, placeholder: "офис" }
+      - { id: start_date, label: "Начало аренды", type: date, required: true }
+      - { id: end_date, label: "Окончание аренды", type: date, required: true, hint: "Договор на год и больше нужно зарегистрировать в Росреестре (ст. 651 ГК РФ)" }
+  - id: rent
+    title: Арендная плата
+    fields:
+      - { id: rent, label: "Арендная плата в месяц, руб.", type: money, required: true, placeholder: "80000" }
+      - { id: pay_day, label: "Оплата до какого числа месяца", type: number, min: 1, max: 28, default: 5 }
+      - { id: utilities_included, label: "Коммунальные услуги входят в арендную плату", type: toggle }
+      - { id: deposit, label: "Обеспечительный платёж", type: toggle }
+      - { id: deposit_amount, label: "Сумма обеспечительного платежа, руб.", type: money, required: true, show_if: deposit }
+      - { id: penalty, label: "Неустойка за просрочку оплаты", type: toggle, hint: "Соглашение о неустойке только письменно (ст. 331 ГК РФ)" }
+      - { id: penalty_rate, label: "Пеня, % в день", type: text, default: "0,1", required: true, show_if: penalty }
+
+body:
+  - { id: title, style: title, text: "ДОГОВОР АРЕНДЫ НЕЖИЛОГО ПОМЕЩЕНИЯ № {{number}}" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: preamble, style: para, text: "{{landlord.name}}, именуемый(-ое) в дальнейшем «Арендодатель»{{#if landlord.basis}}, от имени которого действует {{landlord.signer}} на основании {{landlord.basis}}{{/if}}, с одной стороны, и {{tenant.name}}, именуемый(-ое) в дальнейшем «Арендатор»{{#if tenant.basis}}, от имени которого действует {{tenant.signer}} на основании {{tenant.basis}}{{/if}}, с другой стороны, заключили настоящий договор о нижеследующем." }
+  - { id: h-subject, style: heading, text: "ПРЕДМЕТ ДОГОВОРА" }
+  - { id: subject-1, style: clause, text: "Арендодатель предоставляет Арендатору за плату во временное владение и пользование нежилое помещение по адресу: {{object_address}}, площадью {{area}} кв. м{{#if cadastral}}, кадастровый номер {{cadastral}}{{/if}} (далее: Помещение) (статья 606 ГК РФ).", hint: "В договоре должны быть данные, по которым помещение можно точно определить. Без них договор считается незаключённым (ст. 607 ГК РФ)." }
+  - { id: subject-purpose, style: clause, text: "Помещение предоставляется для использования в качестве: {{purpose}}." }
+  - { id: subject-term, style: clause, text: "Срок аренды: с {{start_date}} по {{end_date}}." }
+  - { id: subject-reg, style: clause, text: "Если срок аренды составляет год и более, договор подлежит государственной регистрации; расходы на регистрацию стороны несут поровну (статья 651 ГК РФ).", hint: "Договор аренды здания или помещения на срок не менее года считается заключённым только после регистрации в Росреестре (ст. 651 ГК РФ). Договор на срок меньше года регистрировать не нужно." }
+  - { id: subject-transfer, style: clause, text: "Помещение передаётся Арендатору по акту приёма-передачи, в котором стороны фиксируют его состояние." }
+  - { id: h-rent, style: heading, text: "АРЕНДНАЯ ПЛАТА" }
+  - { id: rent-1, style: clause, text: "Арендная плата составляет {{rent}} в месяц и вносится Арендатором не позднее {{pay_day}}-го числа текущего месяца (статья 614 ГК РФ)." }
+  - { id: rent-util-in, style: clause, if: utilities_included, text: "Арендная плата включает стоимость коммунальных услуг." }
+  - { id: rent-util-out, style: clause, if: "!utilities_included", text: "Коммунальные услуги оплачиваются Арендатором дополнительно по показаниям приборов учёта или счетам поставщиков." }
+  - { id: rent-change, style: clause, text: "Размер арендной платы может изменяться по соглашению сторон не чаще одного раза в год (статья 614 ГК РФ)." }
+  - { id: rent-deposit, style: clause, if: deposit, text: "Арендатор вносит обеспечительный платёж в размере {{deposit_amount}} в течение пяти рабочих дней после подписания договора. Платёж обеспечивает исполнение обязательств Арендатора и возвращается при прекращении договора за вычетом неоплаченных сумм.", hint: "Обеспечительный платёж защищает арендодателя от долгов арендатора и порчи помещения; при надлежащем исполнении договора он возвращается." }
+  - { id: h-duties, style: heading, text: "ПРАВА И ОБЯЗАННОСТИ СТОРОН" }
+  - { id: duties-repair, style: clause, text: "Арендодатель производит за свой счёт капитальный ремонт Помещения. Арендатор поддерживает Помещение в исправном состоянии, производит за свой счёт текущий ремонт и несёт расходы на его содержание (статья 616 ГК РФ).", hint: "Это распределение ремонта по умолчанию. Если договорились иначе (например, капремонт делает арендатор), измените пункт (ст. 616 ГК РФ)." }
+  - { id: duties-sublease, style: clause, text: "Арендатор вправе сдавать Помещение в субаренду только с письменного согласия Арендодателя." }
+  - { id: duties-return, style: clause, text: "При прекращении договора Арендатор возвращает Помещение по акту в том состоянии, в котором он его получил, с учётом нормального износа (статья 622 ГК РФ).", hint: "Если арендатор не вернул помещение вовремя, арендодатель вправе требовать арендную плату за всё время просрочки (ст. 622 ГК РФ)." }
+  - { id: h-liability, style: heading, text: "ОТВЕТСТВЕННОСТЬ СТОРОН" }
+  - { id: liab-1, style: clause, text: "Стороны исполняют обязательства надлежащим образом в соответствии с условиями договора (статья 309 ГК РФ)." }
+  - { id: liab-penalty, style: clause, if: penalty, text: "За просрочку внесения арендной платы Арендатор уплачивает пеню в размере {{penalty_rate}}% от неоплаченной суммы за каждый день просрочки (статья 330 ГК РФ)." }
+  - { id: h-final, style: heading, text: "ЗАКЛЮЧИТЕЛЬНЫЕ ПОЛОЖЕНИЯ" }
+  - { id: final-1, style: clause, text: "Договор может быть изменён или расторгнут по соглашению сторон, а также в иных случаях, предусмотренных законом (статья 450 ГК РФ)." }
+  - { id: final-2, style: clause, text: "Споры разрешаются путём переговоров, а при недостижении согласия: в суде по месту нахождения Помещения." }
+  - { id: final-3, style: clause, text: "Договор составлен в двух экземплярах, а при государственной регистрации: в трёх, имеющих одинаковую юридическую силу." }
+  - { id: h-sign, style: heading, text: "РЕКВИЗИТЫ И ПОДПИСИ СТОРОН" }
+  - id: sign
+    style: cols
+    cols:
+      - "Арендодатель:\n{{landlord.name}}{{#if landlord.inn}}\nИНН {{landlord.inn}}{{/if}}\nАдрес: {{landlord.address}}{{#if landlord.account}}\nр/с {{landlord.account}}, {{landlord.bank}}, БИК {{landlord.bik}}{{/if}}\n\n_____________ / {{landlord.signer}}"
+      - "Арендатор:\n{{tenant.name}}{{#if tenant.inn}}\nИНН {{tenant.inn}}{{/if}}\nАдрес: {{tenant.address}}\n\n_____________ / {{tenant.signer}}"

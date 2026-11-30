@@ -73,7 +73,7 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
             el = <h3 className="mt-6 text-center font-bold">{b.num} {b.segments?.map(seg)}{hint}</h3>;
             break;
           case "right":
-            el = <p className="text-right">{b.segments?.map(seg)}{hint}</p>;
+            el = <p className="whitespace-pre-wrap text-right">{b.segments?.map(seg)}{hint}</p>;
             break;
           case "cols":
             el = (

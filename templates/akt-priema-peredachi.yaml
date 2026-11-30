@@ -1,0 +1,67 @@
+slug: akt-priema-peredachi
+version: 1
+order: 11
+title: Акт приёма-передачи
+category: docs
+description: "Подтверждение передачи товара, имущества или результата работ по договору: перечень, состояние, замечания сторон."
+status: draft
+minutes: 4
+keywords: [акт, приёма-передачи, передача, передаточный акт, сдача, приёмка, товар, имущество, работы]
+roles:
+  - { id: sender, label: Передающая сторона, kinds: [org, ip, person] }
+  - { id: receiver, label: Принимающая сторона, kinds: [org, ip, person] }
+
+steps:
+  - id: general
+    title: Общие сведения
+    fields:
+      - { id: number, label: "Номер акта", type: text, placeholder: "1" }
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата акта", type: date, required: true }
+      - { id: contract, label: "По какому договору", type: text, required: true, placeholder: "договор аренды нежилого помещения № 3 от 01.12.2026" }
+  - id: sender
+    title: Передающая сторона
+    role: sender
+    fields:
+      - { id: sender.name, label: "Наименование или ФИО", type: text, role: sender, bind: name, required: true }
+      - { id: sender.signer, label: "ФИО подписанта", type: text, role: sender, bind: signer_name, required: true }
+      - { id: sender.role, label: "Роль по договору", type: text, required: true, placeholder: "Арендодатель" }
+  - id: receiver
+    title: Принимающая сторона
+    role: receiver
+    fields:
+      - { id: receiver.name, label: "Наименование или ФИО", type: text, role: receiver, bind: name, required: true }
+      - { id: receiver.signer, label: "ФИО подписанта", type: text, role: receiver, bind: signer_name, required: true }
+      - { id: receiver.role, label: "Роль по договору", type: text, required: true, placeholder: "Арендатор" }
+  - id: items
+    title: Что передаётся
+    fields:
+      - id: kind
+        label: "Что передаётся"
+        type: select
+        default: property
+        options:
+          - { value: property, label: "имущество (помещение, оборудование, автомобиль)" }
+          - { value: goods, label: "товар" }
+          - { value: works, label: "результат работ или услуг" }
+      - { id: items, label: "Перечень с количеством и характеристиками", type: textarea, required: true, placeholder: "нежилое помещение площадью 45,6 кв. м; ключи — 2 комплекта; кондиционер Daikin — 1 шт." }
+      - { id: condition, label: "Состояние", type: textarea, show_if: kind != works, placeholder: "исправное, без видимых повреждений; показания электросчётчика 012345" }
+      - { id: remarks, label: "Есть замечания", type: toggle }
+      - { id: remarks_text, label: "Замечания", type: textarea, required: true, show_if: remarks, placeholder: "царапина на двери длиной 10 см" }
+
+body:
+  - { id: title, style: title, text: "АКТ ПРИЁМА-ПЕРЕДАЧИ{{#if number}} № {{number}}{{/if}}" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: preamble, style: para, text: "{{sender.name}} ({{sender.role}}), с одной стороны, и {{receiver.name}} ({{receiver.role}}), с другой стороны, составили настоящий акт о нижеследующем. Основание: {{contract}}." }
+  - { id: items-property, style: clause, if: kind == property, text: "{{sender.role}} передал, а {{receiver.role}} принял следующее имущество: {{items}}." }
+  - { id: items-goods, style: clause, if: kind == goods, text: "{{sender.role}} передал, а {{receiver.role}} принял следующий товар: {{items}}." }
+  - { id: items-works, style: clause, if: kind == works, text: "{{sender.role}} сдал, а {{receiver.role}} принял результат работ (услуг): {{items}}.", hint: "Принимайте работу с проверкой: если подписать акт без осмотра, потом нельзя ссылаться на недостатки, которые были видны сразу (ст. 720 ГК РФ)." }
+  - { id: condition-txt, style: clause, if: kind != works && condition, text: "Состояние на момент передачи: {{condition}}." }
+  - { id: no-remarks, style: clause, if: "!remarks", text: "Стороны претензий друг к другу по количеству, качеству и состоянию переданного не имеют.", hint: "Если есть недостатки, не подписывайте акт «без претензий»: включите «Есть замечания» и опишите их." }
+  - { id: remarks-txt, style: clause, if: remarks, text: "При передаче выявлены следующие замечания: {{remarks_text}}." }
+  - { id: copies, style: clause, text: "Акт составлен в двух экземплярах, по одному для каждой стороны, и является неотъемлемой частью договора." }
+  - id: sign
+    style: cols
+    cols:
+      - "Передал ({{sender.role}}):\n{{sender.name}}\n\n_____________ / {{sender.signer}}"
+      - "Принял ({{receiver.role}}):\n{{receiver.name}}\n\n_____________ / {{receiver.signer}}"

@@ -1,0 +1,64 @@
+slug: pretenziya
+version: 1
+order: 10
+title: Досудебная претензия о взыскании долга
+category: claims
+description: "Требование к должнику оплатить долг по договору до обращения в суд: сумма, срок, неустойка и проценты по ст. 395 ГК РФ."
+status: draft
+minutes: 5
+keywords: [претензия, долг, задолженность, взыскание, неоплата, должник, досудебная, требование, суд]
+roles:
+  - { id: creditor, label: Кредитор, kinds: [org, ip, person] }
+  - { id: debtor, label: Должник, kinds: [org, ip, person] }
+
+steps:
+  - id: general
+    title: Общие сведения
+    fields:
+      - { id: city, label: "Город", type: text, required: true, default: "Москва" }
+      - { id: date, label: "Дата претензии", type: date, required: true }
+  - id: creditor
+    title: Кредитор (кто требует)
+    role: creditor
+    fields:
+      - { id: creditor.name, label: "Наименование или ФИО", type: text, role: creditor, bind: name, required: true }
+      - { id: creditor.signer, label: "ФИО подписанта", type: text, role: creditor, bind: signer_name, required: true }
+      - { id: creditor.position, label: "Должность подписанта", type: text, role: creditor, bind: signer_position, placeholder: "генеральный директор" }
+      - { id: creditor.inn, label: "ИНН", type: inn, role: creditor, bind: inn }
+      - { id: creditor.address, label: "Адрес", type: text, role: creditor, bind: address, required: true, sensitive: true }
+      - { id: creditor.phone, label: "Телефон", type: phone, role: creditor, bind: phone }
+      - { id: creditor.bank, label: "Банк", type: text, role: creditor, bind: bank }
+      - { id: creditor.bik, label: "БИК", type: bik, role: creditor, bind: bik }
+      - { id: creditor.account, label: "Расчётный счёт", type: account, role: creditor, bind: account }
+  - id: debtor
+    title: Должник
+    role: debtor
+    fields:
+      - { id: debtor.name, label: "Наименование или ФИО", type: text, role: debtor, bind: name, required: true }
+      - { id: debtor.inn, label: "ИНН", type: inn, role: debtor, bind: inn }
+      - { id: debtor.address, label: "Адрес", type: text, role: debtor, bind: address, required: true, sensitive: true }
+  - id: debt
+    title: Долг
+    fields:
+      - { id: contract, label: "Договор", type: text, required: true, placeholder: "договор поставки № 15 от 01.09.2026" }
+      - { id: obligation, label: "Что было сделано со стороны кредитора", type: textarea, required: true, placeholder: "поставил товар по товарной накладной № 112 от 10.09.2026" }
+      - { id: amount, label: "Сумма долга, руб.", type: money, required: true, placeholder: "250000" }
+      - { id: due_date, label: "Когда должник должен был заплатить", type: date, required: true }
+      - { id: penalty, label: "По договору есть неустойка", type: toggle }
+      - { id: penalty_rate, label: "Неустойка по договору, % в день", type: text, default: "0,1", required: true, show_if: penalty }
+      - { id: interest, label: "Требовать проценты по ст. 395 ГК РФ", type: toggle, show_if: "!penalty", hint: "Проценты за пользование чужими деньгами по ключевой ставке ЦБ. Рассчитать можно в нашем калькуляторе" }
+      - { id: reply_days, label: "Срок на оплату, календарных дней", type: number, min: 5, max: 60, default: 10, hint: "Срок на добровольную оплату. Если в договоре установлен свой срок ответа на претензию, укажите его" }
+
+body:
+  - { id: to, style: right, text: "Кому: {{debtor.name}}{{#if debtor.inn}}, ИНН {{debtor.inn}}{{/if}}\nАдрес: {{debtor.address}}" }
+  - { id: from, style: right, text: "От: {{creditor.name}}{{#if creditor.inn}}, ИНН {{creditor.inn}}{{/if}}\nАдрес: {{creditor.address}}{{#if creditor.phone}}\nТел.: {{creditor.phone}}{{/if}}" }
+  - { id: title, style: title, text: "ПРЕТЕНЗИЯ" }
+  - { id: place, style: subtitle, text: "г. {{city}}                                        {{date}}" }
+  - { id: facts, style: para, text: "Между {{creditor.name}} (далее: Кредитор) и {{debtor.name}} (далее: Должник) заключён {{contract}}. Кредитор исполнил свои обязательства: {{obligation}}." }
+  - { id: breach, style: para, text: "Должник обязан был оплатить {{amount}} не позднее {{due_date}}, однако до настоящего времени оплату не произвёл. Обязательства должны исполняться надлежащим образом, односторонний отказ от их исполнения не допускается (статьи 309, 310 ГК РФ).", hint: "Опишите факты так, чтобы их можно было подтвердить документами: договор, накладная, акт, переписка. Копии лучше приложить к претензии." }
+  - { id: penalty-txt, style: para, if: penalty, text: "Договором предусмотрена неустойка в размере {{penalty_rate}}% от неоплаченной суммы за каждый день просрочки (статья 330 ГК РФ). Неустойка начисляется до дня фактической оплаты долга." }
+  - { id: interest-txt, style: para, if: interest, text: "На сумму долга подлежат уплате проценты за пользование чужими денежными средствами в размере ключевой ставки Банка России за каждый день просрочки до дня фактической оплаты (статья 395 ГК РФ).", hint: "Проценты по ключевой ставке взыскивают, когда в договоре нет неустойки за просрочку оплаты: если неустойка есть, проценты по ст. 395 по общему правилу не взыскиваются (ст. 395 ГК РФ)." }
+  - { id: demand, style: para, text: "На основании изложенного требуем в течение {{reply_days}} календарных дней с даты получения настоящей претензии оплатить задолженность в размере {{amount}}{{#if penalty}}, а также неустойку{{/if}}{{#if interest}}, а также проценты по статье 395 ГК РФ{{/if}}{{#if creditor.account}} по реквизитам: р/с {{creditor.account}}, {{creditor.bank}}, БИК {{creditor.bik}}{{/if}}." }
+  - { id: court, style: para, text: "В случае неисполнения требований в указанный срок Кредитор будет вынужден обратиться в суд с требованием о взыскании задолженности{{#if penalty}}, неустойки{{/if}}{{#if interest}}, процентов{{/if}}, а также судебных расходов.", hint: "Во многих спорах между организациями и предпринимателями суд принимает иск о взыскании долга только после досудебной претензии. Отправьте её так, чтобы было доказательство получения: заказным письмом с описью или под подпись." }
+  - { id: attach, style: para, text: "Приложения: копии документов, подтверждающих задолженность." }
+  - { id: sign, style: right, text: "{{#if creditor.position}}{{creditor.position}}\n{{/if}}{{creditor.name}}\n\n_____________ / {{creditor.signer}}" }
