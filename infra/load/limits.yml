@@ -1,0 +1,9 @@
+# Load test only: the target VPS, 2 CPU and 2 GB for everything. All services
+# share the same two cores (cpuset), as on a real server; memory is split.
+services:
+  api:      { cpuset: "0,1", mem_limit: 700m }
+  web:      { cpuset: "0,1", mem_limit: 512m }
+  postgres: { cpuset: "0,1", mem_limit: 512m }
+  caddy:    { cpuset: "0,1", mem_limit: 128m }
+  backup:   { cpuset: "0,1", mem_limit: 64m }
+  monitor:  { cpuset: "0,1", mem_limit: 64m }

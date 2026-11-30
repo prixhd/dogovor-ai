@@ -10,6 +10,47 @@ import (
 	"time"
 )
 
+// ErrPDFBusy is returned when every conversion slot stayed taken for the
+// whole wait: the server is busy, try again later.
+var ErrPDFBusy = errors.New("pdf export busy")
+
+// Each conversion runs a LibreOffice process (about 150-250 MB), so only a
+// few run at once; the rest wait up to pdfWait for a slot.
+var (
+	pdfSlots = make(chan struct{}, 2)
+	pdfWait  = 20 * time.Second
+)
+
+// SetPDFConcurrency sets how many conversions run at once (PDF_CONCURRENCY).
+// Call it at startup, before serving; n < 1 keeps the current value.
+func SetPDFConcurrency(n int) {
+	if n >= 1 {
+		pdfSlots = make(chan struct{}, n)
+	}
+}
+
+// setPDFLimits replaces the limits in tests and returns a restore function.
+func setPDFLimits(n int, wait time.Duration) func() {
+	slots, w := pdfSlots, pdfWait
+	pdfSlots, pdfWait = make(chan struct{}, n), wait
+	return func() { pdfSlots, pdfWait = slots, w }
+}
+
+// acquirePDF takes a conversion slot; the returned function frees it.
+func acquirePDF(ctx context.Context) (func(), error) {
+	slots := pdfSlots
+	t := time.NewTimer(pdfWait)
+	defer t.Stop()
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, nil
+	case <-t.C:
+		return nil, ErrPDFBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // ErrPDFUnavailable is returned when LibreOffice is not installed.
 var ErrPDFUnavailable = errors.New("pdf export unavailable: libreoffice not installed")
 
@@ -31,6 +72,11 @@ func soffice() (string, error) {
 // ConvertPDF converts DOCX bytes to PDF via headless LibreOffice in a
 // throwaway directory with a hard timeout.
 func ConvertPDF(ctx context.Context, docx []byte) ([]byte, error) {
+	release, err := acquirePDF(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	bin, err := soffice()
 	if err != nil {
 		return nil, err
@@ -48,10 +94,23 @@ func ConvertPDF(ctx context.Context, docx []byte) ([]byte, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless", "--norestore", "-env:UserInstallation=file://"+dir+"/profile",
 		"--convert-to", "pdf", "--outdir", dir, in)
+	cmd.Args, cmd.Path = lowPriority(cmd.Args, cmd.Path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, errors.New("pdf conversion failed")
 	}
 	return os.ReadFile(filepath.Join(dir, "doc.pdf"))
+}
+
+// lowPriority runs the converter through `nice -n 10` when nice is present:
+// a conversion takes a whole core for a second or more, and under load the
+// site and the API must get the CPU first (docs/load-test.md). nice replaces
+// itself with the converter, so cancelling the context still kills it.
+func lowPriority(args []string, path string) ([]string, string) {
+	nice, err := exec.LookPath("nice")
+	if err != nil {
+		return args, path
+	}
+	return append([]string{nice, "-n", "10", path}, args[1:]...), nice
 }

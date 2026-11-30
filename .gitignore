@@ -28,3 +28,8 @@ private/
 # Local production test (make prod-local): generated keys and settings
 /infra/prod-local.env
 /infra/.prod-local/
+
+# Load test (generated)
+infra/load/.load.env
+infra/load/.users.json
+infra/load/results/

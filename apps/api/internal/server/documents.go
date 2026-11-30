@@ -235,6 +235,11 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusNotImplemented, "pdf_unavailable", "PDF пока недоступен на этом сервере. Скачайте DOCX")
 			return
 		}
+		if errors.Is(err, tmpl.ErrPDFBusy) {
+			w.Header().Set("Retry-After", "30")
+			httpx.Error(w, http.StatusServiceUnavailable, "pdf_busy", "Сейчас создаётся много PDF. Попробуйте через минуту или скачайте DOCX")
+			return
+		}
 		if err != nil {
 			s.fail(w, err)
 			return

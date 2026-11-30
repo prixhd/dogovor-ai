@@ -87,32 +87,49 @@ func localMailHost(h string) bool {
 	return false
 }
 
-// mailSlots bounds concurrent background emails (a flood of «forgot
-// password» requests must not pile up goroutines).
-const mailSlots = 8
+// Background emails go through a queue served by a few senders: a burst of
+// registrations waits a few seconds instead of losing emails, while the
+// number of SMTP connections and the memory stay bounded (a flood of
+// «forgot password» requests is limited per address and per IP before it
+// gets here). Only a full queue drops an email.
+const (
+	mailSenders = 8
+	mailQueue   = 1000
+)
 
-// sendLater sends an email in the background so the request does not wait
-// for SMTP; when all slots are busy the email is dropped and logged.
+type mailJob func(ctx context.Context) (mail.Message, bool)
+
+// sendLater queues an email so the request does not wait for SMTP.
 func (s *Server) sendLater(build func(ctx context.Context) (mail.Message, bool)) {
-	s.mailOnce.Do(func() { s.mailSem = make(chan struct{}, mailSlots) })
-	select {
-	case s.mailSem <- struct{}{}:
-	default:
-		s.Log.Warn("email dropped: too many pending emails")
-		return
-	}
-	s.bg.Add(1)
-	go func() {
-		defer func() { <-s.mailSem; s.bg.Done() }()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if m, ok := build(ctx); ok {
-			_ = s.send(ctx, m)
+	s.mailOnce.Do(func() {
+		s.mailJobs = make(chan mailJob, mailQueue)
+		for i := 0; i < mailSenders; i++ {
+			go s.mailSender()
 		}
-	}()
+	})
+	s.bg.Add(1)
+	select {
+	case s.mailJobs <- build:
+	default:
+		s.bg.Done()
+		s.Log.Warn("email dropped: mail queue is full")
+	}
 }
 
-// WaitBackground waits (up to the timeout) for background emails at shutdown.
+func (s *Server) mailSender() {
+	for build := range s.mailJobs {
+		func() {
+			defer s.bg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if m, ok := build(ctx); ok {
+				_ = s.send(ctx, m)
+			}
+		}()
+	}
+}
+
+// WaitBackground waits (up to the timeout) for queued emails at shutdown.
 func (s *Server) WaitBackground(timeout time.Duration) {
 	done := make(chan struct{})
 	go func() { s.bg.Wait(); close(done) }()

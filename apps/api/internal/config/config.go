@@ -3,6 +3,7 @@ package config
 
 import (
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -43,6 +44,10 @@ type Config struct {
 	AIUserLimit                                                   int
 	AIGlobalLimit                                                 int
 	RegisterPerHour                                               int
+	// PDFConcurrency is how many LibreOffice conversions run at once. Each
+	// takes a whole core: by default half of the cores, so the site always
+	// keeps the rest (docs/load-test.md).
+	PDFConcurrency int
 }
 
 // Load reads configuration from the environment with sane local defaults.
@@ -81,6 +86,7 @@ func Load() Config {
 		AIUserLimit:         envInt("AI_DAILY_USER_LIMIT", 30),
 		AIGlobalLimit:       envInt("AI_DAILY_GLOBAL_LIMIT", 500),
 		RegisterPerHour:     envInt("AUTH_REGISTER_PER_HOUR", 10),
+		PDFConcurrency:      envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),
 	}
 }
 
@@ -126,4 +132,9 @@ func envBool(key string, def bool) bool {
 		return b
 	}
 	return def
+}
+
+// defaultPDFConcurrency leaves at least half of the cores to the site.
+func defaultPDFConcurrency(cpus int) int {
+	return max(1, cpus/2)
 }

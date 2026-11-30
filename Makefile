@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -115,6 +115,10 @@ prod-local-reset:
 ## restore-test: backup → decrypt → restore into an empty database → decrypt every document (needs prod-local)
 restore-test:
 	@infra/restore-test.sh
+
+## load-test: 200 users on the local production stack with VPS limits (VUS=, HOLD=, PDF_VUS=)
+load-test:
+	VUS=$(or $(VUS),200) HOLD=$(or $(HOLD),3m) USERS=$(USERS) PDF_VUS=$(if $(filter undefined,$(origin PDF_VUS)),5,$(PDF_VUS)) infra/load/run.sh
 
 test: test-api test-web
 

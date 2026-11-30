@@ -40,9 +40,10 @@ type Server struct {
 	MFA *mfa.Sealer
 	// Mailer sends confirmation and password-reset emails (nil: not configured).
 	Mailer mail.Mailer
-	// Background emails: bounded by mailSem, awaited at shutdown through bg.
+	// Background emails: a queue served by mailSenders goroutines, awaited
+	// at shutdown through bg.
 	mailOnce sync.Once
-	mailSem  chan struct{}
+	mailJobs chan mailJob
 	bg       sync.WaitGroup
 }
 
@@ -190,6 +191,7 @@ func dataCipher(cfg config.Config) (*seal.Box, error) {
 // New constructs a Server.
 func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, error) {
 	st := store.New(pool)
+	tmpl.SetPDFConcurrency(cfg.PDFConcurrency)
 	ts := NewTemplateService(st, log)
 	sealer, err := mfa.NewSealer(cfg.MFAKey)
 	if err != nil {

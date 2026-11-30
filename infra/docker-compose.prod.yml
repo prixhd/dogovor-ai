@@ -35,8 +35,9 @@ services:
       TEMPLATES_DIR: /app/templates
       KNOWLEDGE_DIR: /app/knowledge
       UPLOADS_DIR: /app/uploads
-      # Caddy and Next.js stand before the API (client IP position in X-Forwarded-For).
-      TRUST_PROXY_HOPS: "2"
+      # Only Caddy stands before the API (client IP position in X-Forwarded-For);
+      # server-side page requests from Next.js come without the header.
+      TRUST_PROXY_HOPS: "1"
       # HTTPS only: secure cookies whatever .env says (a copied .env.example has false).
       COOKIE_SECURE: "true"
       GIGACHAT_CA_FILE: /app/certs/russian_trusted_root_ca_pem.crt

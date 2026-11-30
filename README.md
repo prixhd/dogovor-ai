@@ -108,6 +108,7 @@ make up
 | `make admin EMAIL=... [ROLE=admin]` | выдать роль зарегистрированному пользователю (`admin`, `lawyer`, `editor`, `user`) |
 | `make admin-mfa-reset EMAIL=...` | сбросить двухфакторный вход сотрудника и завершить его сессии (если потерян телефон и резервные коды) |
 | `make prod-local` | боевой набор (Caddy, HTTPS, бэкап, монитор) на https://localhost со сгенерированными ключами; `make prod-local-down`, `make prod-local-reset` |
+| `make load-test` | нагрузочный тест: 200 пользователей на боевом наборе с ресурсами VPS (2 ядра, 2 ГБ), отчёт — `docs/load-test.md` |
 | `make restore-test` | репетиция восстановления: данные → бэкап → восстановление в пустую базу → расшифровка всего |
 | `make stop` | остановить локальные dev-серверы на 3000/8080 |
 | `make clean` | удалить кеши Next.js (`.next`, `.next-dev`) |
