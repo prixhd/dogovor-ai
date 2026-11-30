@@ -100,6 +100,31 @@ func TestAuditRoundTrip(t *testing.T) {
 	}
 }
 
+// The journal names the account an action was about (role, block, 2FA
+// reset), not only its id: ids are shown nowhere else in the admin.
+func TestAuditShowsTargetEmail(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	actor, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	target, _ := s.CreateUser(ctx, uniqueEmail(), "", "h")
+	if err := s.AddAudit(ctx, actor.ID, "user.block", target.ID.String(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAudit(ctx, actor.ID, "template.publish", "arenda", nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListAudit(ctx, 2, 0)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("audit: %v %+v", err, list)
+	}
+	if list[0].Action != "template.publish" || list[0].TargetEmail != "" {
+		t.Fatalf("a template target has no email: %+v", list[0])
+	}
+	if list[1].Action != "user.block" || list[1].TargetEmail != target.Email {
+		t.Fatalf("target email = %q, want %q", list[1].TargetEmail, target.Email)
+	}
+}
+
 func TestSetRoleUnknownUser(t *testing.T) {
 	s := newStore(t)
 	if _, err := s.SetRole(context.Background(), uuid.New(), RoleAdmin); !errors.Is(err, ErrNotFound) {

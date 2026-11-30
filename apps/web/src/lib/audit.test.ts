@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, describeEntry } from "./audit";
+import { actionLabel, describeEntry, entryObject } from "./audit";
 
 // Every action the API writes to the journal (grep AddAudit/logAudit/confirmSession).
 const serverActions = [
@@ -10,7 +10,15 @@ const serverActions = [
   "mfa.enable", "mfa.verify", "mfa.fail", "mfa.backup_used", "mfa.backup_regenerate", "mfa.reset", "mfa.reset.cli",
 ];
 
-const entry = (action: string, details: Record<string, string> = {}, target = "") => ({ action, details, target });
+const entry = (action: string, details: Record<string, unknown> = {}, target = "") => ({ action, details, target });
+
+describe("journal object column", () => {
+  it("shows the account email for account actions, else the target itself", () => {
+    expect(entryObject({ action: "user.block", target: "01a2-id", targetEmail: "ivan@example.test", details: {} })).toBe("ivan@example.test");
+    expect(entryObject({ action: "template.publish", target: "arenda", targetEmail: "", details: {} })).toBe("arenda");
+    expect(entryObject({ action: "key_rate.set", target: "2026-12-01", details: {} })).toBe("01.12.2026");
+  });
+});
 
 describe("journal labels", () => {
   it("names every server action in Russian, never the raw code", () => {
@@ -26,11 +34,13 @@ describe("journal labels", () => {
   });
 
   it("describes template versions and review status", () => {
-    expect(describeEntry(entry("template.save", { version: "3" }, "arenda"))).toBe("arenda, версия 3");
-    expect(describeEntry(entry("template.status", { version: "3", status: "reviewed" }, "arenda"))).toBe("arenda, версия 3: проверено юристом");
-    expect(describeEntry(entry("template.status", { version: "2", status: "review" }, "arenda"))).toBe("arenda, версия 2: на проверке");
-    expect(describeEntry(entry("template.publish", { version: "4" }, "arenda"))).toBe("arenda, версия 4");
-    expect(describeEntry(entry("template.duplicate", { from: "arenda" }, "arenda-garazha"))).toBe("arenda-garazha из arenda");
+    expect(describeEntry(entry("template.save", { version: 3 }, "arenda"))).toBe("версия 3");
+    expect(describeEntry(entry("template.status", { version: 3, status: "reviewed" }, "arenda"))).toBe("версия 3: проверено юристом");
+    expect(describeEntry(entry("template.status", { version: 2, status: "review" }, "arenda"))).toBe("версия 2: на проверке");
+    expect(describeEntry(entry("template.publish", { version: 4 }, "arenda"))).toBe("версия 4");
+    expect(describeEntry(entry("template.publish", { version: 5, unreviewed: true }, "arenda"))).toBe("версия 5, без проверки юриста");
+    expect(describeEntry(entry("template.duplicate", { from: "arenda" }, "arenda-garazha"))).toBe("копия arenda");
+    expect(describeEntry(entry("template.unpublish", {}, "arenda"))).toBe("");
   });
 
   it("describes 2FA events without codes or secrets", () => {

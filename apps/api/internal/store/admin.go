@@ -161,12 +161,15 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 
 // AuditEntry is one admin action.
 type AuditEntry struct {
-	ID         uuid.UUID      `json:"id"`
-	ActorEmail string         `json:"actorEmail"`
-	Action     string         `json:"action"`
-	Target     string         `json:"target"`
-	Details    map[string]any `json:"details"`
-	CreatedAt  time.Time      `json:"createdAt"`
+	ID         uuid.UUID `json:"id"`
+	ActorEmail string    `json:"actorEmail"`
+	Action     string    `json:"action"`
+	Target     string    `json:"target"`
+	// TargetEmail is the account the action was about (role, block, 2FA
+	// reset), empty when the target is not a user.
+	TargetEmail string         `json:"targetEmail"`
+	Details     map[string]any `json:"details"`
+	CreatedAt   time.Time      `json:"createdAt"`
 }
 
 // AddAudit records an admin action. actor may be uuid.Nil (console).
@@ -186,15 +189,18 @@ func (s *Store) AddAudit(ctx context.Context, actor uuid.UUID, action, target st
 // ListAudit returns admin actions, newest first.
 func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry, error) {
 	limit = min(max(limit, 1), 200)
-	rows, err := s.DB.Query(ctx, `SELECT a.id, COALESCE(u.email, ''), a.action, a.target, a.details, a.created_at
+	// The target is a user id for account actions and a slug, date or file
+	// name otherwise: CASE casts only real ids (a bare ::uuid would fail).
+	rows, err := s.DB.Query(ctx, `SELECT a.id, COALESCE(u.email, ''), a.action, a.target, COALESCE(t.email, ''), a.details, a.created_at
 		FROM admin_audit a LEFT JOIN users u ON u.id = a.actor_id
+		LEFT JOIN users t ON t.id = CASE WHEN a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN a.target::uuid END
 		ORDER BY a.created_at DESC, a.id DESC LIMIT $1 OFFSET $2`, limit, max(offset, 0))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (AuditEntry, error) {
 		var e AuditEntry
-		err := r.Scan(&e.ID, &e.ActorEmail, &e.Action, &e.Target, &e.Details, &e.CreatedAt)
+		err := r.Scan(&e.ID, &e.ActorEmail, &e.Action, &e.Target, &e.TargetEmail, &e.Details, &e.CreatedAt)
 		return e, err
 	})
 }

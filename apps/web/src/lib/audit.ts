@@ -2,7 +2,8 @@
 import { formatDate, formatRate } from "@/lib/calc";
 import { roleLabels, type Role } from "@/lib/roles";
 
-export type AuditEntry = { action: string; target: string; details: Record<string, string> };
+/** Details come from the API as JSON: text, numbers or true/false. */
+export type AuditEntry = { action: string; target: string; targetEmail?: string; details: Record<string, unknown> };
 
 const labels: Record<string, string> = {
   "user.role": "Смена роли",
@@ -51,8 +52,9 @@ const role = (r?: string) => (r && r in roleLabels ? roleLabels[r as Role] : (r 
 
 /** The «Изменение» column: what exactly changed, without codes or secrets. */
 export function describeEntry(e: AuditEntry): string {
-  const d = e.details ?? {};
-  const version = d.version ? `${e.target}, версия ${d.version}` : e.target;
+  const d: Record<string, string> = Object.fromEntries(Object.entries(e.details ?? {}).map(([k, v]) => [k, String(v)]));
+  // The «Объект» column already names the template: here only what changed.
+  const version = d.version ? `версия ${d.version}` : "";
   switch (e.action) {
     case "user.role":
       return `${role(d.from)} → ${role(d.to)}`;
@@ -63,15 +65,13 @@ export function describeEntry(e: AuditEntry): string {
     case "key_rate.delete":
       return `${d.rate ? formatRate(d.rate) : ""} с ${formatDate(e.target)}`;
     case "template.save":
-    case "template.publish":
       return version;
+    case "template.publish":
+      return d.unreviewed === "true" ? `${version}, без проверки юриста` : version;
     case "template.status":
       return `${version}: ${tplStatus[d.status] ?? d.status}`;
     case "template.duplicate":
-      return d.from ? `${e.target} из ${d.from}` : e.target;
-    case "template.create":
-    case "template.unpublish":
-      return e.target;
+      return d.from ? `копия ${d.from}` : "";
     case "mfa.fail":
       return failKind[d.kind] ?? "";
     case "mfa.backup_used":
@@ -79,4 +79,11 @@ export function describeEntry(e: AuditEntry): string {
     default:
       return "";
   }
+}
+
+/** The «Объект» column: whom or what the action was about. */
+export function entryObject(e: AuditEntry): string {
+  if (e.targetEmail) return e.targetEmail;
+  if (e.action.startsWith("key_rate.")) return formatDate(e.target);
+  return e.target;
 }
