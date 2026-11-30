@@ -12,9 +12,23 @@ notify() {
   TELEGRAM_BOT_TOKEN=$(envval TELEGRAM_BOT_TOKEN) TELEGRAM_CHAT_ID=$(envval TELEGRAM_CHAT_ID) infra/ops/notify.sh "$1" || true
 }
 
+# Which commit: the one CI checked (argument, or "deploy <sha>" from the
+# restricted CI key), else the current origin/main (manual run).
+want=${1:-}
+if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then want=${SSH_ORIGINAL_COMMAND#deploy }; fi
+if [ -n "$want" ] && ! [[ $want =~ ^[0-9a-f]{40}$ ]]; then echo "expected a full commit hash, got: $want" >&2; exit 2; fi
+
 prev=$(git rev-parse HEAD)
 git fetch --quiet origin main
-next=$(git rev-parse origin/main)
+next=${want:-$(git rev-parse origin/main)}
+if ! git merge-base --is-ancestor "$next" origin/main; then
+  echo "$next is not on origin/main: refusing to deploy" >&2
+  exit 2
+fi
+if [ -n "$want" ] && [ "$prev" != "$next" ] && git merge-base --is-ancestor "$next" "$prev"; then
+  echo "already at ${prev:0:7}, newer than ${next:0:7}"
+  exit 0
+fi
 if [ "$prev" = "$next" ] && [ "${FORCE:-0}" != 1 ]; then
   echo "already at $next"
   exit 0
@@ -30,6 +44,9 @@ fi
 echo "new version did not become healthy: rolling back to ${prev:0:7}" >&2
 compose logs --tail 50 api web >&2 || true
 git reset --quiet --hard "$prev"
-compose up -d --build --wait --wait-timeout 300 || true
-notify "🔴 Выкладка ${next:0:7} не удалась, возвращена версия ${prev:0:7}. Подробности: docker compose logs"
+if compose up -d --build --wait --wait-timeout 300; then
+  notify "🔴 Выкладка ${next:0:7} не удалась, возвращена версия ${prev:0:7}. Подробности: docker compose logs"
+else
+  notify "🆘 Выкладка ${next:0:7} не удалась, и прошлая версия ${prev:0:7} тоже не поднялась: сайт может быть недоступен. Нужен человек: docker compose ps / logs"
+fi
 exit 1

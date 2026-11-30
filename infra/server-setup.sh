@@ -3,12 +3,15 @@
 #   SSH_PUBKEY="ssh-ed25519 AAAA… you@laptop" bash server-setup.sh
 # Safe to run again. DRY_RUN=1 prints the steps without changing anything.
 #
-# Result: user `deploy` (SSH key only, in the docker group), root and password
-# logins off, firewall with 22/80/443, fail2ban for SSH, automatic security
-# updates, Docker with the compose plugin, /opt/dogovor for the code, swap.
+# Result: user `deploy` (SSH key only, in the docker group: runs the site),
+# user `ops` (same key, sudo: server maintenance), root and password logins
+# off, firewall with 22/80/443, fail2ban for SSH, automatic security updates
+# with a reboot at 04:30 when the kernel needs it, Docker with the compose
+# plugin, /opt/dogovor for the code, swap.
 set -euo pipefail
 
 DEPLOY_USER=${DEPLOY_USER:-deploy}
+ADMIN_USER=${ADMIN_USER:-ops}
 APP_DIR=${APP_DIR:-/opt/dogovor}
 SWAP_GB=${SWAP_GB:-2}
 
@@ -28,6 +31,10 @@ run env DEBIAN_FRONTEND=noninteractive apt-get upgrade -yq
 run env DEBIAN_FRONTEND=noninteractive apt-get install -yq ca-certificates curl git ufw fail2ban unattended-upgrades
 write /etc/apt/apt.conf.d/20auto-upgrades 'APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";'
+# Kernel and libc fixes apply only after a reboot: at 04:30, after the 03:00
+# backup; containers come back by themselves (restart: unless-stopped).
+write /etc/apt/apt.conf.d/52dogovor-reboot 'Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";'
 
 echo "== Docker (official repository)"
 if ! command -v docker >/dev/null 2>&1; then
@@ -43,21 +50,46 @@ fi
 write /etc/docker/daemon.json '{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }'
 run systemctl enable --now docker
 
-echo "== User $DEPLOY_USER with SSH key"
+# Adds the key to a user's authorized_keys unless it is there already (other
+# keys, such as the restricted CI deploy key, are kept).
+add_key() { # user
+  local f="/home/$1/.ssh/authorized_keys"
+  run install -d -m 700 -o "$1" -g "$1" "/home/$1/.ssh"
+  if [ "${DRY_RUN:-0}" = 1 ]; then echo "+ add key to $f"; return; fi
+  touch "$f"
+  grep -qxF "$SSH_PUBKEY" "$f" || printf '%s\n' "$SSH_PUBKEY" >> "$f"
+  chown "$1:$1" "$f"
+  chmod 600 "$f"
+}
+
+echo "== User $DEPLOY_USER (runs the site) and $ADMIN_USER (sudo) with SSH key"
 id "$DEPLOY_USER" >/dev/null 2>&1 || run adduser --disabled-password --gecos "" "$DEPLOY_USER"
 run usermod -aG docker "$DEPLOY_USER"
-run install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh"
-write "/home/$DEPLOY_USER/.ssh/authorized_keys" "$SSH_PUBKEY"
-run chown "$DEPLOY_USER:$DEPLOY_USER" "/home/$DEPLOY_USER/.ssh/authorized_keys"
-run chmod 600 "/home/$DEPLOY_USER/.ssh/authorized_keys"
+add_key "$DEPLOY_USER"
+id "$ADMIN_USER" >/dev/null 2>&1 || run adduser --disabled-password --gecos "" "$ADMIN_USER"
+run usermod -aG sudo "$ADMIN_USER"
+# No password exists to type (key-only login), so sudo does not ask for one.
+write "/etc/sudoers.d/90-$ADMIN_USER" "$ADMIN_USER ALL=(ALL) NOPASSWD:ALL"
+run chmod 440 "/etc/sudoers.d/90-$ADMIN_USER"
+run visudo -cf "/etc/sudoers.d/90-$ADMIN_USER"
+add_key "$ADMIN_USER"
 
 echo "== SSH: keys only, no root login"
-write /etc/ssh/sshd_config.d/99-dogovor.conf 'PasswordAuthentication no
+# sshd keeps the FIRST value it reads and reads this folder in name order;
+# cloud images ship 50-cloud-init.conf with PasswordAuthentication yes.
+run rm -f /etc/ssh/sshd_config.d/99-dogovor.conf
+write /etc/ssh/sshd_config.d/00-dogovor.conf 'PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 MaxAuthTries 3'
 run sshd -t
 run systemctl reload ssh
+if [ "${DRY_RUN:-0}" != 1 ]; then
+  eff=$(sshd -T 2>/dev/null)
+  for want in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no"; do
+    grep -qx "$want" <<<"$eff" || { echo "sshd still has '${want% *}' not set to no: check /etc/ssh/sshd_config*" >&2; exit 1; }
+  done
+fi
 
 echo "== Firewall (Docker publishes only 80/443 of Caddy)"
 run ufw default deny incoming
@@ -92,8 +124,9 @@ run install -d -m 750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_DIR"
 
 cat <<EOF
 
-Done. Next (as $DEPLOY_USER, see docs/runbook.md):
-  1. Check you can log in: ssh $DEPLOY_USER@<server>   (keep this root session open until it works)
+Done. Next (see docs/runbook.md):
+  1. Check you can log in: ssh $DEPLOY_USER@<server> and ssh $ADMIN_USER@<server>, sudo -v
+     (keep this root session open until both work)
   2. Add a read-only deploy key of this server to the GitHub repository and clone into $APP_DIR
   3. Put .env (DOMAIN, POSTGRES_PASSWORD, keys) and certs/ into $APP_DIR
   4. cd $APP_DIR && infra/deploy.sh

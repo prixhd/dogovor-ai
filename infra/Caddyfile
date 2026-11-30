@@ -13,9 +13,27 @@
 		-Server
 	}
 	reverse_proxy web:3000
+	# Email links carry one-time tokens in the query (?token=): never log them.
+	# Client addresses are shortened to the network (enough for incidents).
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token REDACTED
+				}
+				request>remote_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>client_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>headers>X-Forwarded-For delete
+			}
+		}
 	}
 }
 

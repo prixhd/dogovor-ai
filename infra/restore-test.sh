@@ -29,8 +29,8 @@ compose exec -T postgres dropdb -U dogovor --if-exists dogovor_restore
 compose run --rm -T -v "$PWD/infra/.prod-local/age.key:/key:ro" backup restore "$file" dogovor_restore
 
 echo "4. Decrypt every document and card in the restored database"
-pass=$(grep '^POSTGRES_PASSWORD=' infra/prod-local.env | cut -d= -f2)
-compose exec -T -e DATABASE_URL="postgres://dogovor:${pass}@postgres:5432/dogovor_restore?sslmode=disable" api /app/admin -check-data
+# Same command as docs/runbook.md: the password never appears on a command line.
+compose exec -T api sh -c 'DATABASE_URL=$(echo "$DATABASE_URL" | sed "s#/dogovor?#/dogovor_restore?#") /app/admin -check-data'
 
 compose exec -T postgres dropdb -U dogovor dogovor_restore
 echo "Restore drill passed."

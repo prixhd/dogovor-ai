@@ -5,7 +5,10 @@
 set -uo pipefail
 state=/state
 mkdir -p "$state"
-started=$(date +%s)
+# First start of this server's monitor, kept in the state volume: restarts
+# and reboots do not extend the grace period for the first backup.
+[ -s "$state/first-start" ] || date +%s > "$state/first-start"
+started=$(cat "$state/first-start")
 
 check() { # name, command...
   local name=$1; shift

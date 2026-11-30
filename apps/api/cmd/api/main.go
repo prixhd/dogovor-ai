@@ -40,15 +40,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go srv.RunCleanup(ctx)
-	httpSrv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           srv.Router(),
-		ReadHeaderTimeout: 10 * time.Second,
-		// Whole request body (contract uploads up to the size limit) and idle
-		// keep-alive connections. No write timeout: AI answers stream for minutes.
-		ReadTimeout: 60 * time.Second,
-		IdleTimeout: 120 * time.Second,
-	}
+	httpSrv := newHTTPServer(cfg.Addr, srv.Router())
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -61,4 +53,18 @@ func run(log *slog.Logger) error {
 	}
 	srv.WaitBackground(20 * time.Second) // let pending emails go out
 	return nil
+}
+
+// newHTTPServer limits slow headers and idle keep-alive connections only.
+// No ReadTimeout: once it passes, net/http cancels the request context, and AI
+// answers, contract checks and drafting run for up to a few minutes. No
+// WriteTimeout for the same reason. Body sizes are limited per handler and by
+// Caddy in front.
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 }
