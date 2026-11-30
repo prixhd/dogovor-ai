@@ -17,8 +17,9 @@ var ErrPDFBusy = errors.New("pdf export busy")
 // Each conversion runs a LibreOffice process (about 150-250 MB), so only a
 // few run at once; the rest wait up to pdfWait for a slot.
 var (
-	pdfSlots = make(chan struct{}, 2)
-	pdfWait  = 20 * time.Second
+	pdfSlots   = make(chan struct{}, 2)
+	pdfWait    = 20 * time.Second
+	pdfTimeout = 30 * time.Second // one conversion
 )
 
 // SetPDFConcurrency sets how many conversions run at once (PDF_CONCURRENCY).
@@ -90,11 +91,14 @@ func ConvertPDF(ctx context.Context, docx []byte) ([]byte, error) {
 	if err := os.WriteFile(in, docx, 0o600); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, pdfTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless", "--norestore", "-env:UserInstallation=file://"+dir+"/profile",
 		"--convert-to", "pdf", "--outdir", dir, in)
 	cmd.Args, cmd.Path = lowPriority(cmd.Args, cmd.Path)
+	killTree(cmd)
+	// After a kill, stop waiting for output pipes a stray process may hold.
+	cmd.WaitDelay = 2 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

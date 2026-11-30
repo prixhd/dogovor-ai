@@ -237,7 +237,7 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, tmpl.ErrPDFBusy) {
 			w.Header().Set("Retry-After", "30")
-			httpx.Error(w, http.StatusServiceUnavailable, "pdf_busy", "Сейчас создаётся много PDF. Попробуйте через минуту или скачайте DOCX")
+			httpx.Error(w, http.StatusServiceUnavailable, "pdf_busy", "Сейчас создаётся много PDF. Попробуйте через полминуты или скачайте DOCX")
 			return
 		}
 		if err != nil {

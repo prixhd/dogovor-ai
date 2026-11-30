@@ -3,7 +3,11 @@ package tmpl
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -72,5 +76,49 @@ func TestLowPriorityWrapsWithNice(t *testing.T) {
 	want := []string{path, "-n", "10", "/usr/bin/soffice", "--headless", "x.docx"}
 	if strings.Join(args, " ") != strings.Join(want, " ") {
 		t.Fatalf("args = %q, want %q", args, want)
+	}
+}
+
+// LibreOffice's launcher starts soffice.bin as a child. When a conversion
+// hangs, the timeout must kill the whole process tree and free the slot;
+// otherwise the child keeps the output pipe open and the slot stays taken.
+func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "child.pid")
+	// A launcher that starts a hanging child holding stderr, like oosplash.
+	script := "#!/bin/sh\nsleep 60 &\necho $! > " + pidFile + "\nwait\n"
+	if err := os.WriteFile(filepath.Join(dir, "soffice"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	restore := setPDFLimits(1, time.Second)
+	defer restore()
+	oldTimeout := pdfTimeout
+	pdfTimeout = 300 * time.Millisecond
+	defer func() { pdfTimeout = oldTimeout }()
+
+	start := time.Now()
+	if _, err := ConvertPDF(context.Background(), []byte("docx")); err == nil {
+		t.Fatal("want an error from the hanging conversion")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("ConvertPDF returned after %v: the child kept it waiting", d)
+	}
+	// The slot is free again.
+	release, err := acquirePDF(context.Background())
+	if err != nil {
+		t.Fatalf("slot still taken: %v", err)
+	}
+	release()
+	// And the child is gone.
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+	time.Sleep(100 * time.Millisecond)
+	if syscall.Kill(pid, 0) == nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Fatalf("child %d survived the timeout", pid)
 	}
 }

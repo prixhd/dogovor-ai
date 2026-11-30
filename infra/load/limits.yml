@@ -1,9 +1,10 @@
-# Load test only: the target VPS, 2 CPU and 2 GB for everything. All services
-# share the same two cores (cpuset), as on a real server; memory is split.
+# Load test only: the target VPS, 2 CPU and 2 GB. All services share the same
+# two cores (cpuset), as on a real server. Memory: about 1.6 GB for the
+# containers, the rest is left to the system; no swap beyond the limit.
 services:
-  api:      { cpuset: "0,1", mem_limit: 700m }
-  web:      { cpuset: "0,1", mem_limit: 512m }
-  postgres: { cpuset: "0,1", mem_limit: 512m }
-  caddy:    { cpuset: "0,1", mem_limit: 128m }
-  backup:   { cpuset: "0,1", mem_limit: 64m }
-  monitor:  { cpuset: "0,1", mem_limit: 64m }
+  api:      { cpuset: "0,1", mem_limit: 640m, memswap_limit: 640m }
+  web:      { cpuset: "0,1", mem_limit: 448m, memswap_limit: 448m }
+  postgres: { cpuset: "0,1", mem_limit: 384m, memswap_limit: 384m }
+  caddy:    { cpuset: "0,1", mem_limit: 96m, memswap_limit: 96m }
+  backup:   { cpuset: "0,1", mem_limit: 48m, memswap_limit: 48m }
+  monitor:  { cpuset: "0,1", mem_limit: 32m, memswap_limit: 32m }

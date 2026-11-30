@@ -11,16 +11,17 @@
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
-		# Next.js sets these on pages; "?" fills them in for API answers only.
-		?X-Content-Type-Options nosniff
-		?X-Frame-Options DENY
-		?Referrer-Policy strict-origin-when-cross-origin
+		# Pages get it from Next.js; API answers did too while they went
+		# through it. "?" sets it only where it is missing.
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 	# The browser's API calls go straight to the API (same origin, /api
 	# prefix removed), not through Next.js: under load the extra hop doubled
-	# the work of the site container (docs/load-test.md). AI answers stream:
-	# Caddy flushes text/event-stream at once.
-	handle_path /api/* {
+	# the work of the site container (docs/load-test.md). The API sets its own
+	# security headers. AI answers stream: Caddy flushes text/event-stream.
+	@api path /api /api/*
+	handle @api {
+		uri strip_prefix /api
 		reverse_proxy api:8080
 	}
 	reverse_proxy web:3000

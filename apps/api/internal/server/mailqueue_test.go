@@ -58,3 +58,23 @@ func TestBurstOfEmailsIsQueuedNotDropped(t *testing.T) {
 		t.Fatalf("%d emails were sent at once, want at most %d", p, mailSenders)
 	}
 }
+
+// At shutdown, emails already queued still go out; an email asked for after
+// the queue is closed is dropped (logged) without a panic, and the senders stop.
+func TestCloseMailSendsQueuedAndRefusesNew(t *testing.T) {
+	m := &slowMailer{}
+	s := &Server{Mailer: m, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	msg := func(context.Context) (mail.Message, bool) {
+		return mail.Message{To: "user@example.test", Subject: "s", Text: "t"}, true
+	}
+	for i := 0; i < 20; i++ {
+		s.sendLater(msg)
+	}
+	s.CloseMail()
+	s.sendLater(msg) // after close: must not panic
+	s.WaitBackground(10 * time.Second)
+	if got := m.sent.Load(); got != 20 {
+		t.Fatalf("sent %d, want the 20 queued before close", got)
+	}
+	s.CloseMail() // twice is fine
+}

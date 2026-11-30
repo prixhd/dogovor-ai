@@ -45,6 +45,10 @@ services:
       - uploads:/app/uploads
       - ../certs:/app/certs:ro
     depends_on: { postgres: { condition: service_healthy } }
+    # Reaps LibreOffice's child processes (the API itself would be PID 1).
+    init: true
+    # Shutdown: up to 15 s for running requests, then up to 20 s for queued emails.
+    stop_grace_period: 40s
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
       interval: 15s

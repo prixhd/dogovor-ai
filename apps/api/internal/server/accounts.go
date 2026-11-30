@@ -101,6 +101,14 @@ type mailJob func(ctx context.Context) (mail.Message, bool)
 
 // sendLater queues an email so the request does not wait for SMTP.
 func (s *Server) sendLater(build func(ctx context.Context) (mail.Message, bool)) {
+	// The lock orders every bg.Add before CloseMail, so WaitBackground never
+	// races with a new job and nothing is sent on a closed queue.
+	s.mailMu.Lock()
+	defer s.mailMu.Unlock()
+	if s.mailClosed {
+		s.Log.Warn("email dropped: server is shutting down")
+		return
+	}
 	s.mailOnce.Do(func() {
 		s.mailJobs = make(chan mailJob, mailQueue)
 		for i := 0; i < mailSenders; i++ {
@@ -113,6 +121,20 @@ func (s *Server) sendLater(build func(ctx context.Context) (mail.Message, bool))
 	default:
 		s.bg.Done()
 		s.Log.Warn("email dropped: mail queue is full")
+	}
+}
+
+// CloseMail stops taking new emails at shutdown; the queued ones still go
+// out (wait with WaitBackground) and the senders then stop. Safe to repeat.
+func (s *Server) CloseMail() {
+	s.mailMu.Lock()
+	defer s.mailMu.Unlock()
+	if s.mailClosed {
+		return
+	}
+	s.mailClosed = true
+	if s.mailJobs != nil {
+		close(s.mailJobs)
 	}
 }
 

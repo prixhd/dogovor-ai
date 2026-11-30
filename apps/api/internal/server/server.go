@@ -42,9 +42,11 @@ type Server struct {
 	Mailer mail.Mailer
 	// Background emails: a queue served by mailSenders goroutines, awaited
 	// at shutdown through bg.
-	mailOnce sync.Once
-	mailJobs chan mailJob
-	bg       sync.WaitGroup
+	mailOnce   sync.Once
+	mailMu     sync.Mutex
+	mailClosed bool
+	mailJobs   chan mailJob
+	bg         sync.WaitGroup
 }
 
 // Router builds the chi router with all routes.
