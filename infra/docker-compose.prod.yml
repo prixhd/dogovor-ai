@@ -86,12 +86,12 @@ services:
   # Daily encrypted database backup (03:00, kept 14 days, optional S3 copy).
   backup:
     build: { context: ./ops }
-    command: ["backup-cron"]
+    command: ["backup-daily"]
     # Only what the backup needs (not DATA_KEY, AI or mail keys).
     environment:
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
-      BACKUP_CRON: ${BACKUP_CRON:-0 3 * * *}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
       BACKUP_S3_REMOTE: ${BACKUP_S3_REMOTE:-}
       RCLONE_CONFIG_S3_TYPE: ${RCLONE_CONFIG_S3_TYPE:-}
       RCLONE_CONFIG_S3_PROVIDER: ${RCLONE_CONFIG_S3_PROVIDER:-}

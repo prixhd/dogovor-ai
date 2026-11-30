@@ -143,6 +143,8 @@ git reset --hard ХЕШ_ХОРОШЕЙ_ВЕРСИИ && $C up -d --build --wait
    ```bash
    scp dogovor-backup.key deploy@АДРЕС:/tmp/age.key
    ```
+
+   Файл остаётся с правами 600: команды ниже запускают контейнер от вашего пользователя (`--user "$(id -u)"`).
 2. Выбрать копию и восстановить её в **новую** базу (рабочую скрипт не трогает):
 
    ```bash
@@ -150,7 +152,7 @@ git reset --hard ХЕШ_ХОРОШЕЙ_ВЕРСИИ && $C up -d --build --wait
    ```
 
    ```bash
-   $C run --rm -v /tmp/age.key:/key:ro backup restore /backups/dogovor-ДАТА.dump.age dogovor_restore
+   $C run --rm --user "$(id -u)" -v /tmp/age.key:/key:ro backup restore /backups/dogovor-ДАТА.dump.age dogovor_restore
    ```
 3. Проверить, что всё расшифровывается ключом `DATA_KEY` из `.env`:
 
@@ -177,7 +179,7 @@ git reset --hard ХЕШ_ХОРОШЕЙ_ВЕРСИИ && $C up -d --build --wait
 5. Картинки статей, если пропали:
 
    ```bash
-   $C run --rm -v /tmp/age.key:/key:ro -v dogovor-prod_uploads:/restore --entrypoint sh backup -c 'age -d -i /key /backups/uploads-ДАТА.tar.age | tar -C /restore -xf -'
+   $C run --rm --user 0 -v /tmp/age.key:/key:ro -v dogovor-prod_uploads:/restore --entrypoint sh backup -c 'age -d -i /key /backups/uploads-ДАТА.tar.age | tar -C /restore -xf -'
    ```
 6. Удалить ключ с сервера: `rm /tmp/age.key`.
 
