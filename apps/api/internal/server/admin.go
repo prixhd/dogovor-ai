@@ -1,8 +1,10 @@
 package server
 
 import (
+	"github.com/dogovor-ai/api/internal/ai"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -119,8 +121,16 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	month, err := s.Store.AIUsageSince(r.Context(), store.MonthStart(time.Now()))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, st)
+	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiMonth": map[string]any{
+		"requests": month.Requests, "tokens": month.Tokens(), "costRub": float64(month.CostKopecks) / 100,
+		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
+	}})
 }
 
 func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) {

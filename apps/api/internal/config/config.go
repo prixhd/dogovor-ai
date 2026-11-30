@@ -29,6 +29,11 @@ type Config struct {
 	MFAKey string
 	// DataKey encrypts documents and cards at rest: 32 bytes, base64.
 	DataKey string
+	// AI spending: price in rubles per 1000 tokens (prompt + answer) and
+	// monthly ceilings in rubles and in tokens (0 = no ceiling).
+	AIPriceRubPer1K     float64
+	AIMonthlyBudgetRub  int
+	AIMonthlyTokenLimit int64
 	// SMTP relay for confirmation and password-reset emails.
 	SMTPHost, SMTPPort, SMTPUser, SMTPPassword, SMTPFrom, SMTPTLS string
 	AIGuestLimit                                                  int
@@ -41,34 +46,37 @@ type Config struct {
 func Load() Config {
 	appURL := env("APP_URL", "http://localhost:3000")
 	return Config{
-		Addr:               env("API_ADDR", ":8080"),
-		AppURL:             appURL,
-		DatabaseURL:        env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
-		TemplatesDir:       env("TEMPLATES_DIR", "../../templates"),
-		KnowledgeDir:       env("KNOWLEDGE_DIR", "../../knowledge"),
-		UploadsDir:         env("UPLOADS_DIR", "../../uploads"),
-		CookieSecure:       envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
-		TrustProxy:         envBool("TRUST_PROXY", true),
-		LLMProvider:        env("LLM_PROVIDER", "stub"),
-		GigaChatAuthKey:    os.Getenv("GIGACHAT_AUTH_KEY"),
-		GigaChatScope:      env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
-		GigaChatURL:        env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
-		OpenRouterKey:      os.Getenv("OPENROUTER_API_KEY"),
-		OpenRouterModel:    os.Getenv("OPENROUTER_MODEL"),
-		YandexClientID:     os.Getenv("YANDEX_CLIENT_ID"),
-		YandexClientSecret: os.Getenv("YANDEX_CLIENT_SECRET"),
-		MFAKey:             os.Getenv("MFA_KEY"),
-		DataKey:            os.Getenv("DATA_KEY"),
-		SMTPHost:           env("SMTP_HOST", ""),
-		SMTPPort:           env("SMTP_PORT", "587"),
-		SMTPUser:           os.Getenv("SMTP_USER"),
-		SMTPPassword:       os.Getenv("SMTP_PASSWORD"),
-		SMTPFrom:           env("SMTP_FROM", ""),
-		SMTPTLS:            env("SMTP_TLS", "starttls"),
-		AIGuestLimit:       envInt("AI_DAILY_GUEST_LIMIT", 5),
-		AIUserLimit:        envInt("AI_DAILY_USER_LIMIT", 30),
-		AIGlobalLimit:      envInt("AI_DAILY_GLOBAL_LIMIT", 500),
-		RegisterPerHour:    envInt("AUTH_REGISTER_PER_HOUR", 10),
+		Addr:                env("API_ADDR", ":8080"),
+		AppURL:              appURL,
+		DatabaseURL:         env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
+		TemplatesDir:        env("TEMPLATES_DIR", "../../templates"),
+		KnowledgeDir:        env("KNOWLEDGE_DIR", "../../knowledge"),
+		UploadsDir:          env("UPLOADS_DIR", "../../uploads"),
+		CookieSecure:        envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
+		TrustProxy:          envBool("TRUST_PROXY", true),
+		LLMProvider:         env("LLM_PROVIDER", "stub"),
+		GigaChatAuthKey:     os.Getenv("GIGACHAT_AUTH_KEY"),
+		GigaChatScope:       env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
+		GigaChatURL:         env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
+		OpenRouterKey:       os.Getenv("OPENROUTER_API_KEY"),
+		OpenRouterModel:     os.Getenv("OPENROUTER_MODEL"),
+		YandexClientID:      os.Getenv("YANDEX_CLIENT_ID"),
+		YandexClientSecret:  os.Getenv("YANDEX_CLIENT_SECRET"),
+		MFAKey:              os.Getenv("MFA_KEY"),
+		DataKey:             os.Getenv("DATA_KEY"),
+		AIPriceRubPer1K:     envFloat("AI_PRICE_RUB_PER_1K_TOKENS", 0),
+		AIMonthlyBudgetRub:  envInt("AI_MONTHLY_BUDGET_RUB", 0),
+		AIMonthlyTokenLimit: int64(envInt("AI_MONTHLY_TOKEN_LIMIT", 0)),
+		SMTPHost:            env("SMTP_HOST", ""),
+		SMTPPort:            env("SMTP_PORT", "587"),
+		SMTPUser:            os.Getenv("SMTP_USER"),
+		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:            env("SMTP_FROM", ""),
+		SMTPTLS:             env("SMTP_TLS", "starttls"),
+		AIGuestLimit:        envInt("AI_DAILY_GUEST_LIMIT", 5),
+		AIUserLimit:         envInt("AI_DAILY_USER_LIMIT", 30),
+		AIGlobalLimit:       envInt("AI_DAILY_GLOBAL_LIMIT", 500),
+		RegisterPerHour:     envInt("AUTH_REGISTER_PER_HOUR", 10),
 	}
 }
 
@@ -86,6 +94,13 @@ func env(key, def string) string {
 func envInt(key string, def int) int {
 	if n, err := strconv.Atoi(env(key, "")); err == nil {
 		return n
+	}
+	return def
+}
+
+func envFloat(key string, def float64) float64 {
+	if f, err := strconv.ParseFloat(strings.ReplaceAll(env(key, ""), ",", "."), 64); err == nil && f >= 0 {
+		return f
 	}
 	return def
 }

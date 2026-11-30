@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -89,6 +90,10 @@ func (s *Server) takeAI(w http.ResponseWriter, r *http.Request, q quota) (refund
 // takeAICost reserves cost AI requests at once (a contract check costs 5).
 func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cost int) (refund func(), ok bool) {
 	ctx := r.Context()
+	if !s.aiBudgetLeft(ctx) {
+		httpx.Error(w, http.StatusServiceUnavailable, "ai_budget", "Лимит ИИ на этот месяц исчерпан. Конструктор документов работает как обычно")
+		return nil, false
+	}
 	if allowed, err := s.Store.Hit(ctx, "ai-burst:"+q.subject, 8, time.Minute); err == nil && !allowed {
 		httpx.Error(w, http.StatusTooManyRequests, "ai_burst", "Слишком часто. Подождите минуту")
 		return nil, false
@@ -147,9 +152,41 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 	if q.ipSubject != "" {
 		kind = "guest"
 	}
+	cost := s.aiCost(u)
 	// Never log prompts or answers: they may contain personal data.
 	s.Log.Info("ai", "task", task, "provider", s.AI.Provider.Name(), "ms", time.Since(start).Milliseconds(),
-		"prompt_tokens", u.PromptTokens, "completion_tokens", u.CompletionTokens, "subject", kind, "ok", err == nil)
+		"prompt_tokens", u.PromptTokens, "completion_tokens", u.CompletionTokens, "cost_kopecks", cost, "subject", kind, "ok", err == nil)
+	if err != nil && u.PromptTokens+u.CompletionTokens == 0 {
+		return // the provider was not reached: nothing to pay for
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if rerr := s.Store.RecordAIUsage(ctx, string(task), s.AI.Provider.Name(), ai.ModelOf(s.AI.Provider), u.PromptTokens, u.CompletionTokens, cost); rerr != nil {
+		s.Log.Error("record ai usage", "err", rerr)
+	}
+}
+
+// aiCost is the price of a request in kopecks, rounded up.
+func (s *Server) aiCost(u ai.Usage) int64 {
+	tokens := float64(u.PromptTokens + u.CompletionTokens)
+	return int64(math.Ceil(tokens * s.Cfg.AIPriceRubPer1K * 100 / 1000))
+}
+
+// aiBudgetLeft reports whether this month's AI ceilings still allow requests.
+// When the ceiling is reached the AI pauses; the constructor keeps working.
+func (s *Server) aiBudgetLeft(ctx context.Context) bool {
+	if s.Cfg.AIMonthlyBudgetRub <= 0 && s.Cfg.AIMonthlyTokenLimit <= 0 {
+		return true
+	}
+	u, err := s.Store.AIUsageSince(ctx, store.MonthStart(time.Now()))
+	if err != nil {
+		s.Log.Error("ai usage", "err", err)
+		return true // a failed read must not switch the AI off
+	}
+	if s.Cfg.AIMonthlyBudgetRub > 0 && u.CostKopecks >= int64(s.Cfg.AIMonthlyBudgetRub)*100 {
+		return false
+	}
+	return s.Cfg.AIMonthlyTokenLimit <= 0 || u.Tokens() < s.Cfg.AIMonthlyTokenLimit
 }
 
 // ---------- document context ----------

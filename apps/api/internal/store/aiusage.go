@@ -1,0 +1,45 @@
+package store
+
+import (
+	"context"
+	"time"
+)
+
+// AIUsage sums AI spending over a period.
+type AIUsage struct {
+	Requests         int64 `json:"requests"`
+	PromptTokens     int64 `json:"promptTokens"`
+	CompletionTokens int64 `json:"completionTokens"`
+	CostKopecks      int64 `json:"costKopecks"`
+}
+
+// Tokens is the total billed tokens.
+func (u AIUsage) Tokens() int64 { return u.PromptTokens + u.CompletionTokens }
+
+// RecordAIUsage adds one request to the day's totals (UTC day).
+func (s *Store) RecordAIUsage(ctx context.Context, task, provider, model string, prompt, completion int, costKopecks int64) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO ai_usage_daily (day, task, provider, model, requests, prompt_tokens, completion_tokens, cost_kopecks)
+		VALUES ((now() AT TIME ZONE 'utc')::date, $1, $2, $3, 1, $4, $5, $6)
+		ON CONFLICT (day, task, provider, model) DO UPDATE SET
+			requests = ai_usage_daily.requests + 1,
+			prompt_tokens = ai_usage_daily.prompt_tokens + EXCLUDED.prompt_tokens,
+			completion_tokens = ai_usage_daily.completion_tokens + EXCLUDED.completion_tokens,
+			cost_kopecks = ai_usage_daily.cost_kopecks + EXCLUDED.cost_kopecks`,
+		task, provider, model, prompt, completion, costKopecks)
+	return err
+}
+
+// AIUsageSince sums spending from the given UTC day on.
+func (s *Store) AIUsageSince(ctx context.Context, from time.Time) (AIUsage, error) {
+	var u AIUsage
+	err := s.DB.QueryRow(ctx, `SELECT COALESCE(sum(requests), 0), COALESCE(sum(prompt_tokens), 0), COALESCE(sum(completion_tokens), 0), COALESCE(sum(cost_kopecks), 0)
+		FROM ai_usage_daily WHERE day >= $1::date`, from.UTC().Format("2006-01-02")).
+		Scan(&u.Requests, &u.PromptTokens, &u.CompletionTokens, &u.CostKopecks)
+	return u, err
+}
+
+// MonthStart is the first day of the current UTC month.
+func MonthStart(now time.Time) time.Time {
+	n := now.UTC()
+	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC)
+}

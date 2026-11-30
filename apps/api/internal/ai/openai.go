@@ -28,6 +28,9 @@ type openAICompat struct {
 
 func (o *openAICompat) Name() string { return o.name }
 
+// Model is the model the requests go to (for spending statistics).
+func (o *openAICompat) Model() string { return o.model }
+
 func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(string) error) (Usage, error) {
 	msgs := []map[string]string{{"role": "system", "content": req.System}}
 	for _, m := range req.Messages {

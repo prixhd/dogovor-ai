@@ -46,6 +46,14 @@ type LLMProvider interface {
 	Stream(ctx context.Context, req Request, onDelta func(string) error) (Usage, error)
 }
 
+// ModelOf names the provider's model for statistics ("" when unknown).
+func ModelOf(p LLMProvider) string {
+	if m, ok := p.(interface{ Model() string }); ok {
+		return m.Model()
+	}
+	return ""
+}
+
 // Complete runs a request and returns the whole text.
 func Complete(ctx context.Context, p LLMProvider, req Request) (string, Usage, error) {
 	var b strings.Builder

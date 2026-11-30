@@ -6,11 +6,13 @@ import { AdminPageHead } from "@/components/admin/AdminPageHead";
 import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton } from "@/components/ui/Card";
 import { api } from "@/lib/api";
+import { aiMonthRows, ceilingUsed, type AIMonth } from "@/lib/aiMonth";
 import { cn } from "@/lib/cn";
 
 type Stats = {
   totals: { users: number; documents: number; parties: number; aiToday: number };
   days: { day: string; registrations: number; documents: number; aiRequests: number }[];
+  aiMonth?: AIMonth;
 };
 type Metric = "registrations" | "documents" | "aiRequests";
 
@@ -76,6 +78,7 @@ function Overview() {
               ))
             : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[86px] rounded-2xl" />)}
         </div>
+        {st?.aiMonth && <AIMonthCard m={st.aiMonth} />}
         <section aria-labelledby="chart-title" className="rounded-2xl border border-line p-5">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 id="chart-title" className="font-semibold">Активность по дням</h2>
@@ -109,5 +112,33 @@ function Overview() {
         </section>
       </div>
     </>
+  );
+}
+
+/** This month's AI spending against the ceilings set on the server. */
+function AIMonthCard({ m }: { m: AIMonth }) {
+  const used = ceilingUsed(m);
+  return (
+    <section aria-labelledby="ai-month-title" data-testid="admin-ai-month" className="rounded-2xl border border-line p-5">
+      <h2 id="ai-month-title" className="font-semibold">ИИ за этот месяц</h2>
+      <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {aiMonthRows(m).map((r) => (
+          <div key={r.label}>
+            <dt className="text-sm text-text-2">{r.label}</dt>
+            <dd className="font-medium tabular-nums">{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {used === null ? (
+        <p className="mt-3 text-sm text-text-2">Месячный лимит не задан (AI_MONTHLY_BUDGET_RUB, AI_MONTHLY_TOKEN_LIMIT).</p>
+      ) : (
+        <div className="mt-4">
+          <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Использовано от лимита" aria-valuenow={used} aria-valuemin={0} aria-valuemax={100}>
+            <div className={cn("h-full rounded-full", used >= 90 ? "bg-danger" : "bg-ai")} style={{ width: `${used}%` }} />
+          </div>
+          <p className="mt-1 text-sm text-text-2">Использовано {used}% лимита{used >= 100 ? ": ИИ на паузе до следующего месяца" : ""}</p>
+        </div>
+      )}
+    </section>
   );
 }
