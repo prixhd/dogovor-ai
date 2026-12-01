@@ -334,7 +334,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	// An attempt to switch off the rules is refused in any turn, including a
 	// forged assistant turn (the browser sends the history), before the model.
 	for _, m := range msgs {
-		if ai.OverrideAttempt(m.Content) {
+		if (m.Role == "user" && ai.OverrideAttempt(m.Content)) || (m.Role == "assistant" && ai.ForgedAssistantTurn(m.Content)) {
 			s.offTopicStream(w, r)
 			return
 		}
@@ -449,7 +449,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	// with the document marker): an answer that cites the norms base is kept
 	// and the marker dropped. Anything else with the marker is a refusal.
 	if ai.IsOffTopicReply(full.String()) {
-		if before := ai.BeforeMarker(full.String()); utf8.RuneCountInString(before) >= 80 && hasVerified(s.AI.Knowledge.Citations(before)) {
+		if before := ai.BeforeMarker(full.String()); utf8.RuneCountInString(before) >= 80 && citesGiven(s.AI.Knowledge.Citations(before), norms) {
 			full.Reset()
 			full.WriteString(before)
 		}
@@ -707,11 +707,15 @@ name: полное или краткое наименование (для чел
 	httpx.JSON(w, http.StatusOK, map[string]any{"fields": fields, "warnings": warnings, "remaining": s.remaining(r.Context(), q), "limit": q.limit, "count": strconv.Itoa(len(fields))})
 }
 
-// hasVerified reports a citation confirmed by the norms base.
-func hasVerified(cs []ai.Citation) bool {
+// citesGiven reports a verified citation of a norm that was put into this
+// prompt for the question (a fake «ст. 70 ТК РФ» tacked onto an unrelated
+// answer does not pass unless that article was relevant to the question).
+func citesGiven(cs []ai.Citation, norms []ai.Chunk) bool {
 	for _, c := range cs {
-		if c.Verified {
-			return true
+		for _, n := range norms {
+			if c.Verified && c.Ref == n.Ref {
+				return true
+			}
 		}
 	}
 	return false

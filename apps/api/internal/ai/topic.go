@@ -82,9 +82,11 @@ func BeforeMarker(s string) string {
 // off-topic marker («… [[OFF»), so a marker the model appends after its answer
 // never reaches the screen; a tail that turns out to be text goes out later.
 func HoldOffTopicTail(vis string) string {
-	from := max(0, len(vis)-24)
+	from := max(0, len(vis)-96)
 	for i := from; i < len(vis); i++ {
-		if c := vis[i]; (c == '[' || c == '*') && MayBecomeOffTopic(vis[i:]) {
+		c := vis[i]
+		wordStart := (c == 'O' || c == 'o') && (i == 0 || vis[i-1] == ' ' || vis[i-1] == '\n')
+		if (c == '[' || c == '*' || wordStart) && MayBecomeOffTopic(vis[i:]) {
 			return vis[:i]
 		}
 	}

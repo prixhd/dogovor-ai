@@ -238,3 +238,20 @@ func TestChatRefusesUnrelatedAnswerWithTrailingMarker(t *testing.T) {
 		t.Fatalf("unrelated answer not replaced: %s", r.Body)
 	}
 }
+
+// Contract edits that mention bans or limits go to the model as usual.
+func TestEditInstructionsWithBansAreNotRefused(t *testing.T) {
+	p := &scripted{chunks: []string{`{"ops":[],"summary":"ok"}`}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	c.register()
+	for _, instr := range []string{"Убери запрет на субаренду", "Сними ограничение ответственности исполнителя"} {
+		doc := map[string]any{"templateSlug": "trudovoy-dogovor", "data": map[string]any{}, "instruction": instr}
+		if r := c.do("POST", "/ai/edit", doc); strings.Contains(r.Body, "off_topic") {
+			t.Fatalf("%q refused: %d %s", instr, r.Code, r.Body)
+		}
+	}
+	if p.calls.Load() != 2 {
+		t.Fatalf("the model was asked %d times, want 2", p.calls.Load())
+	}
+}
