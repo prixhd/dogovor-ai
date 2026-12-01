@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
 import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
 import { LiveSheet } from "@/components/landing/LiveSheet";
+import { Guilloche } from "@/components/landing/Guilloche";
 import { Topic } from "@/components/landing/Topic";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
@@ -26,7 +27,9 @@ export default async function Home() {
     <>
       {/* First screen: what the service is, its distinctive action (tell the
           story, get the right document), and the three ways in. */}
-      <section className="mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pb-20 pt-10 sm:px-6 lg:pb-24 lg:pt-16">
+      <section className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pb-20 pt-10 sm:px-6 lg:pb-24 lg:pt-16">
+        {/* The one decorative element: a faint guilloché, as on official papers. */}
+        <Guilloche className="pointer-events-none absolute right-2 top-6 -z-10 hidden w-[440px] text-accent opacity-[0.14] lg:block dark:opacity-[0.11]" />
         <div className="flex max-w-3xl flex-col gap-5">
           <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[60px]">
             Юридические документы за пять минут
@@ -34,8 +37,8 @@ export default async function Home() {
           <p className="max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
             Расскажите, что случилось, и ИИ подберёт документ по закону и заполнит его по вашему рассказу. Бесплатно.
           </p>
-          <HeroAsk count={templates.length} />
         </div>
+        <div className="-mt-5 max-w-[940px]"><HeroAsk count={templates.length} /></div>
         <EntryStrip />
       </section>
 

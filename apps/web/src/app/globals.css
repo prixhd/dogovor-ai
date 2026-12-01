@@ -22,6 +22,8 @@
   --shadow: 0 8px 30px rgba(20, 21, 26, 0.06);
   --shadow-lg: 0 24px 60px rgba(20, 21, 26, 0.1);
   --ink-block: #111216;
+  /* Faint ruling of the page, like a printed form (see body). */
+  --rule: rgba(20, 21, 26, 0.045);
   color-scheme: light;
 }
 
@@ -43,6 +45,7 @@
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
   --ink-block: #08090b;
+  --rule: rgba(236, 238, 242, 0.035);
   color-scheme: dark;
 }
 
@@ -77,7 +80,10 @@ html {
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
+  /* Barely visible ruled lines, as on a document form: the page reads as a
+     sheet, not an empty field. Cards and panels sit on top of it. */
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px);
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;

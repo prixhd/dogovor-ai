@@ -28,10 +28,10 @@ export function HeroAsk({ count }: { count: number }) {
           value={story}
           onChange={(e) => setStory(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); } }}
-          rows={2}
+          rows={1}
           maxLength={1000}
           placeholder="Например: покупатель не оплатил поставку на 250 000 ₽, срок давно прошёл"
-          className="min-h-[60px] flex-1 resize-none bg-transparent px-3 py-2.5 text-[16px] leading-relaxed text-text outline-none [field-sizing:content] placeholder:text-text-2/80"
+          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[16px] leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2/80 max-sm:min-h-[72px]"
         />
         <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
           <Sparkles className="size-4" aria-hidden />Подобрать документ
