@@ -23,7 +23,7 @@
   --shadow-lg: 0 24px 60px rgba(20, 21, 26, 0.1);
   --ink-block: #111216;
   /* Faint ruling of the page, like a printed form (see body). */
-  --rule: rgba(20, 21, 26, 0.045);
+  --rule: rgba(20, 21, 26, 0.03);
   color-scheme: light;
 }
 
@@ -45,7 +45,7 @@
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
   --ink-block: #08090b;
-  --rule: rgba(236, 238, 242, 0.035);
+  --rule: rgba(236, 238, 242, 0.022);
   color-scheme: dark;
 }
 
