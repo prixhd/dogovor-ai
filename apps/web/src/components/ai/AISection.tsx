@@ -9,6 +9,7 @@ import type { ThreadItem } from "./ChatThread";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import type { Citation } from "@/lib/ai";
+import { takeQuestion } from "@/lib/aiQuestion";
 import { tabQuery, type AITab } from "@/lib/aiSection";
 import { cn } from "@/lib/cn";
 
@@ -32,6 +33,16 @@ export function AISection({ initialTab, q, initialConversation }: { initialTab: 
   const [chatKey, setChatKey] = useState(0);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const toast = useToast();
+  // A story typed on the home page arrives through sessionStorage (no names
+  // or sums in the address); the older ?q= link still works.
+  const [handed, setHanded] = useState("");
+  useEffect(() => {
+    if (!q && initialTab === "ask") {
+      const t = takeQuestion();
+      if (t) setHanded(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keep the address in sync without a navigation (no re-render of the page).
   const syncUrl = (t: AITab, c?: string) => {
@@ -111,7 +122,7 @@ export function AISection({ initialTab, q, initialConversation }: { initialTab: 
         {activeId && (
           <button type="button" onClick={newChat} className="flex items-center gap-1.5 self-start text-sm font-medium text-ai-strong hover:underline"><Plus className="size-4" />Новый диалог</button>
         )}
-        <PublicChat key={chatKey} initialQuestion={chatKey === 0 && initialTab === "ask" ? q : undefined} conversation={conv} onConversation={onConversation} tall />
+        <PublicChat key={chatKey} initialQuestion={chatKey === 0 && initialTab === "ask" ? q || handed || undefined : undefined} conversation={conv} onConversation={onConversation} tall />
       </div>
       <div role="tabpanel" id="ai-panel-draft" aria-labelledby="ai-tab-draft" hidden={tab !== "draft"}>
         <DraftForm initial={initialTab === "draft" ? q : ""} />

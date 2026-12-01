@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
-import { EntryCards } from "@/components/landing/EntryCards";
+import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
 import { LiveSheet } from "@/components/landing/LiveSheet";
 import { Topic } from "@/components/landing/Topic";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
@@ -24,20 +24,19 @@ export default async function Home() {
   const templates = await fetchCatalog();
   return (
     <>
-      {/* First screen (brief): templates, AI and contract check at once, beside the live sheet */}
-      <section className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] items-start gap-10 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:pb-24 lg:pt-10">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[44px]">
-              Юридические документы за пять минут
-            </h1>
-            <p className="max-w-xl text-lg text-text-2">
-              Ответьте на вопросы анкеты, и договор соберётся сам. Бесплатно, по российскому праву.
-            </p>
-          </div>
-          <EntryCards templates={templates} />
+      {/* First screen: what the service is, its distinctive action (tell the
+          story, get the right document), and the three ways in. */}
+      <section className="mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pb-20 pt-10 sm:px-6 lg:pb-24 lg:pt-16">
+        <div className="flex max-w-3xl flex-col gap-5">
+          <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[60px]">
+            Юридические документы за пять минут
+          </h1>
+          <p className="max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
+            Расскажите, что случилось, и ИИ подберёт документ по закону и заполнит его по вашему рассказу. Бесплатно.
+          </p>
+          <HeroAsk count={templates.length} />
         </div>
-        <div className="lg:pt-2"><LiveSheet /></div>
+        <EntryStrip />
       </section>
 
       {/* Popular */}
@@ -57,23 +56,27 @@ export default async function Home() {
       </section>
 
       <Topic id="how" title="Как это работает" kicker="Три шага до готового файла">
-        <ol className="grid gap-5 md:grid-cols-3">
-          {[
-            [ClipboardList, "Ответьте на вопросы", "Анкета по шагам: только то, что нужно для вашего документа. Лист справа обновляется на лету."],
-            [IdCard, "Подставьте реквизиты", "Выберите сохранённую карточку компании или человека, или вставьте реквизиты текстом: ИИ разложит их по полям."],
-            [Download, "Скачайте документ", "Проверьте текст, при желании доработайте с ИИ и скачайте .docx. Документ сохранится в кабинете."],
-          ].map(([Icon, title, text], i) => {
-            const I = Icon as typeof ClipboardList;
-            return (
-              <li key={i} className="relative flex flex-col gap-4 rounded-3xl border border-line bg-surface p-7 shadow-soft">
-                <span className="font-display text-6xl font-extrabold text-surface-2 [-webkit-text-stroke:1.5px_var(--line)]">0{i + 1}</span>
-                <span className="grid size-12 place-items-center rounded-2xl bg-accent text-accent-ink"><I className="size-5" /></span>
-                <h3 className="font-display text-xl font-bold">{title as string}</h3>
-                <p className="leading-relaxed text-text-2">{text as string}</p>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+        <ol className="flex flex-col gap-4">
+            {[
+              [ClipboardList, "Ответьте на вопросы", "Анкета по шагам: только то, что нужно для вашего документа. Лист справа обновляется на лету."],
+              [IdCard, "Подставьте реквизиты", "Выберите сохранённую карточку компании или человека, или вставьте реквизиты текстом: ИИ разложит их по полям."],
+              [Download, "Скачайте документ", "Проверьте текст, при желании доработайте с ИИ и скачайте .docx. Документ сохранится в кабинете."],
+            ].map(([Icon, title, text], i) => {
+              const I = Icon as typeof ClipboardList;
+              return (
+                <li key={i} className="flex gap-5 rounded-2xl border border-line bg-surface p-6">
+                                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent font-display text-lg font-extrabold text-accent-ink" aria-hidden>{i + 1}</span>
+                  <span className="flex flex-col gap-1.5">
+                    <h3 className="flex items-center gap-2 font-display text-lg font-bold"><I className="size-4 text-text-2" aria-hidden />{title as string}</h3>
+                    <p className="leading-relaxed text-text-2">{text as string}</p>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <LiveSheet />
+        </div>
         <div className="mt-12 grid gap-4 rounded-3xl border border-line bg-surface p-6 sm:p-8 md:grid-cols-3">
           {[
             ["Конструктор", "Классическая анкета без ИИ: работает всегда и для всех."],
