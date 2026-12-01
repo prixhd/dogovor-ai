@@ -13,11 +13,11 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Юридические документы");
   await expect(page.locator("#how .topic-head")).toBeVisible();
-  await page.getByLabel("Какой документ нужен?").fill("трудовой");
-  await page.getByRole("button", { name: "Найти" }).click();
+  await page.getByTestId("entry-templates").click();
 
   // 2. Catalog → employment contract.
-  await expect(page).toHaveURL(/\/catalog\?q=/);
+  await expect(page).toHaveURL(/\/catalog$/);
+  await page.getByLabel("Поиск документа").fill("трудовой");
   await page.getByRole("link", { name: /Трудовой договор/ }).first().click();
   await expect(page).toHaveURL(/\/c\/trudovoy-dogovor/);
 

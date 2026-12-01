@@ -1,20 +1,20 @@
 import { expect, signUp, test } from "./fixtures";
 
-test("home: sections in the header and three entries on the first screen", async ({ page }) => {
+test("home: sections in the header, the main action and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   const nav = page.getByRole("navigation", { name: "Главное меню" });
   for (const label of ["Главная", "Шаблоны", "ИИ-помощник", "Проверка договоров", "Тарифы", "Калькулятор"]) {
     await expect(nav.getByRole("link", { name: label })).toBeVisible();
   }
-  // All three entries fit above the fold on 1440x900.
-  for (const id of ["entry-templates", "entry-ai", "entry-check"]) {
+  // The story field and all three entries fit above the fold on 1440x900.
+  for (const id of ["hero-ask", "entry-templates", "entry-ai", "entry-check"]) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box && box.y + box.height).toBeLessThanOrEqual(900);
   }
-  await expect(page.getByTestId("entry-templates").getByRole("link")).toHaveCount(7); // 6 popular + catalog
+  await expect(page.getByTestId("hero-ask").getByRole("link", { name: /Каталог: \d+ документ/ })).toBeVisible();
 
-  // The live sheet: a field edited in the sheet changes the clause text.
+  // The live sheet (in «Как это работает»): a field edited in the sheet changes the clause text.
   const sheet = page.getByTestId("live-sheet");
   await sheet.getByLabel("Должность").fill("бухгалтера");
   await expect(sheet.getByLabel("Должность")).toHaveValue("бухгалтера");
@@ -25,15 +25,12 @@ test("home: sections in the header and three entries on the first screen", async
   await sheet.getByRole("combobox").selectOption("2");
   await expect(sheet).toContainText("испытание сроком 2 месяца (ст. 70 ТК РФ)");
 
-  // Templates entry → catalog with the query.
-  await page.getByLabel("Какой документ нужен?").fill("аренда");
-  await page.getByRole("button", { name: "Найти" }).click();
-  await expect(page).toHaveURL(/\/catalog\?q=%D0%B0%D1%80%D0%B5%D0%BD%D0%B4%D0%B0/);
-
-  // Check entry → /check.
-  await page.goto("/");
-  await page.getByTestId("entry-check").getByRole("link", { name: /Загрузить договор/ }).click();
-  await expect(page).toHaveURL(/\/check$/);
+  // Entries lead to their sections.
+  for (const [id, url] of [["entry-templates", /\/catalog$/], ["entry-ai", /\/ai$/], ["entry-check", /\/check$/]] as const) {
+    await page.goto("/");
+    await page.getByTestId(id).click();
+    await expect(page).toHaveURL(url);
+  }
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверьте договор до подписания");
 });
 
@@ -44,18 +41,22 @@ test("home: a question from the first screen is answered in the AI section", asy
   await expect(page).toHaveURL(/\/account/);
 
   let chatRequests = 0;
+  const urls: string[] = [];
   page.on("request", (r) => {
+    urls.push(decodeURIComponent(r.url()));
     if (r.url().includes("/api/ai/chat")) chatRequests++;
   });
   await page.goto("/");
-  await page.getByLabel("Вопрос ИИ-помощнику").fill("Какой максимальный испытательный срок?");
-  await page.getByRole("button", { name: "Спросить ИИ" }).click();
+  await page.getByLabel("Расскажите, что случилось").fill("Какой максимальный испытательный срок?");
+  await page.getByRole("button", { name: "Подобрать документ" }).click();
   await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
   // The question is dropped from the URL, so a reload does not ask again; a
   // signed-in user gets the saved dialog id instead (?c=), which reopens it.
   await expect(page).toHaveURL(/\/ai(\?c=[0-9a-f-]{36})?$/);
   expect(chatRequests).toBe(1);
+  // The story never travels in an address (it may hold names and sums).
+  expect(urls.filter((u) => u.includes("испытательный"))).toEqual([]);
   // Going away and back does not resend it either (the Next router state is updated too).
   await page.getByRole("banner").getByRole("link", { name: "Шаблоны" }).click();
   await expect(page).toHaveURL(/\/catalog/);
