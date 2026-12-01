@@ -144,11 +144,11 @@ html { scroll-behavior: smooth; }
 
 /* A new page eases in after a navigation (opacity only: no layout shift). */
 @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
-.page-in { animation: page-in 0.22s ease-out both; }
+.page-in { animation: page-in 0.22s ease-out backwards; }
 
 /* Content that appears in reply to an action (an answer's citations, a card). */
 @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.animate-fade { animation: fade-up 0.28s ease-out both; }
+.animate-fade { animation: fade-up 0.28s ease-out backwards; }
 
 /* «Думаю над ответом»: three dots breathing in turn. */
 .thinking-dots { display: inline-flex; gap: 4px; }
@@ -167,7 +167,7 @@ html { scroll-behavior: smooth; }
 
 /* FAQ answers open smoothly where the browser can animate <details>. */
 @supports (interpolate-size: allow-keywords) {
-  :root { interpolate-size: allow-keywords; }
+  details { interpolate-size: allow-keywords; }
   details::details-content { height: 0; overflow: clip; transition: height 0.25s ease, content-visibility 0.25s allow-discrete; }
   details[open]::details-content { height: auto; }
 }

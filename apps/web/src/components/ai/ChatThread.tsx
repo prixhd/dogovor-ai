@@ -46,7 +46,7 @@ function prefersReducedMotion(): boolean {
 /** «Думаю над ответом» with three breathing dots, until the first words. */
 function Thinking() {
   return (
-    <p role="status" className="flex items-center gap-2 py-1 text-[15px] text-text-2" data-testid="ai-thinking">
+    <p className="flex items-center gap-2 py-1 text-[15px] text-text-2" data-testid="ai-thinking">
       <span className="thinking-dots" aria-hidden><i /><i /><i /></span>
       Думаю над ответом
     </p>
@@ -59,7 +59,10 @@ function Thinking() {
  * document appear once the text is out. Answers from history show at once.
  */
 function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: ThreadItem[]; i: number; onGrow?: () => void }) {
-  const [live] = useState(() => !!m.pending && !prefersReducedMotion());
+  // arrived: the answer came while the user watched (announced once, whole);
+  // live: it is also typed out (not under reduced motion).
+  const [arrived] = useState(() => !!m.pending);
+  const [live] = useState(() => arrived && !prefersReducedMotion());
   const [shown, setShown] = useState(() => (live ? 0 : m.content.length));
   const total = m.content.length;
   const target = useRef(total);
@@ -72,7 +75,10 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
       setShown(total); // the answer was replaced by a shorter one (refusal)
       return;
     }
-    if (shown === total) return;
+    if (shown === total) {
+      lastFrame.current = 0; // idle: the next burst starts with a normal frame
+      return;
+    }
     // Frame times come from requestAnimationFrame only: mixing them with
     // performance.now() gives zero or negative steps.
     const raf = requestAnimationFrame((now) => {
@@ -97,11 +103,13 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
           <Thinking />
         ) : (
           <>
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed" aria-hidden={typing || undefined}>
+            {/* An answer that arrived now is read out once, whole, from the
+                sr-only copy; the visible text keeps changing and stays hidden. */}
+            <p data-testid="ai-answer" className="whitespace-pre-wrap text-[15px] leading-relaxed" aria-hidden={arrived || undefined}>
               {text}
               {typing && <span className="typing-caret" aria-hidden />}
             </p>
-            {typing && <span className="sr-only">ИИ печатает ответ</span>}
+            {arrived && <span className="sr-only">{m.pending ? "ИИ печатает ответ" : m.content}</span>}
           </>
         )}
         {!typing && !!m.citations?.length && (

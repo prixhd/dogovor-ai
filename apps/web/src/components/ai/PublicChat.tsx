@@ -59,8 +59,10 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
     api<{ remaining: number; limit: number }>("/ai/quota").then(setQuota).catch(() => {});
   }, []);
   useEffect(() => {
+    // A new message scrolls to the bottom; streamed text only follows when the
+    // user is already near it (see follow).
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [items]);
+  }, [items.length]);
 
   const send = async (text: string) => {
     const q = text.trim();

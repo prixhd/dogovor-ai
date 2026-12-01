@@ -54,7 +54,7 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await page.getByRole("button", { name: "Отправить" }).click();
   await expect(chatPanel.getByText("А для руководителя?", { exact: true })).toBeVisible();
   // Wait for the answer, so the turn is saved in the same conversation.
-  await expect(chatPanel.getByText(/^Коротко:/)).toHaveCount(2, { timeout: 20_000 });
+  await expect(chatPanel.getByTestId("ai-answer").filter({ hasText: /^Коротко:/ })).toHaveCount(2, { timeout: 20_000 });
   await expect(chatPanel.getByRole("textbox")).toBeEnabled();
 
   // Deleting a dialog removes it from history.

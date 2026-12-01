@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // Per-request CSP nonce from middleware.ts (this makes every page dynamic).
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="ru" data-theme="light" suppressHydrationWarning>
+    <html lang="ru" data-theme="light" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
