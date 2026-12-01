@@ -139,6 +139,39 @@ body {
   to { transform: scale(0.94); opacity: 0.35; }
 }
 
+/* ---- Motion that answers the user's actions (all off under reduced motion). ---- */
+html { scroll-behavior: smooth; }
+
+/* A new page eases in after a navigation (opacity only: no layout shift). */
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+.page-in { animation: page-in 0.22s ease-out both; }
+
+/* Content that appears in reply to an action (an answer's citations, a card). */
+@keyframes fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.animate-fade { animation: fade-up 0.28s ease-out both; }
+
+/* «Думаю над ответом»: three dots breathing in turn. */
+.thinking-dots { display: inline-flex; gap: 4px; }
+.thinking-dots i { width: 6px; height: 6px; border-radius: 999px; background: var(--ai-strong); animation: thinking 1.2s ease-in-out infinite; }
+.thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes thinking { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+
+/* The caret at the end of an answer being typed. */
+.typing-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: currentColor; animation: caret 1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+
+/* A field value in the document sheet flashes softly when it changes. */
+@keyframes field-flash { from { background-color: #fbd0ca; } }
+.field-flash { animation: field-flash 0.6s ease-out; }
+
+/* FAQ answers open smoothly where the browser can animate <details>. */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height 0.25s ease, content-visibility 0.25s allow-discrete; }
+  details[open]::details-content { height: auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;

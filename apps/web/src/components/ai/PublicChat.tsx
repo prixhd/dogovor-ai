@@ -32,6 +32,12 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
   const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  // While an answer is typed out, keep the bottom in view unless the user
+  // scrolled up to read something.
+  const follow = useCallback(() => {
+    const el = scroller.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, []);
   const asked = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -138,7 +144,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
             ))}
           </div>
         ) : (
-          <ChatThread items={items} />
+          <ChatThread items={items} onGrow={follow} />
         )}
       </div>
       {error && <p role="alert" className="mx-5 mb-2 rounded-xl px-3 py-2 text-sm bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}

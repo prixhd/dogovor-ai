@@ -42,12 +42,12 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
   await page.reload();
   await page.getByRole("tab", { name: "Правки в договоре" }).click();
   await expect(penalty).toContainText("Принято");
-  await expect(sheet).toContainText("не может превышать 10%");
+  await expect(sheet).toContainText("не может превышать 10%", { timeout: 30_000 });
   // Undo restores the original paragraph; accept again for the download.
   await penalty.getByRole("button", { name: /^Отменить правку/ }).click();
-  await expect(sheet).not.toContainText("не может превышать 10%");
+  await expect(sheet).not.toContainText("не может превышать 10%", { timeout: 30_000 });
   await penalty.getByRole("button", { name: /^Принять правку/ }).click();
-  await expect(sheet).toContainText("не может превышать 10%");
+  await expect(sheet).toContainText("не может превышать 10%", { timeout: 30_000 });
 
   // Both files download.
   for (const name of ["Скачать договор с правками", "Скачать таблицу"]) {

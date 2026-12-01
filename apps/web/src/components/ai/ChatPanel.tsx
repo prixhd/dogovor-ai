@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatThread, type ThreadItem } from "./ChatThread";
 import { streamChat } from "@/lib/ai";
 import { api } from "@/lib/api";
@@ -16,6 +16,12 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  // While an answer is typed out, keep the bottom in view unless the user
+  // scrolled up to read something.
+  const follow = useCallback(() => {
+    const el = scroller.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, []);
   // Without a document the server keeps the dialog in history (signed-in users).
   const convId = useRef<string | undefined>(undefined);
 
@@ -61,7 +67,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
             ))}
           </div>
         ) : (
-          <ChatThread items={items} />
+          <ChatThread items={items} onGrow={follow} />
         )}
       </div>
       {error && <p role="alert" className="mx-4 mb-2 rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}

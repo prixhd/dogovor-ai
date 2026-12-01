@@ -147,15 +147,20 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
           </form>
 
           {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
-          {busy && <div className="flex flex-col gap-2" aria-hidden>{[0, 1].map((i) => <div key={i} className="skeleton h-24 rounded-xl" />)}</div>}
+          {busy && (
+            <div className="flex flex-col gap-2">
+              <p role="status" className="flex items-center gap-2 text-sm text-text-2"><span className="thinking-dots" aria-hidden><i /><i /><i /></span>Готовлю правки</p>
+              {[0, 1].map((i) => <div key={i} className="skeleton h-24 rounded-xl" aria-hidden />)}
+            </div>
+          )}
 
           {(summary || proposals.length > 0) && (
             <section aria-label="Предложенные правки" className="flex flex-col gap-3">
-              {summary && <p className="rounded-xl bg-ai-soft/60 px-3.5 py-2.5 text-sm">{summary}</p>}
+              {summary && <p className="animate-fade rounded-xl bg-ai-soft/60 px-3.5 py-2.5 text-sm">{summary}</p>}
               {proposals.map((p, i) => {
                 const before = p.op !== "insert" ? plain(blocks.get(p.id)) : "";
                 return (
-                  <article key={i} className={cn("flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm transition-opacity", p.status === "pending" ? "border-line" : "border-transparent bg-surface-2/50 opacity-70")}
+                  <article key={i} style={{ animationDelay: `${i * 70}ms` }} className={cn("animate-fade flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm transition-opacity", p.status === "pending" ? "border-line" : "border-transparent bg-surface-2/50 opacity-70")}
                     onMouseEnter={() => document.getElementById(`blk-${p.op === "insert" ? p.after : p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
                     <div className="flex items-center justify-between">
                       <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.op === "insert" && "bg-[#dcf3e9] text-[#1d7a57]", p.op === "replace" && "bg-[#e8ecff] text-[#3048c9]", p.op === "delete" && "bg-[#fde3df] text-[#b8392f]")}>

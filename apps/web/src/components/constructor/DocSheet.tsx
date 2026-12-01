@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { RenderedBlock, RenderedDoc, Segment } from "@/lib/template";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Card";
@@ -20,6 +21,18 @@ function hintLabel(b: RenderedBlock): string {
   if (b.num) return `Пояснение к пункту ${b.num.replace(/\.$/, "")}`;
   const words = (b.segments ?? []).map((s) => s.t).join("").trim().split(/\s+/).slice(0, 5).join(" ");
   return words ? `Пояснение к абзацу «${words}…»` : "Пояснение к абзацу";
+}
+
+/** A field value in the sheet; it flashes softly when the value changes
+ *  (not on the first render, so opening a document stays calm). */
+function FieldValue({ text, missing }: { text: string; missing: boolean }) {
+  const prev = useRef(text);
+  const [flash, setFlash] = useState(0);
+  useEffect(() => {
+    if (prev.current !== text && !missing) setFlash((n) => n + 1);
+    prev.current = text;
+  }, [text, missing]);
+  return <span key={flash} className={flash ? "field-flash" : undefined}>{text}</span>;
 }
 
 export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtra }: Props) {
@@ -45,7 +58,7 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
           activeField === s.f && "ring-2 ring-[#ef5b50]/50",
         )}
       >
-        {s.t}
+        <FieldValue text={s.t} missing={!!s.m} />
       </button>
     );
   };
