@@ -18,6 +18,7 @@ import { PartyPanel } from "./PartyPanel";
 import { AIPanel } from "./AIPanel";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
+import { Glider } from "@/components/ui/Glider";
 
 export type Mode = "form" | "cards" | "ai";
 
@@ -152,7 +153,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               </div>
             </div>
           </div>
-          <div role="tablist" aria-label="Режим" className="order-3 flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 xl:order-none xl:w-auto">
+          <div role="tablist" aria-label="Режим" className="relative order-3 flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 xl:order-none xl:w-auto">
+            <Glider className={cn("rounded-full", mode === "ai" ? "bg-ai" : "bg-text")} />
             {modes.map((m) => (
               <button
                 key={m.id}
@@ -160,8 +162,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
                 aria-selected={mode === m.id}
                 onClick={() => setMode(m.id)}
                 className={cn(
-                  "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors xl:flex-none",
-                  mode === m.id ? (m.id === "ai" ? "bg-ai text-white" : "bg-text text-bg") : "text-text-2 hover:text-text",
+                  "relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors xl:flex-none",
+                  mode === m.id ? (m.id === "ai" ? "text-white" : "text-bg") : "text-text-2 hover:text-text",
                 )}
               >
                 <m.icon className="size-4 shrink-0" />
@@ -178,9 +180,10 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       </div>
 
       {/* Mobile tabs */}
-      <div className="flex border-b border-line bg-surface lg:hidden" role="tablist" aria-label="Вид">
+      <div className="relative flex border-b border-line bg-surface lg:hidden" role="tablist" aria-label="Вид">
+        <Glider variant="line" className="bg-accent" />
         {([["form", "Анкета"], ["doc", "Документ"]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={mobileTab === k} onClick={() => setMobileTab(k)} className={cn("flex-1 border-b-2 py-3 text-sm font-medium", mobileTab === k ? "border-accent text-text" : "border-transparent text-text-2")}>{l}</button>
+          <button key={k} role="tab" aria-selected={mobileTab === k} onClick={() => setMobileTab(k)} className={cn("relative flex-1 py-3 text-sm font-medium transition-colors", mobileTab === k ? "text-text" : "text-text-2")}>{l}</button>
         ))}
       </div>
 

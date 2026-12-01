@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Card";
 import { api } from "@/lib/api";
 import { aiMonthRows, budgetWithoutPrice, ceilingUsed, type AIMonth } from "@/lib/aiMonth";
 import { cn } from "@/lib/cn";
+import { Glider } from "@/components/ui/Glider";
 
 type Stats = {
   totals: { users: number; documents: number; parties: number; aiToday: number };
@@ -56,9 +57,10 @@ function Overview() {
         title="Обзор"
         crumb="Обзор"
         actions={
-          <div className="flex items-center gap-1 rounded-xl bg-surface-2/70 p-1" role="group" aria-label="Период">
+          <div className="relative flex items-center gap-1 rounded-xl bg-surface-2/70 p-1" role="group" aria-label="Период">
+            <Glider className="rounded-lg bg-surface shadow-soft" />
             {[7, 30, 90].map((d) => (
-              <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={cn("h-9 rounded-lg px-3 text-sm font-medium", days === d ? "bg-surface shadow-soft" : "text-text-2 hover:text-text")}>{d} дн.</button>
+              <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={cn("relative h-9 rounded-lg px-3 text-sm font-medium transition-colors", days === d ? "text-text" : "text-text-2 hover:text-text")}>{d} дн.</button>
             ))}
           </div>
         }

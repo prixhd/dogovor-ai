@@ -9,6 +9,7 @@ import Link from "next/link";
 import { aiDraftHref } from "@/lib/sections";
 import { categories, type TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
+import { Glider } from "@/components/ui/Glider";
 
 type T = TemplateSummary & { keywords?: string[] };
 
@@ -68,9 +69,10 @@ export function CatalogView({ templates }: { templates: T[] }) {
           <label htmlFor="catalog-q" className="sr-only">Поиск документа</label>
           <input id="catalog-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск: аренда, займ, работник…" className="h-full flex-1 bg-transparent outline-none placeholder:text-text-2/80" />
         </div>
-        <div className="flex items-center gap-1 self-start rounded-full border border-line bg-surface p-1" role="group" aria-label="Вид каталога">
+        <div className="relative flex items-center gap-1 self-start rounded-full border border-line bg-surface p-1" role="group" aria-label="Вид каталога">
+          <Glider className="rounded-full bg-surface-2" />
           {([["grid", LayoutGrid, "Сетка"], ["list", List, "Список"]] as const).map(([v, Icon, label]) => (
-            <button key={v} onClick={() => setViewSaved(v)} aria-pressed={view === v} className={cn("flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", view === v ? "bg-surface-2 text-text" : "text-text-2 hover:text-text")}>
+            <button key={v} onClick={() => setViewSaved(v)} aria-pressed={view === v} className={cn("relative flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", view === v ? "text-text" : "text-text-2 hover:text-text")}>
               <Icon className="size-4" />{label}
             </button>
           ))}

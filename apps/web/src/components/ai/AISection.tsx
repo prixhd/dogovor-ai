@@ -12,6 +12,7 @@ import type { Citation } from "@/lib/ai";
 import { takeQuestion } from "@/lib/aiQuestion";
 import { tabQuery, type AITab } from "@/lib/aiSection";
 import { cn } from "@/lib/cn";
+import { Glider } from "@/components/ui/Glider";
 
 const tabs: [AITab, string, typeof MessageSquare][] = [
   ["ask", "Вопрос по нормам", MessageSquare],
@@ -97,7 +98,8 @@ export function AISection({ initialTab, q, initialConversation }: { initialTab: 
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Режим ИИ-помощника" onKeyDown={onKey} className="flex gap-1 self-start overflow-x-auto rounded-full border border-line bg-surface p-1">
+      <div role="tablist" aria-label="Режим ИИ-помощника" onKeyDown={onKey} className="relative flex gap-1 self-start overflow-x-auto rounded-full border border-line bg-surface p-1">
+        <Glider className="rounded-full bg-ai-strong" />
         {tabs.map(([k, label, Icon]) => (
           <button
             key={k}
@@ -111,7 +113,7 @@ export function AISection({ initialTab, q, initialConversation }: { initialTab: 
             aria-controls={`ai-panel-${k}`}
             tabIndex={tab === k ? 0 : -1}
             onClick={() => select(k)}
-            className={cn("flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === k ? "bg-ai-strong text-surface" : "text-text-2 hover:text-text")}
+            className={cn("relative flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors", tab === k ? "text-surface" : "text-text-2 hover:text-text")}
           >
             <Icon className="size-4" />{label}
           </button>

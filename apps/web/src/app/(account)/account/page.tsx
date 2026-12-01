@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { docHref } from "@/lib/aiSection";
 import { categories } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
+import { Glider } from "@/components/ui/Glider";
 
 type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string };
 
@@ -76,9 +77,10 @@ export default function DocumentsPage() {
         title="Документы"
         actions={
           <>
-            <div className="flex items-center gap-1 rounded-xl bg-surface-2/70 p-1" role="group" aria-label="Вид">
+            <div className="relative flex items-center gap-1 rounded-xl bg-surface-2/70 p-1" role="group" aria-label="Вид">
+              <Glider className="rounded-lg bg-surface shadow-soft" />
               {([["list", List, "Список"], ["grid", LayoutGrid, "Сетка"]] as const).map(([v, Icon, l]) => (
-                <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium", view === v ? "bg-surface shadow-soft" : "text-text-2 hover:text-text")}><Icon className="size-4" />{l}</button>
+                <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={cn("relative flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors", view === v ? "text-text" : "text-text-2 hover:text-text")}><Icon className="size-4" />{l}</button>
               ))}
             </div>
             <LinkButton href="/catalog" size="sm"><FilePlus2 className="size-4" />Создать</LinkButton>

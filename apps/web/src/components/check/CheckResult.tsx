@@ -16,6 +16,7 @@ import { findingToOp, revertOp, type Decision, type Finding } from "@/lib/check"
 import { cn } from "@/lib/cn";
 import { applyOp } from "@/lib/edits";
 import type { Edits, RenderedDoc } from "@/lib/template";
+import { Glider } from "@/components/ui/Glider";
 
 type Doc = { id: string; title: string; templateSlug: string; edits: Edits | null; body: { id: string; text?: string }[]; checkFindings?: Finding[]; checkDecisions?: Record<string, Decision> };
 type Tab = "table" | "edits";
@@ -176,7 +177,8 @@ export function CheckResult({ id }: { id: string }) {
             <button type="button" onClick={() => persist(edits, decisions)} className="font-semibold underline">Сохранить ещё раз</button>
           </p>
         )}
-        <div role="tablist" aria-label="Вид результата" className="flex gap-1 self-start rounded-full border border-line bg-surface p-1">
+        <div role="tablist" aria-label="Вид результата" className="relative flex gap-1 self-start rounded-full border border-line bg-surface p-1">
+          <Glider className="rounded-full bg-ai-strong" />
           {tabs.map(([k, label]) => (
             <button
               key={k}
@@ -194,7 +196,7 @@ export function CheckResult({ id }: { id: string }) {
                   document.getElementById(`check-tab-${next}`)?.focus();
                 }
               }}
-              className={cn("h-10 rounded-full px-4 text-sm font-medium transition-colors", tab === k ? "bg-ai-strong text-surface" : "text-text-2 hover:text-text")}
+              className={cn("relative h-10 rounded-full px-4 text-sm font-medium transition-colors", tab === k ? "text-surface" : "text-text-2 hover:text-text")}
             >
               {label}
             </button>

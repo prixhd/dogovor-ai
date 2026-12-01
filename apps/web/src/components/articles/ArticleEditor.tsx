@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
 import { slugify } from "@/lib/articles";
 import { cn } from "@/lib/cn";
+import { Glider } from "@/components/ui/Glider";
 
 type Article = { id: string; slug: string; title: string; body: string; cover: string; seoTitle: string; seoDescription: string; tags: string[]; templates: string[]; status: "draft" | "published" };
 type Tpl = { slug: string; title: string };
@@ -160,9 +161,10 @@ export function ArticleEditor({ id }: { id: string }) {
       <div className="grid gap-6 p-5 sm:p-8 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-sm font-medium">Заголовок<input value={a.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} className={cn(field, "font-normal")} /></label>
-          <div role="tablist" aria-label="Вид текста" className="flex gap-1 self-start rounded-full border border-line bg-surface p-1">
+          <div role="tablist" aria-label="Вид текста" className="relative flex gap-1 self-start rounded-full border border-line bg-surface p-1">
+            <Glider className="rounded-full bg-ai-strong" />
             {(["text", "preview"] as const).map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-9 rounded-full px-4 text-sm font-medium", tab === k ? "bg-ai-strong text-surface" : "text-text-2 hover:text-text")}>{k === "text" ? "Текст" : "Предпросмотр"}</button>
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative h-9 rounded-full px-4 text-sm font-medium transition-colors", tab === k ? "text-surface" : "text-text-2 hover:text-text")}>{k === "text" ? "Текст" : "Предпросмотр"}</button>
             ))}
           </div>
           {tab === "text" ? (

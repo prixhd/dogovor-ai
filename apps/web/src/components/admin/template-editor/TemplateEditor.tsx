@@ -18,6 +18,7 @@ import { Diagnostics } from "./Diagnostics";
 import { MetaForm } from "./MetaForm";
 import { PreviewPane } from "./PreviewPane";
 import type { SourceEditorHandle } from "./SourceEditor";
+import { Glider } from "@/components/ui/Glider";
 
 const SourceEditor = dynamic(() => import("./SourceEditor").then((m) => m.SourceEditor), { ssr: false, loading: () => <Skeleton className="h-[560px]" /> });
 
@@ -209,9 +210,10 @@ export function TemplateEditor({ slug }: { slug: string }) {
 
       <div className="grid gap-6 px-5 py-6 sm:px-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="flex min-w-0 flex-col gap-4">
-          <div role="tablist" className="flex gap-1 rounded-xl bg-surface-2/70 p-1">
+          <div role="tablist" className="relative flex gap-1 rounded-xl bg-surface-2/70 p-1">
+            <Glider className="rounded-lg bg-surface shadow-soft" />
             {([["text", "Текст шаблона"], ["meta", "Описание"]] as const).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("h-9 flex-1 rounded-lg text-sm font-medium", tab === k ? "bg-surface shadow-soft" : "text-text-2 hover:text-text")}>{l}</button>
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative h-9 flex-1 rounded-lg text-sm font-medium transition-colors", tab === k ? "text-text" : "text-text-2 hover:text-text")}>{l}</button>
             ))}
           </div>
           {tab === "meta" ? (

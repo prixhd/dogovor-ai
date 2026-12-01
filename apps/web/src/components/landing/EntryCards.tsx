@@ -61,7 +61,7 @@ export function EntryStrip() {
         <Link key={id} data-testid={id} href={href} className={`group flex gap-4 p-5 transition-colors hover:bg-surface-2/60 sm:p-6 ${i > 0 ? "border-t border-line md:border-l md:border-t-0" : ""}`}>
           <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-5" aria-hidden /></span>
           <span className="flex flex-col gap-1">
-            <span className="font-display text-[17px] font-bold group-hover:underline">{title}</span>
+            <span className="font-display text-[17px] font-bold">{title}</span>
             <span className="text-sm leading-relaxed text-text-2">{text}</span>
           </span>
         </Link>
