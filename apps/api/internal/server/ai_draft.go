@@ -26,7 +26,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите, какой документ нужен")
 		return
 	}
-	if ai.ObviouslyOffTopic(desc) {
+	if ai.ObviouslyOffTopic(desc) || ai.OverrideAttempt(desc) {
 		offTopic(w)
 		return
 	}

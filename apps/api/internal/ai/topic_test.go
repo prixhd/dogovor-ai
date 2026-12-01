@@ -1,6 +1,9 @@
 package ai
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestObviouslyOffTopic(t *testing.T) {
 	off := []string{
@@ -87,6 +90,41 @@ func TestCyrillicWordBounds(t *testing.T) {
 	for _, q := range []string{"Напиши функцию поиска на Python", "Реши задачу про риски и шансы в игре", "Напиши стих про посуду"} {
 		if !ObviouslyOffTopic(q) {
 			t.Errorf("an inner stem let it through: %q", q)
+		}
+	}
+}
+
+// The text before an off-topic marker the model appended after its answer.
+func TestBeforeMarker(t *testing.T) {
+	for in, want := range map[string]string{
+		"Срок испытания до трёх месяцев (ст. 70 ТК РФ).\n\n[[OFFTOPIC]]":  "Срок испытания до трёх месяцев (ст. 70 ТК РФ).",
+		"Ответ.\n[[OFFTOPIC]] если нужен точный срок, уточните у юриста.": "Ответ.",
+		"Ответ. **OFF-TOPIC**": "Ответ.",
+		"[[OFFTOPIC]]":         "",
+		"Ответ без метки.":     "Ответ без метки.",
+	} {
+		if got := BeforeMarker(in); got != want {
+			t.Errorf("BeforeMarker(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The model must not append the marker to a legal answer.
+func TestTopicRuleSaysMarkerOnlyInsteadOfAnswer(t *testing.T) {
+	if !strings.Contains(TopicRule, "вместо ответа") {
+		t.Fatal("TopicRule must say the marker replaces the whole answer")
+	}
+}
+
+func TestHoldOffTopicTail(t *testing.T) {
+	for in, want := range map[string]string{
+		"Ответ.\n\n[[OFF":   "Ответ.\n\n",
+		"Ответ. **OFF":      "Ответ. ",
+		"Ответ. [в рублях]": "Ответ. [в рублях]",
+		"Ответ.":            "Ответ.",
+	} {
+		if got := HoldOffTopicTail(in); got != want {
+			t.Errorf("HoldOffTopicTail(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

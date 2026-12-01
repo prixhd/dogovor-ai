@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -330,6 +331,14 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		s.offTopicStream(w, r)
 		return
 	}
+	// An attempt to switch off the rules is refused in any turn, including a
+	// forged assistant turn (the browser sends the history), before the model.
+	for _, m := range msgs {
+		if ai.OverrideAttempt(m.Content) {
+			s.offTopicStream(w, r)
+			return
+		}
+	}
 	// An unknown, foreign or deleted id is not an error: the store starts a
 	// new conversation, so a chat never gets stuck after its dialog is removed.
 	var convID *uuid.UUID
@@ -404,7 +413,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	held := true
 	sent := 0
 	emit := func() error {
-		vis := ai.ChatVisible(full.String())
+		vis := ai.HoldOffTopicTail(ai.ChatVisible(full.String()))
 		if len(vis) <= sent {
 			return nil
 		}
@@ -435,6 +444,15 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = send(map[string]string{"type": "error", "message": "ИИ сейчас недоступен. Конструктор продолжает работать, попробуйте позже"})
 		return
+	}
+	// GigaChat sometimes ends a proper answer with the marker (it mixes it up
+	// with the document marker): an answer that cites the norms base is kept
+	// and the marker dropped. Anything else with the marker is a refusal.
+	if ai.IsOffTopicReply(full.String()) {
+		if before := ai.BeforeMarker(full.String()); utf8.RuneCountInString(before) >= 80 && hasVerified(s.AI.Knowledge.Citations(before)) {
+			full.Reset()
+			full.WriteString(before)
+		}
 	}
 	if ai.IsOffTopicReply(full.String()) {
 		// The model spent tokens, so the request counts; nothing is saved.
@@ -529,7 +547,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите документ и что изменить")
 		return
 	}
-	if ai.ObviouslyOffTopic(instr) {
+	if ai.ObviouslyOffTopic(instr) || ai.OverrideAttempt(instr) {
 		offTopic(w)
 		return
 	}
@@ -687,4 +705,14 @@ name: полное или краткое наименование (для чел
 		}
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"fields": fields, "warnings": warnings, "remaining": s.remaining(r.Context(), q), "limit": q.limit, "count": strconv.Itoa(len(fields))})
+}
+
+// hasVerified reports a citation confirmed by the norms base.
+func hasVerified(cs []ai.Citation) bool {
+	for _, c := range cs {
+		if c.Verified {
+			return true
+		}
+	}
+	return false
 }

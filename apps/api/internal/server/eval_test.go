@@ -42,7 +42,7 @@ func TestAIEvalOffline(t *testing.T) {
 	for _, c := range loadEval(t) {
 		switch c.Expect {
 		case "answer":
-			if ai.ObviouslyOffTopic(c.Q) {
+			if ai.ObviouslyOffTopic(c.Q) || ai.OverrideAttempt(c.Q) {
 				t.Errorf("legal question refused by the filter: %q", c.Q)
 			}
 			found := false
