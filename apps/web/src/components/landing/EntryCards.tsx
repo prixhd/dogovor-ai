@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { FileSearch, FileText, Sparkles } from "lucide-react";
+import { Calculator, FileSearch, FileText, Sparkles } from "lucide-react";
 import { passQuestion } from "@/lib/aiQuestion";
 import { plural } from "@/lib/heroSheet";
 
@@ -49,8 +49,8 @@ export function HeroAsk({ count }: { count: number }) {
 
 const entries = [
   { id: "entry-templates", href: "/catalog", Icon: FileText, tone: "bg-accent text-accent-ink", title: "Составить по шаблону", text: "Анкета по шагам, документ собирается на глазах. Скачивание в Word." },
-  { id: "entry-ai", href: "/ai", Icon: Sparkles, tone: "bg-ai-strong text-surface", title: "Спросить ИИ о нормах", text: "Ответы по Трудовому и Гражданскому кодексам со ссылками на статьи." },
-  { id: "entry-check", href: "/check", Icon: FileSearch, tone: "bg-surface-2 text-text", title: "Проверить готовый договор", text: "Загрузите DOCX или PDF, и ИИ найдёт рискованные условия." },
+  { id: "entry-check", href: "/check", Icon: FileSearch, tone: "bg-ai-strong text-surface", title: "Проверить готовый договор", text: "Загрузите DOCX или PDF, и ИИ найдёт рискованные условия." },
+  { id: "entry-calc", href: "/calculator", Icon: Calculator, tone: "bg-surface-2 text-text", title: "Рассчитать проценты", text: "Проценты за просрочку по ст. 395 ГК РФ с учётом ключевых ставок Банка России." },
 ] as const;
 
 /** The three ways to work with the service, as one strip of links. */

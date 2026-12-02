@@ -14,7 +14,7 @@ const ptSerif = PT_Serif({ variable: "--font-pt-serif", subsets: ["latin", "cyri
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
-  title: { default: "договор.ai: юридические документы за минуты", template: "%s · договор.ai" },
+  title: { default: "договор.ai: юридические документы по российскому праву", template: "%s · договор.ai" },
   description: "Конструктор договоров по российскому праву: анкета, заполнение по карточкам сторон и ИИ-помощник. Скачать DOCX бесплатно.",
   openGraph: { type: "website", locale: "ru_RU", siteName: "договор.ai" },
 };

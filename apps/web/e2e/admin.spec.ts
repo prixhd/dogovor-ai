@@ -62,7 +62,12 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   // page, and what was typed there survives.
   await admin.getByRole("link", { name: "Пользователи" }).click();
   const search = admin.getByLabel("Поиск по почте или имени");
+  // Wait for the (debounced) search of the first text to finish before the
+  // confirmation expires: otherwise that search hits the expiry first, the code
+  // screen opens before the next keystroke and the page under it is inert.
+  const firstSearch = admin.waitForResponse((r) => r.url().includes("/api/admin/users?q=") && decodeURIComponent(r.url()).includes("набранный текст"));
   await search.fill("набранный текст");
+  await firstSearch;
   expireMfa(adminEmail);
   await search.fill(userEmail);
   const overlay = admin.getByRole("dialog", { name: "Подтверждение входа" });

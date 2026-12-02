@@ -75,7 +75,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
         const Icon = c.kind === "draft" ? FileText : c.kind === "check" ? FileSearch : MessageSquare;
         const docLink = c.documentId ? (c.kind === "check" ? `/check/${c.documentId}` : `/d/${c.documentId}`) : null;
         const kindLabel = {
-          chat: "Вопрос по нормам",
+          chat: "Подбор документа",
           draft: c.documentId ? "Составленный документ" : "Документ удалён",
           check: c.documentId ? "Проверка договора" : "Проверка удалена",
         }[c.kind];

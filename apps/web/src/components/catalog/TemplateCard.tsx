@@ -40,7 +40,6 @@ export function TemplateCard({ t, layout = "grid" }: { t: TemplateSummary; layou
       <div className="flex items-center gap-2">
         <span className={cn("grid size-8 place-items-center rounded-lg", tints[t.category])}><Icon className="size-4" /></span>
         {cat && <Tag tone={cat.tone}>{cat.label}</Tag>}
-        {t.status === "draft" && <Tag tone="gray">черновик</Tag>}
       </div>
       <div className="flex flex-1 flex-col gap-2 border-t border-line pt-4">
         <h3 className="font-serif text-[19px] font-bold leading-snug group-hover:text-accent">{t.title}</h3>

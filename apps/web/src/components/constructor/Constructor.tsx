@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardList, Download, FileText, IdCard, RotateCcw, Save, Sparkles } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui/Button";
-import { Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/lib/auth";
@@ -148,7 +147,6 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               />
               <div className="flex items-center gap-2 text-xs text-text-2">
                 <span>{t.title}</span>
-                {t.status === "draft" && <Tag tone="amber" className="h-5 px-2 text-[10px]">не проверен юристом</Tag>}
                 <span className="hidden sm:inline">заполнено на {total}%</span>
               </div>
             </div>
@@ -238,7 +236,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         <section aria-label="Документ" className={cn("flex min-w-0 flex-col gap-4", mobileTab !== "doc" && "hidden lg:flex")}>
           <div className="flex items-start gap-3 rounded-2xl border border-[#f3c66b]/60 bg-[#fbeccb]/50 px-4 py-3 text-[13px] leading-relaxed dark:bg-[#33280f]/40">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
-            <p>Шаблон-черновик: составлен по тексту закона, но не проверен юристом. Сервис помогает составить документ и не заменяет консультацию.</p>
+            <p>Документ составлен по тексту закона. Сервис помогает составить документ и не заменяет консультацию юриста: для важных сделок покажите его специалисту.</p>
           </div>
           {publishedVersion !== undefined && t.version < publishedVersion && (
             <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] text-text-2" data-testid="old-version">

@@ -17,7 +17,7 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(page.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
 
   // The story field and all three entries fit above the fold on 1440x900.
-  for (const id of ["hero-ask", "entry-templates", "entry-ai", "entry-check"]) {
+  for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box && box.y + box.height).toBeLessThanOrEqual(900);
   }
@@ -35,7 +35,7 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(sheet).toContainText("испытание сроком 2 месяца (ст. 70 ТК РФ)");
 
   // Entries lead to their sections.
-  for (const [id, url] of [["entry-templates", /\/catalog$/], ["entry-ai", /\/ai$/], ["entry-check", /\/check$/]] as const) {
+  for (const [id, url] of [["entry-templates", /\/catalog$/], ["entry-calc", /\/calculator$/], ["entry-check", /\/check$/]] as const) {
     await page.goto("/");
     await page.getByTestId(id).click();
     await expect(page).toHaveURL(url);
@@ -70,13 +70,13 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.getByRole("banner").getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
   await page.waitForTimeout(1000);
   expect(chatRequests).toBe(1);
 
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
 });
 
 test("home: the live sheet fits a phone screen even with long values", async ({ page }) => {

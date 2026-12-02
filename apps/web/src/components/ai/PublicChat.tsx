@@ -173,7 +173,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           rows={1}
           maxLength={1000}
           disabled={out}
-          placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Задайте вопрос по ТК или ГК РФ"}
+          placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Опишите ситуацию или задайте вопрос"}
           className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-surface-2 px-4 py-2.5 text-[15px] text-text outline-none placeholder:text-text-2 focus:ring-2 focus:ring-ai/40"
         />
         <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-surface transition hover:brightness-110 disabled:opacity-40">

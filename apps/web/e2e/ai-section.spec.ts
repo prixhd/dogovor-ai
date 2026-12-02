@@ -47,8 +47,8 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await expect(history).toContainText(question);
   await expect(history).toContainText("хранения велосипеда");
   await history.getByRole("button", { name: new RegExp("^" + question.replace("?", "\\?")) }).click();
-  await expect(page.getByRole("tab", { name: "Вопрос по нормам" })).toHaveAttribute("aria-selected", "true");
-  const chatPanel = page.getByRole("tabpanel", { name: "Вопрос по нормам" });
+  await expect(page.getByRole("tab", { name: "Подобрать документ" })).toHaveAttribute("aria-selected", "true");
+  const chatPanel = page.getByRole("tabpanel", { name: "Подобрать документ" });
   await expect(chatPanel.getByText(question, { exact: true })).toBeVisible();
   await page.getByLabel("Вопрос ИИ-помощнику").fill("А для руководителя?");
   await page.getByRole("button", { name: "Отправить" }).click();

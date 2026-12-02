@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
 import { Glider } from "@/components/ui/Glider";
 
 const tabs: [AITab, string, typeof MessageSquare][] = [
-  ["ask", "Вопрос по нормам", MessageSquare],
+  ["ask", "Подобрать документ", MessageSquare],
   ["draft", "Составить документ", FilePlus2],
   ["history", "История", History],
 ];
