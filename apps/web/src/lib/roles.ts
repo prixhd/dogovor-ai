@@ -1,3 +1,4 @@
+import { articlesEnabled } from "./siteInfo";
 /** Account roles and what each can see in the admin area. */
 
 export type Role = "user" | "editor" | "lawyer" | "admin";
@@ -34,8 +35,10 @@ export const sectionPaths: Record<AdminSection, string> = {
   articles: "/admin/articles",
 };
 
-/** Sections whose pages exist. Articles (P10) come later. */
-export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates", "articles"];
+/** Sections whose pages are on. Articles are off unless NEXT_PUBLIC_ARTICLES=1
+ *  (client's edits of 02.12): then editors have no admin home and the article
+ *  pages answer «not found», like the public ones. */
+export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates", ...(articlesEnabled() ? (["articles"] as const) : [])];
 
 /** Where the "Админка" entry leads for this role, or null to hide it. */
 export function adminHome(role?: Role): string | null {

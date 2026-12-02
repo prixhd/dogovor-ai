@@ -12,10 +12,12 @@ export function contactsFrom(env: Env): Contact[] {
   const out: Contact[] = [];
   const email = val(env, "CONTACT_EMAIL");
   const phone = val(env, "CONTACT_PHONE");
-  const tg = val(env, "CONTACT_TELEGRAM").replace(/^@/, "");
-  if (email) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
-  if (phone) out.push({ label: "Телефон", value: phone, href: `tel:${phone.replace(/[^\d+]/g, "")}` });
-  if (tg) out.push({ label: "Telegram", value: `@${tg}`, href: `https://t.me/${tg}` });
+  // A Telegram name may come as «@name», «t.me/name» or a full link.
+  const tg = val(env, "CONTACT_TELEGRAM").replace(/^(https?:\/\/)?(t\.me\/)?@?/i, "");
+  const tel = phone.replace(/[^\d+]/g, "");
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
+  if (/\d{5,}/.test(tel)) out.push({ label: "Телефон", value: phone, href: `tel:${tel}` });
+  if (/^[A-Za-z0-9_]{4,32}$/.test(tg)) out.push({ label: "Telegram", value: `@${tg}`, href: `https://t.me/${tg}` });
   return out;
 }
 

@@ -16,6 +16,11 @@ describe("site info from the environment", () => {
     ]);
   });
 
+  it("normalises a Telegram link and skips values that cannot be links", () => {
+    expect(contactsFrom({ CONTACT_TELEGRAM: "https://t.me/dogovor_ai" })[0].href).toBe("https://t.me/dogovor_ai");
+    expect(contactsFrom({ CONTACT_TELEGRAM: "my channel", CONTACT_PHONE: "звоните", CONTACT_EMAIL: "нет" })).toEqual([]);
+  });
+
   it("keeps the requisites table with a placeholder until the company is set", () => {
     const rows = legalRows({});
     expect(rows.map((r) => r.label)).toEqual(["Наименование", "ИНН", "ОГРН / ОГРНИП", "Адрес"]);

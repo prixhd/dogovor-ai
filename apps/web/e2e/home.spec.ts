@@ -89,6 +89,7 @@ test("home: the live sheet fits a phone screen even with long values", async ({ 
 });
 
 test("articles and contacts stay hidden until turned on", async ({ page }) => {
+  test.skip(!!(process.env.CONTACT_EMAIL || process.env.CONTACT_PHONE || process.env.CONTACT_TELEGRAM), "contacts are set on this machine");
   for (const path of ["/articles", "/contacts"]) {
     const r = await page.goto(path);
     expect(r?.status()).toBe(404);

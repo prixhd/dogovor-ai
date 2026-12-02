@@ -51,7 +51,6 @@ test("templates: lawyer copies and reviews, admin publishes to the catalog", asy
   await admin.goto("/catalog");
   const card = admin.locator(`a[href="/c/${copySlug}"]`).first();
   await expect(card).toBeVisible();
-  await expect(card).not.toContainText("черновик");
 
   // Clean up: unpublish, the catalog no longer shows it.
   await admin.goto(`/admin/templates/${copySlug}`);

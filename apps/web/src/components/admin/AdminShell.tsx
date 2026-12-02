@@ -14,7 +14,6 @@ import { useAuth } from "@/lib/auth";
 import { MFA_REQUIRED_EVENT, type MfaStatus } from "@/lib/mfa";
 import { cn } from "@/lib/cn";
 import { canSee, isStaff, readySections, roleLabels, sectionPaths, type AdminSection } from "@/lib/roles";
-import { articlesEnabled } from "@/lib/siteInfo";
 
 const nav: { label: string; icon: typeof Users; section: AdminSection }[] = [
   { label: "Обзор", icon: BarChart3, section: "overview" },
@@ -90,7 +89,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (gate && !unlocked) return gate;
 
   const items = nav
-    .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section) && (n.section !== "articles" || articlesEnabled()))
+    .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section))
     .map((n) => ({ ...n, href: sectionPaths[n.section] }));
   const sidebar = (
     <div className="flex h-full flex-col gap-8 p-5">
@@ -144,6 +143,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 /** Guard for a single admin page: renders 404 when the role lacks the section. */
 export function SectionGuard({ section, children }: { section: AdminSection; children: React.ReactNode }) {
   const { user } = useAuth();
-  if (!user || !canSee(user.role, section)) return <NotFoundView />;
+  if (!user || !canSee(user.role, section) || !readySections.includes(section)) return <NotFoundView />;
   return <>{children}</>;
 }

@@ -285,7 +285,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
       </div>
 
       <Modal open={confirmPublish} onClose={() => setConfirmPublish(false)} title="Опубликовать непроверенную версию?" footer={<><Button variant="ghost" onClick={() => setConfirmPublish(false)}>Отмена</Button><Button variant="ai" onClick={publish}>Опубликовать</Button></>}>
-        <p className="text-text-2">Версия {selected} не проверена юристом. На сайте шаблон будет помечен «черновик».</p>
+        <p className="text-text-2">Версия {selected} не проверена юристом. Отдельной пометки на сайте нет: у документов показывается общая оговорка, что сервис не заменяет консультацию юриста.</p>
       </Modal>
       <Modal open={confirmUnpublish} onClose={() => setConfirmUnpublish(false)} title="Снять шаблон с публикации?" footer={<><Button variant="ghost" onClick={() => setConfirmUnpublish(false)}>Отмена</Button><Button variant="danger" onClick={unpublish}>Снять</Button></>}>
         <p className="text-text-2">Шаблон пропадёт из каталога. Уже составленные по нему документы будут открываться как раньше.</p>

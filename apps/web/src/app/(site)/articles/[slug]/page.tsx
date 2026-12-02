@@ -27,6 +27,7 @@ const fetchArticle = cache(async (slug: string): Promise<Data | null> => {
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (!articlesEnabled()) return { title: "Страница не найдена", robots: { index: false } };
   const d = await fetchArticle((await params).slug);
   if (!d) return { title: "Статья не найдена", robots: { index: false } };
   const a = d.article;
