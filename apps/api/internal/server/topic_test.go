@@ -255,3 +255,21 @@ func TestEditInstructionsWithBansAreNotRefused(t *testing.T) {
 		t.Fatalf("the model was asked %d times, want 2", p.calls.Load())
 	}
 }
+
+// A document downloads with required fields left empty (blank lines to fill
+// in by hand, client's edits of 02.12); a wrong value still blocks it.
+func TestExportWithEmptyRequiredFields(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	c.register()
+	var created struct{ Document struct{ ID string } }
+	c.do("POST", "/documents", map[string]any{"templateSlug": "trudovoy-dogovor", "title": "Пустой", "data": map[string]any{}}).JSON(t, &created)
+	if r := c.do("GET", "/documents/"+created.Document.ID+"/export?format=docx", nil); r.Code != 200 {
+		t.Fatalf("export with empty fields: %d %s", r.Code, r.Body)
+	}
+	var bad struct{ Document struct{ ID string } }
+	c.do("POST", "/documents", map[string]any{"templateSlug": "trudovoy-dogovor", "title": "Плохой ИНН", "data": map[string]any{"employer.inn": "123"}}).JSON(t, &bad)
+	if r := c.do("GET", "/documents/"+bad.Document.ID+"/export?format=docx", nil); r.Code != 422 {
+		t.Fatalf("export with a wrong INN must fail: %d %s", r.Code, r.Body)
+	}
+}

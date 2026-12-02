@@ -24,6 +24,8 @@ type Props = {
   setEdits: (e: Edits) => void;
   setHighlight: (h: Record<string, "add" | "change" | "remove">) => void;
   className?: string;
+  /** An instruction sent from outside the panel («Ваши условия»); a new id runs it. */
+  request?: { id: number; text: string };
 };
 
 type Proposal = EditOp & { status: "pending" | "accepted" | "rejected" };
@@ -36,7 +38,7 @@ function plain(b?: RenderedBlock) {
 }
 
 /** Mode C: AI chat about norms + AI editor with accept/reject diff. */
-export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className }: Props) {
+export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request }: Props) {
   const [tab, setTab] = useState<"edit" | "chat">("edit");
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");
@@ -91,6 +93,15 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
       setBusy(false);
     }
   };
+
+  // «Ваши условия» from the questionnaire: shown in the instruction box and run.
+  useEffect(() => {
+    if (!request) return;
+    setTab("edit");
+    setInstruction(request.text);
+    run(request.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request?.id]);
 
   const decide = (idx: number, accept: boolean) => {
     const p = proposals[idx];

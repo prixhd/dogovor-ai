@@ -12,7 +12,7 @@ const maxLen: Partial<Record<Field["type"], number>> = { inn: 12, ogrn: 15, bik:
 
 export function FieldInput({ field: f, value, error, onChange, onBlur }: Props) {
   const v = value === undefined || value === null ? "" : String(value);
-  const common = { label: f.label, hint: f.hint, error, required: f.required, placeholder: f.placeholder, onBlur, name: f.id, "data-field": f.id };
+  const common = { label: f.label, hint: f.hint, error, placeholder: f.placeholder, onBlur, name: f.id, "data-field": f.id };
   switch (f.type) {
     case "toggle":
       return <Toggle checked={value === true || value === "true"} onChange={onChange} label={f.label} hint={f.hint} />;

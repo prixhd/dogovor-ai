@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,12 +37,14 @@ func TestTemplatesListAndPreview(t *testing.T) {
 	var resp struct {
 		Document tmpl.Document     `json:"document"`
 		Errors   map[string]string `json:"errors"`
+		Missing  []string          `json:"missing"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(resp.Document.Text(), "№ 7") || resp.Errors["employer.name"] == "" {
-		t.Fatalf("unexpected preview: %v", resp.Errors)
+	// An empty required field is «missing», not an error (it does not block).
+	if !strings.Contains(resp.Document.Text(), "№ 7") || resp.Errors["employer.name"] != "" || !slices.Contains(resp.Missing, "employer.name") {
+		t.Fatalf("unexpected preview: errors %v, missing %v", resp.Errors, resp.Missing)
 	}
 
 	rec = httptest.NewRecorder()

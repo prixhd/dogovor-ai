@@ -15,6 +15,7 @@ import { DocSheet } from "./DocSheet";
 import { FieldInput } from "./FieldInput";
 import { PartyPanel } from "./PartyPanel";
 import { AIPanel } from "./AIPanel";
+import { ConditionsCard } from "./ConditionsCard";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
 import { Glider } from "@/components/ui/Glider";
@@ -33,6 +34,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const toast = useToast();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
+  // «Ваши условия» go to the AI editor: switch to the AI mode and run there.
+  const [aiRequest, setAiRequest] = useState<{ id: number; text: string } | undefined>(undefined);
   const [step, setStep] = useState(0);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [activeField, setActiveField] = useState<string>();
@@ -99,7 +102,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     const firstErr = Object.keys(d.errors)[0];
     if (firstErr) {
       setTouched(Object.fromEntries(Object.keys(d.errors).map((k) => [k, true])));
-      toast("Заполните обязательные поля, отмеченные в анкете", "error");
+      toast("Исправьте поля с ошибками, отмеченные в анкете", "error");
       focusField(firstErr);
       return;
     }
@@ -112,7 +115,13 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       const a = Object.assign(document.createElement("a"), { href: url, download: `${d.title}.${format}` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(`Файл .${format} скачан и сохранён в кабинете`, "success");
+      const left = d.missing.length;
+      toast(
+        left
+          ? `Файл .${format} скачан. Не заполнено полей: ${left}, в документе на их месте пустые строки для заполнения от руки`
+          : `Файл .${format} скачан и сохранён в кабинете`,
+        left ? "info" : "success",
+      );
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Не удалось скачать", "error");
     } finally {
@@ -189,6 +198,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         {/* Left: questionnaire */}
         <aside className={cn("flex flex-col gap-5", mobileTab !== "form" && "hidden lg:flex", mode === "ai" && "lg:hidden xl:flex")}>
           <AIPrefillBanner template={t} data={d.data} setData={d.setData} />
+          <ConditionsCard onSubmit={(text) => { setMode("ai"); setAiRequest({ id: Date.now(), text }); }} />
           {mode === "cards" && <PartyPanel template={t} data={d.data} setData={d.setData} />}
           <nav aria-label="Шаги анкеты" className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-2">
             {t.steps.map((s, i) => {
@@ -250,7 +260,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
         {/* Right: AI */}
         {mode === "ai" && (
-          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
+          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
 

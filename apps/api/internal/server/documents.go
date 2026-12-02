@@ -217,8 +217,9 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	var edits tmpl.Edits
 	_ = json.Unmarshal(doc.Data, &data)
 	_ = json.Unmarshal(doc.Edits, &edits)
-	if errs := tmpl.ValidateData(t, data); len(errs) > 0 {
-		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "incomplete", "message": "Заполните обязательные поля", "fields": errs})
+	// Empty fields are fine (blank lines to fill in by hand); wrong values are not.
+	if errs := tmpl.ValidateFormat(t, data); len(errs) > 0 {
+		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid", "message": "Исправьте поля с ошибками", "fields": errs})
 		return
 	}
 	rendered := tmpl.Render(t, data, edits)

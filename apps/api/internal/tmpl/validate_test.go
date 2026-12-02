@@ -92,3 +92,25 @@ func TestValidateHint(t *testing.T) {
 		t.Fatalf("hint on title: %v", err)
 	}
 }
+
+// An empty required field does not block a document: it is reported as
+// missing and left as a blank line; a wrong value is still an error.
+func TestMissingRequiredIsNotAnError(t *testing.T) {
+	tp := validTemplate()
+	if errs := ValidateFormat(tp, Data{}); len(errs) != 0 {
+		t.Fatalf("empty required field must not be a format error: %v", errs)
+	}
+	if got := MissingRequired(tp, Data{}); len(got) != 1 || got[0] != "a.name" {
+		t.Fatalf("missing = %v, want [a.name]", got)
+	}
+	if got := MissingRequired(tp, Data{"a.name": "ООО «Ромашка»"}); len(got) != 0 {
+		t.Fatalf("filled field reported missing: %v", got)
+	}
+	if errs := ValidateFormat(tp, Data{"flag": true, "months": "много"}); errs["months"] == "" {
+		t.Fatal("a non-number in a number field must stay an error")
+	}
+	// The combined check used by the admin preview still reports both.
+	if errs := ValidateData(tp, Data{}); errs["a.name"] == "" {
+		t.Fatal("ValidateData must still report the missing required field")
+	}
+}

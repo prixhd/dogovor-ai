@@ -170,9 +170,21 @@ func withDefaults(t *Template, d Data) Data {
 // Visible reports whether a field is shown for the given data.
 func Visible(f Field, d Data) bool { return evalCond(f.ShowIf, d) }
 
-// ValidateData checks user input; returns field id -> message (Russian).
-// Hidden fields are skipped, unknown keys are ignored by the caller.
+// ValidateData checks user input; returns field id -> message (Russian):
+// wrong values and empty required fields. Hidden fields are skipped, unknown
+// keys are ignored by the caller.
 func ValidateData(t *Template, in Data) map[string]string {
+	errs := ValidateFormat(t, in)
+	for _, id := range MissingRequired(t, in) {
+		errs[id] = "Обязательное поле"
+	}
+	return errs
+}
+
+// ValidateFormat reports only wrong values (a number field with letters, an
+// INN of the wrong length). An empty field is not an error here: a document
+// can be downloaded with blanks to fill in by hand (client's edits of 02.12).
+func ValidateFormat(t *Template, in Data) map[string]string {
 	d := withDefaults(t, in)
 	errs := map[string]string{}
 	for _, f := range t.Fields() {
@@ -182,9 +194,6 @@ func ValidateData(t *Template, in Data) map[string]string {
 		v := d[f.ID]
 		s := valueString(v)
 		if s == "" || (f.Type == TypeToggle && !truthy(v)) {
-			if f.Required && f.Type != TypeToggle {
-				errs[f.ID] = "Обязательное поле"
-			}
 			continue
 		}
 		if msg := checkValue(f, s); msg != "" {
@@ -192,6 +201,22 @@ func ValidateData(t *Template, in Data) map[string]string {
 		}
 	}
 	return errs
+}
+
+// MissingRequired lists the visible required fields left empty, in template
+// order: the constructor shows them as «не заполнено» without blocking.
+func MissingRequired(t *Template, in Data) []string {
+	d := withDefaults(t, in)
+	var out []string
+	for _, f := range t.Fields() {
+		if !f.Required || f.Type == TypeToggle || !Visible(f, d) {
+			continue
+		}
+		if valueString(d[f.ID]) == "" {
+			out = append(out, f.ID)
+		}
+	}
+	return out
 }
 
 // ValidateValue checks one non-empty value against its field, whatever the

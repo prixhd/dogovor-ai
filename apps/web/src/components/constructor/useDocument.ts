@@ -31,6 +31,8 @@ export function useDocument(t: Template, docId: string | null) {
   const [title, setTitle] = useState(t.title);
   const [doc, setDoc] = useState<RenderedDoc | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Required fields left empty: shown, never blocking (blank lines in the document).
+  const [missing, setMissing] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
   const seq = useRef(0);
@@ -92,13 +94,14 @@ export function useDocument(t: Template, docId: string | null) {
     const my = ++seq.current;
     const h = setTimeout(async () => {
       try {
-        const r = await api<{ document: RenderedDoc; errors: Record<string, string> }>(`/templates/${t.slug}/preview?version=${t.version}`, {
+        const r = await api<{ document: RenderedDoc; errors: Record<string, string>; missing?: string[] }>(`/templates/${t.slug}/preview?version=${t.version}`, {
           method: "POST",
           json: { data, edits },
         });
         if (my === seq.current) {
           setDoc(r.document);
           setErrors(r.errors ?? {});
+          setMissing(r.missing ?? []);
         }
       } catch {
         /* keep last preview */
@@ -138,5 +141,5 @@ export function useDocument(t: Template, docId: string | null) {
     }
   }, [t]);
 
-  return { data, setData, setField, edits, setEdits, doc, errors, ready, loadError, savedId, title, setTitle, save, reset };
+  return { data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, savedId, title, setTitle, save, reset };
 }

@@ -81,6 +81,7 @@ func (s *Server) previewTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"document": tmpl.Render(t, req.Data, req.Edits),
-		"errors":   tmpl.ValidateData(t, req.Data),
+		"errors":   tmpl.ValidateFormat(t, req.Data),
+		"missing":  tmpl.MissingRequired(t, req.Data),
 	})
 }
