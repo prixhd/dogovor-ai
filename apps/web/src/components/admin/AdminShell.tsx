@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { MFA_REQUIRED_EVENT, type MfaStatus } from "@/lib/mfa";
 import { cn } from "@/lib/cn";
 import { canSee, isStaff, readySections, roleLabels, sectionPaths, type AdminSection } from "@/lib/roles";
+import { articlesEnabled } from "@/lib/siteInfo";
 
 const nav: { label: string; icon: typeof Users; section: AdminSection }[] = [
   { label: "Обзор", icon: BarChart3, section: "overview" },
@@ -89,7 +90,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (gate && !unlocked) return gate;
 
   const items = nav
-    .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section))
+    .filter((n) => readySections.includes(n.section) && canSee(user.role, n.section) && (n.section !== "articles" || articlesEnabled()))
     .map((n) => ({ ...n, href: sectionPaths[n.section] }));
   const sidebar = (
     <div className="flex h-full flex-col gap-8 p-5">

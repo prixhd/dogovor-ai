@@ -13,7 +13,7 @@ test("CSP: injected markup with an inline handler does not run and is reported",
 });
 
 test("CSP: every HTML route is served with the policy", async ({ request }) => {
-  for (const path of ["/", "/catalog", "/c/zaym", "/ai", "/check", "/tariffs", "/calculator", "/articles", "/login", "/register", "/account", "/admin", "/no-such-page"]) {
+  for (const path of ["/", "/catalog", "/c/zaym", "/ai", "/check", "/tariffs", "/calculator", "/login", "/register", "/account", "/admin", "/no-such-page"]) {
     const res = await request.get(path);
     expect(res.headers()["content-security-policy"], path).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
   }

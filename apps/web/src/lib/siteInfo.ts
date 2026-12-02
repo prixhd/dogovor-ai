@@ -1,0 +1,39 @@
+// Site information that the owner fills in later through the environment:
+// contacts (shown only once set) and the company's requisites (a placeholder
+// table until the legal entity is chosen). Nothing here is hard-coded.
+
+type Env = Record<string, string | undefined>;
+
+export type Contact = { label: string; value: string; href: string };
+
+const val = (env: Env, key: string) => (env[key] ?? "").trim();
+
+export function contactsFrom(env: Env): Contact[] {
+  const out: Contact[] = [];
+  const email = val(env, "CONTACT_EMAIL");
+  const phone = val(env, "CONTACT_PHONE");
+  const tg = val(env, "CONTACT_TELEGRAM").replace(/^@/, "");
+  if (email) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
+  if (phone) out.push({ label: "Телефон", value: phone, href: `tel:${phone.replace(/[^\d+]/g, "")}` });
+  if (tg) out.push({ label: "Telegram", value: `@${tg}`, href: `https://t.me/${tg}` });
+  return out;
+}
+
+export function legalRows(env: Env): { label: string; value: string }[] {
+  const rows: [string, string][] = [
+    ["Наименование", "LEGAL_NAME"],
+    ["ИНН", "LEGAL_INN"],
+    ["ОГРН / ОГРНИП", "LEGAL_OGRN"],
+    ["Адрес", "LEGAL_ADDRESS"],
+  ];
+  return rows.map(([label, key]) => ({ label, value: val(env, key) || "будет указано" }));
+}
+
+/** The articles section is off until the owner turns it back on. */
+export function articlesEnabled(env: Env = { NEXT_PUBLIC_ARTICLES: process.env.NEXT_PUBLIC_ARTICLES }): boolean {
+  return val(env, "NEXT_PUBLIC_ARTICLES") === "1";
+}
+
+/** Contacts and requisites of this deployment (server side). */
+export const siteContacts = () => contactsFrom(process.env);
+export const siteLegal = () => legalRows(process.env);

@@ -2,14 +2,13 @@ import { describe, expect, it } from "vitest";
 import { aiDraftHref, aiQuestionHref, firstParam, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
-  it("lists the sections from the brief in order", () => {
+  it("lists the main ways in first (client's edits of 02.12)", () => {
     expect(siteSections.map((s) => [s.href, s.label])).toEqual([
-      ["/", "Главная"],
-      ["/catalog", "Шаблоны"],
+      ["/catalog", "Составить документ"],
+      ["/check", "Проверка договора"],
       ["/ai", "ИИ-помощник"],
-      ["/check", "Проверка договоров"],
-      ["/tariffs", "Тарифы"],
       ["/calculator", "Калькулятор"],
+      ["/tariffs", "Тарифы"],
     ]);
   });
 });

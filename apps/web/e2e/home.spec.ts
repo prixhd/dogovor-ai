@@ -4,9 +4,18 @@ test("home: sections in the header, the main action and three entries on the fir
   await page.goto("/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   const nav = page.getByRole("navigation", { name: "Главное меню" });
-  for (const label of ["Главная", "Шаблоны", "ИИ-помощник", "Проверка договоров", "Тарифы", "Калькулятор"]) {
+  for (const label of ["Составить документ", "Проверка договора", "ИИ-помощник", "Калькулятор", "Тарифы"]) {
     await expect(nav.getByRole("link", { name: label })).toBeVisible();
   }
+  // Footer (client's edits of 02.12): the requisites table and the site's
+  // documents, no duplicate navigation; no contacts until they are set.
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("heading", { name: "Юридическая информация" })).toBeVisible();
+  await expect(footer.getByRole("rowheader", { name: "ИНН" })).toBeVisible();
+  await expect(footer.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/legal/privacy");
+  await expect(footer.getByRole("link", { name: "Калькулятор" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
+
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-ai", "entry-check"]) {
     const box = await page.getByTestId(id).boundingBox();
@@ -58,7 +67,7 @@ test("home: a question from the first screen is answered in the AI section", asy
   // The story never travels in an address (it may hold names and sums).
   expect(urls.filter((u) => u.includes("испытательный"))).toEqual([]);
   // Going away and back does not resend it either (the Next router state is updated too).
-  await page.getByRole("banner").getByRole("link", { name: "Шаблоны" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Спросите юридического помощника");
@@ -77,4 +86,14 @@ test("home: the live sheet fits a phone screen even with long values", async ({ 
   await sheet.getByLabel("Должность").fill("ведущего специалиста по информационной безопасности");
   await sheet.getByLabel("Работодатель").fill("ООО«ОченьДлинноеНазваниеБезПробеловДляПроверки»");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("articles and contacts stay hidden until turned on", async ({ page }) => {
+  for (const path of ["/articles", "/contacts"]) {
+    const r = await page.goto(path);
+    expect(r?.status()).toBe(404);
+  }
+  const sitemap = await (await page.request.get("/sitemap.xml")).text();
+  expect(sitemap).not.toContain("/articles");
+  expect(sitemap).not.toContain("/contacts");
 });

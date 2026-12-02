@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Search } from "lucide-react";
 import { ArticleCard } from "@/components/articles/ArticleCard";
 import type { ArticleCard as Card } from "@/lib/articles";
 import { cn } from "@/lib/cn";
 import { firstParam } from "@/lib/sections";
+import { articlesEnabled } from "@/lib/siteInfo";
 
 export const metadata: Metadata = {
   title: "Статьи",
@@ -30,6 +32,7 @@ async function fetchArticles(q: string, tag: string): Promise<{ articles: Card[]
 }
 
 export default async function ArticlesPage({ searchParams }: Props) {
+  if (!articlesEnabled()) notFound(); // off since the client's edits of 02.12
   const sp = await searchParams;
   const q = firstParam(sp.q).slice(0, 100);
   const tag = firstParam(sp.tag).slice(0, 30);

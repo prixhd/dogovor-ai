@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { FileText } from "lucide-react";
 import { articleJsonLd, type Heading } from "@/lib/articles";
+import { articlesEnabled } from "@/lib/siteInfo";
 
 type Article = { slug: string; title: string; cover: string; seoTitle: string; tags: string[]; authorName: string; publishedAt?: string; updatedAt: string };
 type Data = { article: Article; description: string; html: string; toc: Heading[]; templates: { slug: string; title: string }[] };
@@ -40,6 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const fmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 
 export default async function ArticlePage({ params }: Props) {
+  if (!articlesEnabled()) notFound(); // off since the client's edits of 02.12
   const d = await fetchArticle((await params).slug);
   if (!d) notFound();
   const a = d.article;

@@ -8,7 +8,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ARG API_INTERNAL_URL=http://api:8080
-ENV NEXT_TELEMETRY_DISABLED=1 API_INTERNAL_URL=$API_INTERNAL_URL
+# Build-time switch for the articles section (admin menu); empty = off.
+ARG NEXT_PUBLIC_ARTICLES=
+ENV NEXT_TELEMETRY_DISABLED=1 API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_ARTICLES=$NEXT_PUBLIC_ARTICLES
 # public/ may be empty, and git does not keep empty folders: a fresh clone has none.
 RUN mkdir -p public && npm run build
 

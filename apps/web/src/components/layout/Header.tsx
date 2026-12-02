@@ -9,11 +9,11 @@ import { ThemeToggle } from "./ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { isActiveSection, siteSections } from "@/lib/sections";
+import { contactsSection, isActiveSection, siteSections } from "@/lib/sections";
 
-const nav = siteSections;
-
-export function Header() {
+/** Site header; `contacts` adds the contacts page once contacts are set. */
+export function Header({ contacts = false }: { contacts?: boolean }) {
+  const nav = contacts ? [...siteSections, contactsSection] : [...siteSections];
   const path = usePathname();
   const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);
@@ -38,7 +38,6 @@ export function Header() {
           ) : (
             <>
               <Link href="/login" className="hidden px-3 text-[15px] font-medium text-text-2 hover:text-text sm:block">Войти</Link>
-              <LinkButton href="/catalog" size="sm" className="max-xl:hidden">Создать документ</LinkButton>
             </>
           ))}
           <button className="grid size-10 place-items-center rounded-full hover:bg-surface-2 xl:hidden" onClick={() => setOpen(!open)} aria-label="Меню" aria-expanded={open}>

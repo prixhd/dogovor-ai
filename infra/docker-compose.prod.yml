@@ -61,10 +61,19 @@ services:
   web:
     build:
       context: ../apps/web
-      args: { API_INTERNAL_URL: "http://api:8080" }
+      args: { API_INTERNAL_URL: "http://api:8080", NEXT_PUBLIC_ARTICLES: "${NEXT_PUBLIC_ARTICLES:-}" }
     environment:
       API_INTERNAL_URL: http://api:8080
       APP_URL: https://${DOMAIN}
+      # Site information (contacts, company requisites); empty until set.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      CONTACT_PHONE: ${CONTACT_PHONE:-}
+      CONTACT_TELEGRAM: ${CONTACT_TELEGRAM:-}
+      LEGAL_NAME: ${LEGAL_NAME:-}
+      LEGAL_INN: ${LEGAL_INN:-}
+      LEGAL_OGRN: ${LEGAL_OGRN:-}
+      LEGAL_ADDRESS: ${LEGAL_ADDRESS:-}
+      NEXT_PUBLIC_ARTICLES: ${NEXT_PUBLIC_ARTICLES:-}
     depends_on: { api: { condition: service_healthy } }
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]

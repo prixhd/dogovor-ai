@@ -1,12 +1,14 @@
-/** Site sections from the client's brief (header, mobile menu, footer). */
+/** Main sections in the header (client's edits of 02.12: the main ways in on
+ *  top; the logo leads home). «Контакты» is added when contacts are set. */
 export const siteSections = [
-  { href: "/", label: "Главная" },
-  { href: "/catalog", label: "Шаблоны" },
+  { href: "/catalog", label: "Составить документ" },
+  { href: "/check", label: "Проверка договора" },
   { href: "/ai", label: "ИИ-помощник" },
-  { href: "/check", label: "Проверка договоров" },
-  { href: "/tariffs", label: "Тарифы" },
   { href: "/calculator", label: "Калькулятор" },
+  { href: "/tariffs", label: "Тарифы" },
 ] as const;
+
+export const contactsSection = { href: "/contacts", label: "Контакты" } as const;
 
 /** Link into the AI section with a prefilled question. */
 export function aiQuestionHref(q: string): string {

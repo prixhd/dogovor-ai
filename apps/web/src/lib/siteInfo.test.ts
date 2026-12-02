@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { articlesEnabled, contactsFrom, legalRows } from "./siteInfo";
+
+describe("site info from the environment", () => {
+  it("shows no contacts until at least one is set", () => {
+    expect(contactsFrom({})).toEqual([]);
+    expect(contactsFrom({ CONTACT_EMAIL: "  " })).toEqual([]);
+  });
+
+  it("lists the contacts that are set, with links", () => {
+    const c = contactsFrom({ CONTACT_EMAIL: "help@example.ru", CONTACT_PHONE: "+7 900 000-00-00", CONTACT_TELEGRAM: "@dogovor_ai" });
+    expect(c).toEqual([
+      { label: "Почта", value: "help@example.ru", href: "mailto:help@example.ru" },
+      { label: "Телефон", value: "+7 900 000-00-00", href: "tel:+79000000000" },
+      { label: "Telegram", value: "@dogovor_ai", href: "https://t.me/dogovor_ai" },
+    ]);
+  });
+
+  it("keeps the requisites table with a placeholder until the company is set", () => {
+    const rows = legalRows({});
+    expect(rows.map((r) => r.label)).toEqual(["Наименование", "ИНН", "ОГРН / ОГРНИП", "Адрес"]);
+    expect(rows.every((r) => r.value === "будет указано")).toBe(true);
+    expect(legalRows({ LEGAL_INN: "7700000000" })[1].value).toBe("7700000000");
+  });
+
+  it("keeps the articles off unless enabled", () => {
+    expect(articlesEnabled({})).toBe(false);
+    expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: "1" })).toBe(true);
+  });
+});
