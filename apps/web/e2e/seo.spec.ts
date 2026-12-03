@@ -41,3 +41,12 @@ test("seo: home describes the site, a template page the trail its toolbar shows"
   const crumbs = page.find((d) => d["@type"] === "BreadcrumbList");
   expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["Каталог документов", expect.stringMatching(/займ/i)]);
 });
+
+// A template that does not exist is a real 404, not a 200 page that says so
+// (search engines call that a soft 404).
+test("seo: an unknown template answers 404", async ({ page }) => {
+  const res = await page.goto("/c/no-such-template");
+  expect(res?.status()).toBe(404);
+  await expect(page).toHaveTitle(/^Страница не найдена/);
+  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+});

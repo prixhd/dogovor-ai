@@ -18,9 +18,16 @@ async function fetchTemplate(slug: string): Promise<Template | null> {
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ doc?: string; mode?: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+const docIdOf = (doc?: string) => (doc && /^[0-9a-f-]{36}$/.test(doc) ? doc : null);
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const t = await fetchTemplate((await params).slug);
-  if (!t) return { title: "Документ", robots: { index: false } };
+  if (!t) {
+    // Browsers get metadata streamed separately from the page, so the page's
+    // notFound() alone would leave «Документ» in the tab of the 404.
+    if (!docIdOf((await searchParams).doc)) notFound();
+    return { title: "Документ", robots: { index: false } };
+  }
   return {
     title: `${t.title}: заполнить онлайн`,
     description: t.description,
@@ -33,9 +40,11 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const sp = await searchParams;
   const t = await fetchTemplate(slug);
-  const docId = sp.doc && /^[0-9a-f-]{36}$/.test(sp.doc) ? sp.doc : null;
+  const docId = docIdOf(sp.doc);
   // A saved document can still open after its template was unpublished:
   // the loader fetches the document's own version.
+  // No loading.tsx for this route on purpose: a streamed page has sent its 200
+  // before this line runs, and an unknown template must answer a real 404.
   if (!t && !docId) notFound();
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
   const loader = <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} />;
