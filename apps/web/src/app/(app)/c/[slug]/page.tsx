@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { Mode } from "@/components/constructor/Constructor";
 import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
+import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml } from "@/lib/seo";
 import type { Template } from "@/lib/template";
 
 async function fetchTemplate(slug: string): Promise<Template | null> {
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${t.title}: заполнить онлайн`,
     description: t.description,
     alternates: { canonical: `/c/${t.slug}` },
-    openGraph: { title: `${t.title}: образец и конструктор`, description: t.description, type: "website" },
+    openGraph: { title: `${t.title}: образец и конструктор`, description: t.description, type: "website", images: [SHARE_IMAGE] },
   };
 }
 
@@ -37,5 +38,14 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   // the loader fetches the document's own version.
   if (!t && !docId) notFound();
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
-  return <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} />;
+  const loader = <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} />;
+  if (!t) return loader;
+  const base = process.env.APP_URL ?? "http://localhost:3000";
+  const crumbs = breadcrumbJsonLd([{ name: "Главная", path: "/" }, { name: "Каталог документов", path: "/catalog" }, { name: t.title, path: `/c/${t.slug}` }], base);
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
+      {loader}
+    </>
+  );
 }

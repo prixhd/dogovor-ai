@@ -7,6 +7,7 @@ import { firstParam } from "@/lib/sections";
 export const metadata: Metadata = {
   title: "Помощь с документом",
   description: "Опишите ситуацию: ИИ подберёт документ из каталога, заполнит анкету и объяснит, на какие статьи закона он опирается.",
+  alternates: { canonical: "/ai" },
 };
 
 type Props = { searchParams: Promise<{ q?: string | string[]; mode?: string | string[]; tab?: string | string[]; c?: string | string[] }> };

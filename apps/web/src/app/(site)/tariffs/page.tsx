@@ -6,6 +6,7 @@ import { compareRows, defaultLimits, parseLimits, plans, type Limits } from "@/l
 export const metadata: Metadata = {
   title: "Тарифы",
   description: "Сейчас всё бесплатно: конструктор документов, скачивание DOCX, ИИ-помощник с дневным лимитом и проверка договоров.",
+  alternates: { canonical: "/tariffs" },
 };
 
 // Limits are read from the API on every request (cheap, no cache), so the page

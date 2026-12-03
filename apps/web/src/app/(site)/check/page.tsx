@@ -5,6 +5,7 @@ import { CheckUpload } from "@/components/check/CheckUpload";
 export const metadata: Metadata = {
   title: "Проверка договора онлайн",
   description: "Загрузите договор в DOCX, PDF или TXT: ИИ найдёт рискованные условия со ссылками на нормы и предложит правки прямо в тексте или таблицей рисков.",
+  alternates: { canonical: "/check" },
 };
 
 export default function CheckPage() {

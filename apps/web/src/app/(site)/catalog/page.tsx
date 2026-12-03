@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Каталог документов",
   description: "Трудовой договор, аренда, купля-продажа, займ, оказание услуг, доверенность: заполните анкету и скачайте DOCX.",
+  alternates: { canonical: "/catalog" },
 };
 
 export default async function CatalogPage() {

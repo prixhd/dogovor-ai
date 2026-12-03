@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { FileText } from "lucide-react";
 import { articleJsonLd, type Heading } from "@/lib/articles";
+import { SHARE_IMAGE, jsonLdHtml } from "@/lib/seo";
 import { articlesEnabled } from "@/lib/siteInfo";
 
 type Article = { slug: string; title: string; cover: string; seoTitle: string; tags: string[]; authorName: string; publishedAt?: string; updatedAt: string };
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: a.seoTitle || a.title,
     description: d.description,
     alternates: { canonical: `/articles/${a.slug}` },
-    openGraph: { title: a.seoTitle || a.title, description: d.description, type: "article", ...(a.cover ? { images: [a.cover] } : {}), ...(a.publishedAt ? { publishedTime: a.publishedAt } : {}) },
+    openGraph: { title: a.seoTitle || a.title, description: d.description, type: "article", images: [a.cover || SHARE_IMAGE], ...(a.publishedAt ? { publishedTime: a.publishedAt } : {}) },
   };
 }
 
@@ -50,7 +51,7 @@ export default async function ArticlePage({ params }: Props) {
   const ld = articleJsonLd({ ...a, description: d.description }, `${base}/articles/${a.slug}`, base);
   return (
     <article className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:py-14">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(ld) }} />
       <div className="flex min-w-0 max-w-3xl flex-col gap-6">
         <nav aria-label="Хлебные крошки" className="flex items-center gap-2 text-sm text-text-2">
           <Link href="/articles" className="hover:text-text">Статьи</Link>

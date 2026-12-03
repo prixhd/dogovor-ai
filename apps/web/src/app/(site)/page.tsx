@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
 import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
@@ -7,10 +8,14 @@ import { Topic } from "@/components/landing/Topic";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
+import { jsonLdHtml, siteJsonLd } from "@/lib/seo";
 
 // Rendered per request (catalog comes from the API, cached 60s); a build
 // without a running API must not bake an empty catalog into the page.
 export const dynamic = "force-dynamic";
+
+// Title and description come from the root layout; the home page adds its own address.
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const faq = [
   ["Это бесплатно?", "Да. Анкета, предпросмотр, скачивание DOCX и ИИ-помощник с дневным лимитом вопросов бесплатны. Для скачивания и сохранения нужен вход: так документы и карточки сторон остаются в вашем профиле."],
@@ -25,6 +30,7 @@ export default async function Home() {
   const templates = await fetchCatalog();
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(siteJsonLd(process.env.APP_URL ?? "http://localhost:3000")) }} />
       {/* First screen: what the service is, its distinctive action (tell the
           story, get the right document), and the three ways in. */}
       <section className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pb-20 pt-10 sm:px-6 lg:pb-24 lg:pt-16">
