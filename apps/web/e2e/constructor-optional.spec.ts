@@ -38,8 +38,9 @@ test("constructor: your conditions go in as a clause without the AI", async ({ p
   await expect(page.locator("#blk-user-conditions")).toHaveCount(1);
 });
 
-// Terms sent while the AI is still answering wait for it instead of vanishing.
-test("constructor: conditions sent while the AI is busy are not lost", async ({ page }) => {
+// While the AI is answering, «Учесть с ИИ» waits: a second request would wipe
+// the first proposals before the person sees them.
+test("constructor: «Учесть с ИИ» waits for the answer in progress", async ({ page }) => {
   let first = true;
   await page.route("**/ai/edit", async (route) => {
     if (first) {
@@ -53,9 +54,15 @@ test("constructor: conditions sent while the AI is busy are not lost", async ({ 
   const panel = page.getByRole("complementary", { name: "ИИ-помощник" });
   await card.getByLabel(/Что важно учесть/).fill("предоплата 30%");
   await card.getByRole("button", { name: "Учесть с ИИ" }).click();
-  await expect(panel.getByRole("textbox").first()).toHaveValue(/предоплата 30%/);
-  await card.getByLabel(/Что важно учесть/).fill("поставка частями");
-  await card.getByRole("button", { name: "Учесть с ИИ" }).click();
-  await expect(panel.getByRole("textbox").first()).toHaveValue(/поставка частями/, { timeout: 20_000 });
+  await expect(card.getByRole("button", { name: "Учесть с ИИ" })).toBeDisabled();
   await expect(panel.getByRole("region", { name: "Предложенные правки" })).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByRole("button", { name: "Учесть с ИИ" })).toBeEnabled();
+});
+
+// A power of attorney has no «стороны»: only the AI path is offered.
+test("constructor: no «Вписать в договор» for a power of attorney", async ({ page }) => {
+  await page.goto("/c/doverennost");
+  const card = page.getByTestId("conditions");
+  await expect(card.getByRole("button", { name: "Учесть с ИИ" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Вписать в договор" })).toHaveCount(0);
 });

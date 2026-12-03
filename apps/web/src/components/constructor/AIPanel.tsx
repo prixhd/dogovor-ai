@@ -28,6 +28,8 @@ type Props = {
   request?: { id: number; text: string };
   /** Called once the request has been taken, so a remount does not run it again. */
   onRequestHandled?: () => void;
+  /** Reports when an answer is coming, so the questionnaire can wait for it. */
+  onBusyChange?: (busy: boolean) => void;
 };
 
 type Proposal = EditOp & { status: "pending" | "accepted" | "rejected" };
@@ -40,11 +42,13 @@ function plain(b?: RenderedBlock) {
 }
 
 /** Mode C: AI chat about norms + AI editor with accept/reject diff. */
-export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled }: Props) {
+export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled, onBusyChange }: Props) {
   const [tab, setTab] = useState<"edit" | "chat">("edit");
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]); // unmounted mid-answer
   const [error, setError] = useState("");
   const [summary, setSummary] = useState("");
   const [citations, setCitations] = useState<Citation[]>([]);

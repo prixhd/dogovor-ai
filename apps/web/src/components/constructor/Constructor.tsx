@@ -16,7 +16,7 @@ import { FieldInput } from "./FieldInput";
 import { PartyPanel } from "./PartyPanel";
 import { AIPanel } from "./AIPanel";
 import { ConditionsCard } from "./ConditionsCard";
-import { CONDITIONS_ID, conditionsEdit } from "@/lib/conditions";
+import { CONDITIONS_ID, conditionsEdit, takesConditions } from "@/lib/conditions";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
 import { Glider } from "@/components/ui/Glider";
@@ -36,6 +36,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   // «Ваши условия» go to the AI editor: switch to the AI mode and run there.
+  const [aiBusy, setAiBusy] = useState(false);
   const [aiRequest, setAiRequest] = useState<{ id: number; text: string } | undefined>(undefined);
   const [step, setStep] = useState(0);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -255,7 +256,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               )}
             </div>
           </section>
-          <ConditionsCard onInsert={insertConditions} onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
+          <ConditionsCard canInsert={takesConditions(d.doc)} aiBusy={aiBusy} onInsert={insertConditions} onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
           <button onClick={() => { if (confirm("Очистить все поля анкеты?")) d.reset(); }} className="flex items-center gap-2 self-start text-sm text-text-2 hover:text-danger"><RotateCcw className="size-3.5" />Очистить анкету</button>
         </aside>
 
@@ -277,7 +278,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
         {/* Right: AI */}
         {mode === "ai" && (
-          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
+          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} onBusyChange={setAiBusy} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
 

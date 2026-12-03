@@ -7,15 +7,21 @@ import type { Edits, RenderedDoc } from "./template";
 export const CONDITIONS_ID = "user-conditions";
 export const CONDITIONS_MAX = 400;
 
-/** The block the conditions clause goes after: the last clause before the
- * signature columns (or of the document), else the last block. */
+/** The block the conditions clause goes after: the last template clause
+ * before the signature columns. Only template blocks count, never inserted
+ * ones (an AI insert may itself hang after the conditions, or be deleted
+ * later, and the clause would vanish with it). Null for documents without
+ * signature columns: a power of attorney or a claim has no «стороны». */
 export function conditionsAnchor(doc: RenderedDoc): string | null {
-  const blocks = doc.blocks.filter((b) => b.id !== CONDITIONS_ID);
+  const blocks = doc.blocks.filter((b) => !b.inserted);
   const sign = blocks.findIndex((b) => b.style === "cols");
-  const before = sign >= 0 ? blocks.slice(0, sign) : blocks;
-  for (let i = before.length - 1; i >= 0; i--) if (before[i].style === "clause" || before[i].style === "para") return before[i].id;
-  return blocks.at(-1)?.id ?? null;
+  if (sign < 0) return null;
+  for (let i = sign - 1; i >= 0; i--) if (blocks[i].style === "clause" || blocks[i].style === "para") return blocks[i].id;
+  return null;
 }
+
+/** Whether the document takes a conditions clause without the AI. */
+export const takesConditions = (doc: RenderedDoc | null) => !!doc && conditionsAnchor(doc) !== null;
 
 /** The edits with the conditions clause added or updated; null when there is
  * nothing to add. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONDITIONS_ID, conditionsAnchor, conditionsEdit } from "./conditions";
+import { CONDITIONS_ID, conditionsAnchor, conditionsEdit, takesConditions } from "./conditions";
 import type { RenderedDoc } from "./template";
 
 const doc: RenderedDoc = {
@@ -24,13 +24,18 @@ describe("conditionsAnchor", () => {
     expect(conditionsAnchor(withOwn)).toBe("final-1");
   });
 
-  it("uses the last clause when there are no signature columns", () => {
-    expect(conditionsAnchor({ title: "", blocks: [{ id: "a", style: "para" }, { id: "b", style: "clause" }, { id: "h", style: "heading" }] })).toBe("b");
+  it("never anchors to an inserted block (an AI insert after the conditions would make a loop)", () => {
+    const withAi: RenderedDoc = { ...doc, blocks: [...doc.blocks.slice(0, 4), { id: "ai-1", style: "clause", inserted: true }, ...doc.blocks.slice(4)] };
+    expect(conditionsAnchor(withAi)).toBe("final-1");
   });
 
-  it("falls back to the last block, and to nothing for an empty document", () => {
-    expect(conditionsAnchor({ title: "", blocks: [{ id: "h", style: "heading" }] })).toBe("h");
-    expect(conditionsAnchor({ title: "", blocks: [] })).toBeNull();
+  it("refuses documents without signature columns or clauses before them", () => {
+    const poa: RenderedDoc = { title: "", blocks: [{ id: "a", style: "para" }, { id: "b", style: "clause" }, { id: "sig", style: "para" }] };
+    expect(conditionsAnchor(poa)).toBeNull();
+    expect(takesConditions(poa)).toBe(false);
+    expect(conditionsAnchor({ title: "", blocks: [{ id: "h", style: "heading" }, { id: "s", style: "cols" }] })).toBeNull();
+    expect(takesConditions(null)).toBe(false);
+    expect(takesConditions(doc)).toBe(true);
   });
 });
 
