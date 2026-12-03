@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { breadcrumbJsonLd, jsonLdHtml, siteJsonLd } from "./seo";
 
 describe("siteJsonLd", () => {
@@ -28,5 +28,16 @@ describe("jsonLdHtml", () => {
     const html = jsonLdHtml({ name: "</script><script>alert(1)</script>" });
     expect(html).not.toContain("<");
     expect(JSON.parse(html)).toEqual({ name: "</script><script>alert(1)</script>" });
+  });
+});
+
+// The image build passes APP_URL as an empty build arg when none is given
+// (CI's image scan does): empty must mean "not set", or new URL("") breaks the build.
+describe("siteUrl", () => {
+  it("falls back when APP_URL is empty", async () => {
+    vi.stubEnv("APP_URL", "");
+    const { siteUrl } = await import("./seo");
+    expect(siteUrl()).toBe("http://localhost:3000");
+    vi.unstubAllEnvs();
   });
 });

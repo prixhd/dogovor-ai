@@ -3,8 +3,8 @@
 // exist (the legal entity is not registered yet).
 const SITE_NAME = "договор.ai";
 
-/** The site's public address (APP_URL, read per request). */
-export const siteUrl = () => process.env.APP_URL ?? "http://localhost:3000";
+/** The site's public address (APP_URL, read per request; empty counts as unset). */
+export const siteUrl = () => process.env.APP_URL || "http://localhost:3000";
 
 const abs = (path: string, base: string) => new URL(path, base).toString();
 
