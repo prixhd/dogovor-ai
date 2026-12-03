@@ -3,18 +3,7 @@ import { notFound } from "next/navigation";
 import type { Mode } from "@/components/constructor/Constructor";
 import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
 import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml, siteUrl } from "@/lib/seo";
-import type { Template } from "@/lib/template";
-
-async function fetchTemplate(slug: string): Promise<Template | null> {
-  const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
-  try {
-    const res = await fetch(`${base}/templates/${encodeURIComponent(slug)}`, { cache: "no-store" });
-    if (!res.ok) return null;
-    return ((await res.json()) as { template: Template }).template;
-  } catch {
-    return null;
-  }
-}
+import { fetchPublishedTemplate as fetchTemplate } from "@/lib/templateFetch";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ doc?: string; mode?: string }> };
 
