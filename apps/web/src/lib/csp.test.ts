@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { buildCsp, isStrictPath, newNonce, themeHash } from "./csp";
+import { buildCsp, isDataRequest, isStrictPath, needsFullLoad, newNonce, themeHash } from "./csp";
 import { themeScript } from "./themeScript";
 
 function directives(csp: string): Record<string, string[]> {
@@ -62,5 +62,47 @@ describe("which paths keep the strict policy", () => {
   });
   it.each(["/", "/catalog", "/tariffs", "/contacts", "/articles", "/articles/x", "/calculator", "/legal/terms", "/no-such-page", "/cards", "/c", "/checklist", "/aim"])("%s is public", (p) => {
     expect(isStrictPath(p)).toBe(false);
+  });
+});
+
+// A client-side navigation keeps the CSP of the page it started on. Data
+// requests (RSC) for a private page coming from a public page are answered
+// without data, so the router loads a new document under the strict policy.
+describe("needsFullLoad", () => {
+  const rsc = (path: string, from: string | null) => needsFullLoad(path, { data: true, referer: from === null ? null : `https://d.ai${from}` });
+  it("public → private data request: full load", () => {
+    expect(rsc("/login", "/")).toBe(true);
+    expect(rsc("/c/zaym", "/catalog")).toBe(true);
+    expect(rsc("/account", "/articles/x")).toBe(true);
+  });
+  it("no referer: full load (safe default)", () => {
+    expect(rsc("/account", null)).toBe(true);
+    expect(needsFullLoad("/account", { data: true, referer: "not a url" })).toBe(true);
+  });
+  it("private → private, any → public, and documents: as usual", () => {
+    expect(rsc("/account/cards", "/account")).toBe(false);
+    expect(rsc("/c/zaym", "/login")).toBe(false);
+    expect(rsc("/catalog", "/")).toBe(false);
+    expect(rsc("/catalog", "/account")).toBe(false);
+    expect(needsFullLoad("/account", { data: false, referer: "https://d.ai/" })).toBe(false);
+  });
+});
+
+// Next strips its RSC headers before middleware runs, so a data request is
+// told apart from a page load by the browser's own Fetch Metadata.
+describe("isDataRequest", () => {
+  const h = (o: Record<string, string>) => new Headers(o);
+  it("a page load is not a data request", () => {
+    expect(isDataRequest(h({ "sec-fetch-mode": "navigate", accept: "text/html,*/*" }))).toBe(false);
+  });
+  it("a router fetch is", () => {
+    expect(isDataRequest(h({ "sec-fetch-mode": "cors", accept: "*/*" }))).toBe(true);
+    expect(isDataRequest(h({ "sec-fetch-mode": "same-origin" }))).toBe(true);
+  });
+  // Every current browser sends Sec-Fetch-Mode; clients without it (crawlers,
+  // curl, monitoring) are treated as page loads and get the page as before.
+  it("no Fetch Metadata: treated as a page load", () => {
+    expect(isDataRequest(h({ accept: "*/*" }))).toBe(false);
+    expect(isDataRequest(h({}))).toBe(false);
   });
 });

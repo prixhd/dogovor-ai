@@ -1,4 +1,4 @@
-import { confirmEmail, expect, newReadyPage, type Page, signUp, test } from "./fixtures";
+import { confirmEmail, expect, hydrated, newReadyPage, type Page, signUp, test } from "./fixtures";
 
 const email = `e2e-${Date.now()}@example.test`;
 const password = "e2e-demo-password";
@@ -20,6 +20,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await page.getByLabel("Поиск документа").fill("трудовой");
   await page.getByRole("link", { name: /Трудовой договор/ }).first().click();
   await expect(page).toHaveURL(/\/c\/trudovoy-dogovor/);
+  // A public → private click loads a new page (strict CSP): wait until it is live.
+  await hydrated(page);
 
   // Mode A: questionnaire updates the live sheet.
   await page.getByLabel("Номер договора").fill("42");

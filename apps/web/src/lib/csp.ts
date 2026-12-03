@@ -41,6 +41,31 @@ export function isStrictPath(pathname: string): boolean {
   return modes.strictPrefixes.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p || pathname.startsWith(`${p}/`)));
 }
 
+/**
+ * A document keeps the CSP it was loaded with; a client-side navigation only
+ * fetches data (RSC). So a data request for a private page made from a public
+ * page (or from an unknown one) gets no data: the router then loads a new
+ * document, which comes with the strict policy. The referer is the page the
+ * navigation started on (same-origin requests send the full URL).
+ */
+export function needsFullLoad(pathname: string, req: { data: boolean; referer: string | null }): boolean {
+  if (!req.data || !isStrictPath(pathname)) return false;
+  try {
+    return !isStrictPath(new URL(req.referer ?? "").pathname);
+  } catch {
+    return true;
+  }
+}
+
+/** A router data request rather than a page load. Next strips its own RSC
+ * headers before middleware, so this reads the browser's Fetch Metadata:
+ * Sec-Fetch-Mode is "navigate" only for page loads. Every current browser
+ * sends it; a client without it (crawler, curl) is treated as a page load. */
+export function isDataRequest(headers: Headers): boolean {
+  const mode = headers.get("sec-fetch-mode");
+  return mode !== null && mode !== "navigate";
+}
+
 let themeHashCache: Promise<string> | undefined;
 /** "sha256-<base64>" of the inline theme script, computed once (Web Crypto: works in middleware). */
 export function themeHash(): Promise<string> {

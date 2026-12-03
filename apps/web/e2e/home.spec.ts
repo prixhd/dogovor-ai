@@ -62,6 +62,10 @@ test("home: a question from the first screen is answered in the AI section", asy
   await page.goto("/");
   await page.getByLabel("Расскажите, что случилось").fill("Какой максимальный испытательный срок?");
   await page.getByRole("button", { name: "Подобрать документ" }).click();
+  // A public → private click loads a new page (strict CSP); the home page's
+  // own sample sheet also says «ст. 70 ТК РФ», so wait for the AI section first.
+  await expect(page).toHaveURL(/\/ai/);
+  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Юридические документы");
   await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
   // The question is dropped from the URL, so a reload does not ask again; a

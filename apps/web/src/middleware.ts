@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp, isStrictPath, newNonce, themeHash } from "@/lib/csp";
+import { buildCsp, isDataRequest, isStrictPath, needsFullLoad, newNonce, themeHash } from "@/lib/csp";
 
 /**
  * Sets the Content Security Policy. Private pages (lib/render-modes.json) get
@@ -10,6 +10,11 @@ import { buildCsp, isStrictPath, newNonce, themeHash } from "@/lib/csp";
  */
 export async function middleware(req: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
+  // A click from a public page into a private one: answer the data request
+  // with no data, so the router loads a new document under the strict policy.
+  if (needsFullLoad(req.nextUrl.pathname, { data: isDataRequest(req.headers), referer: req.headers.get("referer") })) {
+    return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
   if (!isStrictPath(req.nextUrl.pathname)) {
     const res = NextResponse.next();
     res.headers.set("Content-Security-Policy", buildCsp({ dev }));

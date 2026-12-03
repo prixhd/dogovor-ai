@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
   // kept recompiling pages mid-run and client navigations timed out.
   onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 100 },
   experimental: {
+    // Cached pages live in memory only (LRU, cacheMaxMemorySize, 50 MB by
+    // default): article pages are cached per address on first visit, and on
+    // disk every random /articles/<anything> a bot asks for would add files
+    // without limit. Memory is also faster; a restart just re-renders.
+    isrFlushToDisk: false,
     // The /api rewrite proxy aborts after 30 s by default; a contract check
     // with a real model takes up to 150 s on the API side (drafting up to 120 s).
     proxyTimeout: 180_000,

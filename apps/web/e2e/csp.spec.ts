@@ -1,4 +1,4 @@
-import { expect, signUp, test, watchCsp } from "./fixtures";
+import { expect, hydrated, signUp, test, watchCsp } from "./fixtures";
 
 test("CSP: injected markup with an inline handler does not run and is reported", async ({ browser }) => {
   // Its own context, outside the automatic CSP guard: here a violation is the point.
@@ -53,4 +53,40 @@ test("sign-out removes questionnaire drafts from the browser", async ({ page }) 
   await page.getByRole("button", { name: "Выйти" }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("draft:zaym"))).toBeNull();
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
+});
+
+// A page's CSP is fixed when the document loads; a client-side navigation only
+// fetches data. So a click from a public page (public policy) into a private
+// one must load a new document, or the private page would run under the
+// public policy. Only a production build shows it (dev renders everything per
+// request and does not prefetch): run with `make e2e-prod`.
+test("CSP: a link from a public page into a private one loads it under the strict policy", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  const violations = watchCsp(page);
+  await page.goto("/");
+  await hydrated(page);
+  const docs: string[] = [];
+  page.on("response", (r) => { if (r.request().resourceType() === "document") docs.push(new URL(r.url()).pathname); });
+  await page.getByRole("link", { name: "Войти" }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
+  await hydrated(page);
+  expect(docs).toContain("/login");
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<img src="/nope.png" onerror="window.__injected = true">'));
+  await expect.poll(() => violations.length).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { __injected?: boolean }).__injected)).toBeUndefined();
+});
+
+// The static 404 has no nonce; under a private prefix the strict policy would
+// block its scripts. Catch-all routes answer there per request instead.
+// (Account and admin render their content on the client after the sign-in
+// check, so they answer 200 with the not-found view; both are noindex.)
+test("CSP: a missing page under a private prefix runs without violations", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  const violations = watchCsp(page);
+  const res = await page.goto("/login/no-such-page");
+  expect(res?.status()).toBe(404);
+  await hydrated(page);
+  await page.goto("/admin/no-such-page");
+  await hydrated(page);
+  expect(violations).toEqual([]);
 });

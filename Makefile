@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e build
+.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web lint lint-api lint-web e2e e2e-prod build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -143,6 +143,15 @@ lint-web:
 
 e2e:
 	cd apps/web && npx playwright test
+
+## e2e-prod: CSP checks on a production build (static and cached pages only behave
+## as in production there). Needs the API from `make dev` on :8080. Port 3100
+## differs from APP_URL, so only the tests that make no state changes run.
+e2e-prod:
+	cd apps/web && npx next build && npm run check:render
+	@cd apps/web && { ./node_modules/.bin/next start -p 3100 >/dev/null 2>&1 & pid=$$!; trap 'kill $$pid' EXIT; \
+	for i in $$(seq 60); do curl -sf -o /dev/null http://localhost:3100/ && break; sleep 1; done; \
+	E2E_BASE_URL=http://localhost:3100 npx playwright test e2e/csp.spec.ts -g "CSP:" --workers=1; }
 
 build:
 	cd apps/api && go build -o bin/api ./cmd/api
