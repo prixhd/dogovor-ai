@@ -10,9 +10,8 @@ import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
 import { jsonLdHtml, siteJsonLd, siteUrl } from "@/lib/seo";
 
-// Rendered per request (catalog comes from the API, cached 60s); a build
-// without a running API must not bake an empty catalog into the page.
-export const dynamic = "force-dynamic";
+// Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
+export const revalidate = 60;
 
 // Title and description come from the root layout; the home page adds its own address.
 export const metadata: Metadata = { alternates: { canonical: "/" } };

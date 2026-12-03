@@ -7,7 +7,8 @@ export const metadata: Metadata = {
   description: "Как связаться с сервисом договор.ai: почта, телефон, Telegram.",
   alternates: { canonical: "/contacts" },
 };
-export const dynamic = "force-dynamic";
+// Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
+export const revalidate = 60;
 
 /** Contacts page: exists only once contacts are set (CONTACT_* in the environment). */
 export default function ContactsPage() {

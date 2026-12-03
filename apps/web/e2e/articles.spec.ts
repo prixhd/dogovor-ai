@@ -8,6 +8,7 @@ const image = path.resolve(__dirname, "fixtures/cover.png");
 test.skip(["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase()), "articles are turned off");
 
 test("articles: editor writes, publishes, the site and sitemap show it", async ({ page }) => {
+  test.slow(); // waits up to a minute for the cached article page to expire
   const stamp = Date.now();
   const email = `e2e-editor-${stamp}@example.test`;
   await page.goto("/register");
@@ -62,8 +63,9 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
     await page.goto(`/admin/articles/${id}`);
     await page.getByRole("button", { name: "Снять с публикации" }).click();
     await expect(page.getByText("Черновик").first()).toBeVisible();
-    const res = await page.request.get(`/articles/${slug}`);
-    expect(res.status()).toBe(404);
+    // The article page is cached for 60 s (public page cache): it disappears
+    // within a minute, not at once.
+    await expect.poll(async () => (await page.request.get(`/articles/${slug}`)).status(), { timeout: 80_000, intervals: [5_000] }).toBe(404);
   } finally {
     if (id) {
       const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";

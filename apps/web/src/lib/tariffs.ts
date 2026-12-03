@@ -1,3 +1,4 @@
+import { isBuildPhase } from "./buildPhase";
 /** Free daily limits from the API (GET /ai/limits). */
 export type Limits = { guest: number; user: number; checkCost: number };
 
@@ -74,4 +75,20 @@ export function compareRows(l: Limits): CompareRow[] {
     { label: "Проверка договора", values: [`После входа, ${questions(l.checkCost)} из лимита`, "Чаще и длиннее", "Чаще и длиннее"] },
     { label: "Несколько пользователей", values: ["Нет", "Нет", "Да"] },
   ];
+}
+
+/** Limits for the tariffs page; the page (not this fetch) is cached for 60 s. At runtime a failure
+ * throws (the last good page stays); during `next build`, which runs without
+ * the API, the usual values are used with a note that they may differ. */
+export async function fetchLimits(): Promise<{ limits: Limits; exact: boolean }> {
+  const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
+  try {
+    const res = await fetch(`${base}/ai/limits`, { signal: AbortSignal.timeout(1500) });
+    const parsed = res.ok ? parseLimits(await res.json()) : null;
+    if (!parsed) throw new Error(`limits API: HTTP ${res.status}`);
+    return { limits: parsed, exact: true };
+  } catch (err) {
+    if (isBuildPhase()) return { limits: defaultLimits, exact: false };
+    throw err;
+  }
 }

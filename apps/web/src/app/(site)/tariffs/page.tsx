@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { BadgePercent } from "lucide-react";
 import { TariffCards } from "@/components/tariffs/TariffCards";
-import { compareRows, defaultLimits, parseLimits, plans, type Limits } from "@/lib/tariffs";
+import { compareRows, fetchLimits, plans } from "@/lib/tariffs";
 
 export const metadata: Metadata = {
   title: "Тарифы",
@@ -9,21 +9,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/tariffs" },
 };
 
-// Limits are read from the API on every request (cheap, no cache), so the page
-// never disagrees with the server. A stuck API is cut off after 1.5 s and the
-// page falls back to the usual values with a note that they may differ.
-export const dynamic = "force-dynamic";
-
-async function fetchLimits(): Promise<{ limits: Limits; exact: boolean }> {
-  const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
-  try {
-    const res = await fetch(`${base}/ai/limits`, { cache: "no-store", signal: AbortSignal.timeout(1500) });
-    const parsed = res.ok ? parseLimits(await res.json()) : null;
-    return parsed ? { limits: parsed, exact: true } : { limits: defaultLimits, exact: false };
-  } catch {
-    return { limits: defaultLimits, exact: false };
-  }
-}
+// Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
+export const revalidate = 60;
 
 const faq = [
   ["Когда появятся платные тарифы?", "Сейчас сервис полностью бесплатный. Платные тарифы появятся позже; их состав и цены мы сначала покажем здесь."],

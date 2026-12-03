@@ -9,8 +9,12 @@ import { articlesEnabled } from "@/lib/siteInfo";
 
 type Article = { slug: string; title: string; cover: string; seoTitle: string; tags: string[]; authorName: string; publishedAt?: string; updatedAt: string };
 type Data = { article: Article; description: string; html: string; toc: Heading[]; templates: { slug: string; title: string }[] };
-
-export const dynamic = "force-dynamic";
+// Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
+export const revalidate = 60;
+// No pages at build time (no API then); each article is cached on its first visit.
+export async function generateStaticParams() {
+  return [];
+}
 
 /**
  * One request per page render (metadata and page share it). Only a real 404
@@ -19,7 +23,7 @@ export const dynamic = "force-dynamic";
  */
 const fetchArticle = cache(async (slug: string): Promise<Data | null> => {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
-  const res = await fetch(`${base}/articles/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  const res = await fetch(`${base}/articles/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(5000) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`articles API: ${res.status}`);
   return (await res.json()) as Data;

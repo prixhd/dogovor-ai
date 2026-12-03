@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { compareRows, defaultLimits, parseLimits, plans, questions } from "./tariffs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { compareRows, defaultLimits, fetchLimits, parseLimits, plans, questions } from "./tariffs";
 
 describe("questions", () => {
   it("declines the word by the number", () => {
@@ -48,5 +48,30 @@ describe("parseLimits", () => {
     expect(parseLimits({ guest: 3, user: 10, checkCost: 5 })).toEqual({ guest: 3, user: 10, checkCost: 5 });
     expect(parseLimits({ guest: "x", user: -1 })).toBeNull();
     expect(parseLimits(null)).toBeNull();
+  });
+});
+
+describe("fetchLimits", () => {
+  const ok = { guest: 7, user: 40, checkCost: 5 };
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it("reads the limits from the API without a fetch-level cache (the page is cached)", async () => {
+    const f = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(ok)));
+    vi.stubGlobal("fetch", f);
+    expect(await fetchLimits()).toEqual({ limits: parseLimits(ok), exact: true });
+    const init = f.mock.calls[0][1] as RequestInit & { next?: unknown };
+    expect(init.cache).toBeUndefined();
+    expect(init.next).toBeUndefined();
+  });
+
+  it("throws at runtime so the last good page stays", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    await expect(fetchLimits()).rejects.toThrow();
+  });
+
+  it("falls back to the usual values during next build", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    expect(await fetchLimits()).toEqual({ limits: defaultLimits, exact: false });
   });
 });

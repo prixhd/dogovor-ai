@@ -1,3 +1,4 @@
+import { isBuildPhase } from "./buildPhase";
 import type { TagTone } from "@/components/ui/Card";
 
 /** Presentation metadata for catalog categories (titles come from the API). */
@@ -23,15 +24,21 @@ export type TemplateSummary = {
   minutes: number;
 };
 
-/** Server-side fetch of the catalog from the Go API (uncached: publishing shows at once; the API serves it from memory). */
+/**
+ * Server-side fetch of the catalog for the cached public pages (regenerated
+ * every 60 s). The fetch itself is not cached: only the page is (Next keeps
+ * only 200 answers in its fetch cache, so a removed item would linger there). At runtime a failure throws, so a failed regeneration keeps the
+ * last good page instead of caching an empty catalog; only `next build`, which
+ * runs without the API, gets an empty list.
+ */
 export async function fetchCatalog(): Promise<TemplateSummary[]> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   try {
-    const res = await fetch(`${base}/templates`, { cache: "no-store" });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { templates: TemplateSummary[] };
-    return body.templates;
-  } catch {
-    return [];
+    const res = await fetch(`${base}/templates`);
+    if (!res.ok) throw new Error(`catalog API: HTTP ${res.status}`);
+    return ((await res.json()) as { templates: TemplateSummary[] }).templates;
+  } catch (err) {
+    if (isBuildPhase()) return [];
+    throw err;
   }
 }

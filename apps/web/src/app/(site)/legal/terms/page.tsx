@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { LegalDraft } from "@/components/legal/LegalDraft";
 
+// Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
+export const revalidate = 60;
+
 // Closed from search engines until the lawyer's final text.
 export const metadata: Metadata = { title: "Пользовательское соглашение", robots: { index: false } };
 

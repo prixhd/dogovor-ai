@@ -19,7 +19,8 @@ async function fetchArticleSlugs(): Promise<{ slug: string; publishedAt?: string
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
-  const templates = await fetchCatalog();
+  // An API outage drops the templates from this answer, not the whole sitemap.
+  const templates = await fetchCatalog().catch(() => []);
   const articles = articlesEnabled() ? await fetchArticleSlugs() : [];
   return [
     { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
