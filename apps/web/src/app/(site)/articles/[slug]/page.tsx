@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const fmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
 
 export default async function ArticlePage({ params }: Props) {
-  if (!articlesEnabled()) notFound(); // off since the client's edits of 02.12
+  if (!articlesEnabled()) notFound(); // NEXT_PUBLIC_ARTICLES=0 turns the section off
   const d = await fetchArticle((await params).slug);
   if (!d) notFound();
   const a = d.article;

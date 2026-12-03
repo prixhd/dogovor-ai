@@ -32,7 +32,7 @@ async function fetchArticles(q: string, tag: string): Promise<{ articles: Card[]
 }
 
 export default async function ArticlesPage({ searchParams }: Props) {
-  if (!articlesEnabled()) notFound(); // off since the client's edits of 02.12
+  if (!articlesEnabled()) notFound(); // NEXT_PUBLIC_ARTICLES=0 turns the section off
   const sp = await searchParams;
   const q = firstParam(sp.q).slice(0, 100);
   const tag = firstParam(sp.tag).slice(0, 30);

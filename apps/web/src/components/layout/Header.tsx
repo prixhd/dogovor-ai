@@ -23,7 +23,7 @@ export function Header({ articles = false, contacts = false }: { articles?: bool
         <Logo />
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Главное меню">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={cn("whitespace-nowrap rounded-full px-3 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text xl:px-4", isActiveSection(n.href, path) && "text-accent")}>
+            <Link key={n.href} href={n.href} className={cn("whitespace-nowrap rounded-full px-2.5 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text", isActiveSection(n.href, path) && "text-accent")}>
               {n.label}
             </Link>
           ))}

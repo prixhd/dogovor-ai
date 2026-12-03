@@ -1,5 +1,7 @@
 import { expect, signUp, test } from "./fixtures";
 
+const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase());
+
 test("home: sections in the header, the main action and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
@@ -16,7 +18,7 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(footer.getByRole("link", { name: "Калькулятор" })).toHaveCount(0);
   await expect(footer.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
   // Articles stay (client, 03.12): the last item of the header menu.
-  await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
+  if (!articlesOff) await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
 
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
@@ -91,6 +93,7 @@ test("home: the live sheet fits a phone screen even with long values", async ({ 
 });
 
 test("articles are on, contacts stay hidden until set", async ({ page }) => {
+  test.skip(articlesOff, "articles are turned off");
   expect((await page.goto("/articles"))?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Статьи" })).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
@@ -98,4 +101,28 @@ test("articles are on, contacts stay hidden until set", async ({ page }) => {
   test.skip(!!(process.env.CONTACT_EMAIL || process.env.CONTACT_PHONE || process.env.CONTACT_TELEGRAM), "contacts are set on this machine");
   expect((await page.goto("/contacts"))?.status()).toBe(404);
   expect(sitemap).not.toContain("/contacts");
+});
+
+// The fullest header (signed in, articles and contacts on) fits the narrowest
+// desktop width that shows the whole menu.
+test("header: the full menu fits 1280px when signed in", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/register");
+  await signUp(page, `e2e-header-${Date.now()}@example.test`, "e2e-header-password");
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  await expect(nav).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: /Кабинет/ })).toBeVisible();
+  // Contacts are not set on test machines: add the item as the header would.
+  await nav.evaluate((n) => {
+    if ([...n.querySelectorAll("a")].some((a) => a.textContent === "Контакты")) return;
+    const a = n.querySelector("a")!.cloneNode(true) as HTMLAnchorElement;
+    a.textContent = "Контакты";
+    n.appendChild(a);
+  });
+  const fits = await page.evaluate(() => {
+    const row = document.querySelector("header > div") as HTMLElement;
+    return row.scrollWidth <= row.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+  });
+  expect(fits).toBe(true);
 });
