@@ -44,14 +44,14 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         {nav.map((n) => {
           const active = n.href === "/account" ? path === "/account" : path.startsWith(n.href);
           return (
-            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors", active ? "bg-surface font-semibold shadow-soft" : "text-text-2 hover:bg-surface/60 hover:text-text")}>
+            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-ui transition-colors", active ? "bg-surface font-semibold shadow-soft" : "text-text-2 hover:bg-surface/60 hover:text-text")}>
               <n.icon className="size-[18px]" />
               {n.label}
             </Link>
           );
         })}
         {adminHome(user?.role) && (
-          <Link href={adminHome(user?.role)!} className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-text-2 transition-colors hover:bg-surface/60 hover:text-text">
+          <Link href={adminHome(user?.role)!} className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-ui text-text-2 transition-colors hover:bg-surface/60 hover:text-text">
             <Shield className="size-[18px]" />
             Админка
           </Link>
@@ -110,7 +110,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
 export function PageHead({ crumbs, title, actions }: { crumbs: string[]; title: string; actions?: React.ReactNode }) {
   return (
     <>
-      <nav aria-label="Хлебные крошки" className="flex h-16 items-center gap-2 border-b border-line px-5 text-[15px] sm:px-8">
+      <nav aria-label="Хлебные крошки" className="flex h-16 items-center gap-2 border-b border-line px-5 text-ui sm:px-8">
         <FileText className="size-4 text-text-2" />
         {crumbs.map((c, i) => (
           <span key={c} className="flex items-center gap-2">
@@ -131,7 +131,7 @@ export function PageHead({ crumbs, title, actions }: { crumbs: string[]; title: 
 function VerifyBanner({ email }: { email: string }) {
   return (
     <div role="status" className="mx-5 mt-5 flex flex-col gap-3 rounded-2xl border border-accent/30 bg-accent/5 p-4 sm:mx-8 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[15px]">
+      <p className="text-ui">
         <b>Подтвердите почту.</b> Мы отправили ссылку на {email}. Без подтверждения документы нельзя скачать.
       </p>
       <ResendButton size="sm" />

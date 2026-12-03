@@ -171,7 +171,7 @@ export function ArticleEditor({ id }: { id: string }) {
             <div className="flex flex-col gap-2">
               <MarkdownToolbar target={body} value={a.body} onChange={(v) => set({ body: v })} />
               <label htmlFor="article-body" className="sr-only">Текст статьи</label>
-              <textarea id="article-body" ref={body} value={a.body} onChange={(e) => set({ body: e.target.value })} rows={24} className="min-h-[420px] w-full resize-y rounded-2xl border border-line bg-bg p-4 font-mono text-sm leading-relaxed outline-none focus:border-ai" placeholder={"## Раздел\n\nТекст абзаца. **Жирный**, [ссылка](https://…)."} />
+              <textarea id="article-body" ref={body} value={a.body} onChange={(e) => set({ body: e.target.value })} rows={24} className="min-h-[420px] w-full resize-y rounded-2xl border border-line-strong bg-bg p-4 font-mono text-sm leading-relaxed outline-none focus:border-ai" placeholder={"## Раздел\n\nТекст абзаца. **Жирный**, [ссылка](https://…)."} />
               <p className="text-xs text-text-2">{"Разметка Markdown: «## » — раздел (попадёт в оглавление), «- » — список, «> » — цитата."}</p>
             </div>
           ) : (
@@ -201,7 +201,7 @@ export function ArticleEditor({ id }: { id: string }) {
             <input ref={cover} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" aria-label="Файл обложки" onChange={(e) => setCover(e.target.files?.[0])} />
           </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">SEO-заголовок <span className="text-xs font-normal text-text-2">{a.seoTitle.length}/70</span><input value={a.seoTitle} onChange={(e) => set({ seoTitle: e.target.value })} maxLength={70} className={cn(field, "font-normal")} /></label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">SEO-описание <span className="text-xs font-normal text-text-2">{a.seoDescription.length}/200</span><textarea value={a.seoDescription} onChange={(e) => set({ seoDescription: e.target.value })} maxLength={200} rows={3} className="w-full resize-none rounded-xl border border-line bg-bg px-3 py-2 font-normal outline-none focus:border-ai" /></label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">SEO-описание <span className="text-xs font-normal text-text-2">{a.seoDescription.length}/200</span><textarea value={a.seoDescription} onChange={(e) => set({ seoDescription: e.target.value })} maxLength={200} rows={3} className="w-full resize-none rounded-xl border border-line-strong bg-bg px-3 py-2 font-normal outline-none focus:border-ai" /></label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">Теги через запятую<input value={tags} onChange={(e) => { setTags(e.target.value); setDirty(true); }} className={cn(field, "font-normal")} placeholder="аренда, недвижимость" /></label>
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-sm font-medium">Связанные шаблоны</legend>

@@ -113,7 +113,7 @@ export function Calculator() {
   };
 
   const last = rates ? currentRate(rates.rates, today()) : undefined;
-  const input = "h-11 w-full rounded-xl border border-line bg-bg px-3 outline-none focus:border-ai focus:ring-4 focus:ring-ai/15 disabled:opacity-60";
+  const input = "h-11 w-full rounded-xl border border-line-strong bg-bg px-3 outline-none focus:border-ai focus:ring-4 focus:ring-ai/15 disabled:opacity-60";
   return (
     <div className="grid gap-8 lg:grid-cols-[400px_minmax(0,1fr)]">
       <form
@@ -148,7 +148,7 @@ export function Calculator() {
           <input type="checkbox" checked={moratorium} onChange={(e) => setMoratorium(e.target.checked)} className="mt-0.5 size-4 accent-[var(--ai-strong)]" />
           <span>Исключить период 01.04.2022 – 01.10.2022 (мораторий)<span className="block text-xs text-text-2">Флажок убирает этот период из расчёта. Нужно ли это для вашего долга, уточните у юриста.</span></span>
         </label>
-        {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+        {error && <p role="alert" className="rounded-xl bg-tag-coral px-3 py-2 text-sm text-tag-coral-fg">{error}</p>}
         <Button type="submit" loading={busy === "calc"}><CalcIcon className="size-4" />Рассчитать</Button>
       </form>
 

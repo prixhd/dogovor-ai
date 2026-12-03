@@ -25,11 +25,11 @@ export function HeroSheet() {
           </div>
         </div>
       </div>
-      <div className="absolute -right-2 top-[46%] flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.4s] sm:-right-10">
+      <div className="absolute -right-2 top-[46%] flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-caption font-medium shadow-lift sm:-right-10">
         <span className="grid size-7 place-items-center rounded-full bg-ai-strong text-ai-ink"><Sparkles className="size-3.5" /></span>
         ИИ добавил пункт про испытание
       </div>
-      <div className="absolute -bottom-5 left-4 flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-[13px] font-medium shadow-lift [animation-delay:.7s]">
+      <div className="absolute -bottom-5 left-4 flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-caption font-medium shadow-lift">
         <span className="grid size-7 place-items-center rounded-full bg-success text-success-ink"><Check className="size-3.5" /></span>
         Реквизиты из карточки
       </div>

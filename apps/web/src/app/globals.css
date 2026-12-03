@@ -8,6 +8,8 @@
   --surface: #ffffff;
   --surface-2: #efebe1;
   --line: #e2dcce;
+  /* Borders of form fields: 3:1 against the page (WCAG 1.4.11). */
+  --line-strong: #8f887a;
   --text: #14151a;
   /* 5:1 even on surface-2 (badges, chips, table heads). */
   --text-2: #5f636c;
@@ -27,6 +29,17 @@
   --success-ink: #ffffff;
   --danger: #c03a3a;
   --danger-ink: #ffffff;
+  /* Soft palette: tags, category tints, AI change badges, notices (fg on bg ≥ 4.5:1). */
+  --tag-coral: #fde3df;
+  --tag-coral-fg: #b8392f;
+  --tag-blue: #e3e8ff;
+  --tag-blue-fg: #3048c9;
+  --tag-green: #dcf3e9;
+  --tag-green-fg: #1d7a57;
+  --tag-amber: #fbeccb;
+  --tag-amber-fg: #8a5a00;
+  --tag-violet: #ece4ff;
+  --tag-violet-fg: #5b3bc4;
   --shadow: 0 8px 30px rgba(20, 21, 26, 0.06);
   --shadow-lg: 0 24px 60px rgba(20, 21, 26, 0.1);
   --ink-block: #111216;
@@ -40,6 +53,7 @@
   --surface: #16181d;
   --surface-2: #1f2229;
   --line: #2a2e36;
+  --line-strong: #626875;
   --text: #eceef2;
   --text-2: #9aa1ad;
   --accent: #ff7a6e;
@@ -55,6 +69,16 @@
   --success-ink: #14151a;
   --danger: #ff6b6b;
   --danger-ink: #14151a;
+  --tag-coral: #3a1f1d;
+  --tag-coral-fg: #ff9d93;
+  --tag-blue: #1d2340;
+  --tag-blue-fg: #a9b8ff;
+  --tag-green: #15302a;
+  --tag-green-fg: #7fe0b6;
+  --tag-amber: #33280f;
+  --tag-amber-fg: #f3c66b;
+  --tag-violet: #271f3d;
+  --tag-violet-fg: #c3b1ff;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
   --ink-block: #08090b;
@@ -62,11 +86,21 @@
   color-scheme: dark;
 }
 
+/* Type scale of the interface: Tailwind's steps (12 14 16 18 20 24 30 36 48 60)
+   plus three named ones. The document sheet (PT Serif) keeps its own paper
+   sizes. Headings wrap balanced (h1, h2 below). */
+@theme {
+  --text-2xs: 11px;
+  --text-caption: 13px;
+  --text-ui: 15px;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-text: var(--text);
   --color-text-2: var(--text-2);
   --color-accent: var(--accent);
@@ -82,6 +116,16 @@
   --color-danger: var(--danger);
   --color-danger-ink: var(--danger-ink);
   --color-ink-block: var(--ink-block);
+  --color-tag-coral: var(--tag-coral);
+  --color-tag-coral-fg: var(--tag-coral-fg);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-blue-fg: var(--tag-blue-fg);
+  --color-tag-green: var(--tag-green);
+  --color-tag-green-fg: var(--tag-green-fg);
+  --color-tag-amber: var(--tag-amber);
+  --color-tag-amber-fg: var(--tag-amber-fg);
+  --color-tag-violet: var(--tag-violet);
+  --color-tag-violet-fg: var(--tag-violet-fg);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: var(--font-manrope), var(--font-inter), system-ui, sans-serif;
   --font-serif: var(--font-pt-serif), "Times New Roman", serif;
@@ -94,6 +138,11 @@
 
 html {
   scroll-padding-top: 88px;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
 }
 
 body {
@@ -193,6 +242,11 @@ html { scroll-behavior: smooth; }
   details { interpolate-size: allow-keywords; }
   details::details-content { height: 0; overflow: clip; transition: height 0.25s ease, content-visibility 0.25s allow-discrete; }
   details[open]::details-content { height: auto; }
+}
+
+/* Phones: only the site header stays pinned (two pinned bars ate ~136px). */
+@media (max-width: 767px) {
+  .topic-head { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {

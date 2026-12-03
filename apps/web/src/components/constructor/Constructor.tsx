@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardList, Download, FileText, IdCard, RotateCcw, Save, Sparkles } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -19,6 +19,7 @@ import { ConditionsCard } from "./ConditionsCard";
 import { CONDITIONS_ID, conditionsEdit, takesConditions } from "@/lib/conditions";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
+import { useDismiss } from "@/lib/useDismiss";
 import { Glider } from "@/components/ui/Glider";
 
 export type Mode = "form" | "cards" | "ai";
@@ -221,7 +222,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             {t.steps.map((s, i) => {
               const done = progress[i] === 1;
               return (
-                <button key={s.id} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors", i === step ? "bg-surface-2 font-semibold" : "text-text-2 hover:bg-surface-2/60 hover:text-text")}>
+                <button key={s.id} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-ui transition-colors", i === step ? "bg-surface-2 font-semibold" : "text-text-2 hover:bg-surface-2/60 hover:text-text")}>
                   <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", done ? "bg-success text-success-ink" : i === step ? "bg-accent text-accent-ink" : "bg-surface-2 text-text-2")}>
                     {done ? <Check className="size-3.5" /> : i + 1}
                   </span>
@@ -262,12 +263,12 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
         {/* Center: document */}
         <section aria-label="Документ" className={cn("flex min-w-0 flex-col gap-4", mobileTab !== "doc" && "hidden lg:flex")}>
-          <div className="flex items-start gap-3 rounded-2xl border border-[#f3c66b]/60 bg-[#fbeccb]/50 px-4 py-3 text-[13px] leading-relaxed dark:bg-[#33280f]/40">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
+          <div className="flex items-start gap-3 rounded-2xl border border-tag-amber-fg/30 bg-tag-amber/50 px-4 py-3 text-caption leading-relaxed">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-tag-amber-fg" />
             <p>Документ составлен по тексту закона. Сервис помогает составить документ и не заменяет консультацию юриста: для важных сделок покажите его специалисту.</p>
           </div>
           {publishedVersion !== undefined && t.version < publishedVersion && (
-            <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] text-text-2" data-testid="old-version">
+            <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-caption text-text-2" data-testid="old-version">
               Документ составлен по предыдущей редакции шаблона (версия {t.version}).
             </p>
           )}
@@ -285,7 +286,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       <Modal open={authModal} onClose={() => setAuthModal(false)} title="Войдите, чтобы продолжить">
         <div className="flex flex-col gap-5">
           <div className="flex items-start gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#fde3df] text-accent"><FileText className="size-5" /></span>
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-tag-coral text-accent"><FileText className="size-5" /></span>
             <p className="text-text-2">Скачивание и сохранение доступны после входа: документ останется в вашем кабинете. Анкета уже сохранена в браузере и никуда не пропадёт.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -300,10 +301,14 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
 function DownloadMenu({ busy, onDownload }: { busy: string; onDownload: (f: "docx" | "pdf") => void }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, box, close, more);
   return (
-    <div className="relative flex">
+    <div ref={box} className="relative flex">
       <Button size="sm" onClick={() => onDownload("docx")} className="flex-1 rounded-r-none pr-3" loading={busy === "docx"}><Download className="size-4" />Скачать .docx</Button>
-      <Button size="sm" onClick={() => setOpen(!open)} aria-label="Другие форматы" aria-expanded={open} className="rounded-l-none border-l border-white/25 px-2.5"><ChevronDown className="size-4" /></Button>
+      <Button ref={more} size="sm" onClick={() => setOpen(!open)} aria-label="Другие форматы" aria-expanded={open} className="rounded-l-none border-l border-white/25 px-2.5"><ChevronDown className="size-4" /></Button>
       {open && (
         <div className="absolute right-0 top-11 z-40 w-48 animate-rise rounded-2xl border border-line bg-surface p-1.5 shadow-lift" onMouseLeave={() => setOpen(false)}>
           <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => { setOpen(false); onDownload("pdf"); }}>

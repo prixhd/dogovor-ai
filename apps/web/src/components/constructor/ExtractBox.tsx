@@ -54,18 +54,18 @@ export function ExtractBox({ template: t, setData }: { template: Template; setDa
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium">
         <ClipboardPaste className="size-4 text-ai" />
         Вставить реквизиты текстом
-        <span className="rounded-full bg-ai-soft px-2 py-0.5 text-[11px] font-semibold text-ai-strong">ИИ</span>
+        <span className="rounded-full bg-ai-soft px-2 py-0.5 text-2xs font-semibold text-ai-strong">ИИ</span>
         <ChevronDown className={cn("ml-auto size-4 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div className="flex flex-col gap-3 px-4 pb-4">
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Для какой стороны">
             {t.roles.map((r) => (
-              <button key={r.id} type="button" role="radio" aria-checked={role === r.id} onClick={() => setRole(r.id)} className={cn("h-8 rounded-full border px-3 text-[13px]", role === r.id ? "border-text bg-text text-bg" : "border-line text-text-2")}>{r.label}</button>
+              <button key={r.id} type="button" role="radio" aria-checked={role === r.id} onClick={() => setRole(r.id)} className={cn("h-8 rounded-full border px-3 text-caption", role === r.id ? "border-text bg-text text-bg" : "border-line text-text-2")}>{r.label}</button>
             ))}
           </div>
           <label htmlFor="extract-text" className="sr-only">Текст с реквизитами</label>
-          <textarea id="extract-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} maxLength={4000} placeholder={"ООО «Ромашка», ИНН 7707083893, ОГРН 1027700132195\nАдрес: г. Москва, ул. Вавилова, д. 19\nГенеральный директор Иванов Иван Иванович"} className="resize-none rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" />
+          <textarea id="extract-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} maxLength={4000} placeholder={"ООО «Ромашка», ИНН 7707083893, ОГРН 1027700132195\nАдрес: г. Москва, ул. Вавилова, д. 19\nГенеральный директор Иванов Иван Иванович"} className="resize-none rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" />
           <p className="text-xs text-text-2">Паспортные данные и телефоны скрываются перед отправкой в ИИ.</p>
           <Button size="sm" variant="ai" onClick={run} loading={busy} disabled={text.trim().length < 10}><Sparkles className="size-4" />Разобрать</Button>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}

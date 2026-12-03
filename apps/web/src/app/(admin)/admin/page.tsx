@@ -66,7 +66,7 @@ function Overview() {
         }
       />
       <div className="flex flex-col gap-6 px-5 py-6 sm:px-8">
-        {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f]">{error}</p>}
+        {error && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="admin-totals">
           {cards
             ? cards.map((c) => (
@@ -87,7 +87,7 @@ function Overview() {
             <span className="text-sm text-text-2">всего за период: <b className="text-text">{sum}</b></span>
             <div className="ml-auto flex gap-1.5" role="group" aria-label="Показатель">
               {metrics.map((m) => (
-                <button key={m.id} onClick={() => setMetric(m.id)} aria-pressed={metric === m.id} className={cn("h-8 rounded-full border px-3 text-[13px]", metric === m.id ? "border-text bg-text text-bg" : "border-line text-text-2 hover:text-text")}>{m.label}</button>
+                <button key={m.id} onClick={() => setMetric(m.id)} aria-pressed={metric === m.id} className={cn("h-8 rounded-full border px-3 text-caption", metric === m.id ? "border-text bg-text text-bg" : "border-line text-text-2 hover:text-text")}>{m.label}</button>
               ))}
             </div>
           </div>

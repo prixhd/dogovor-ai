@@ -21,7 +21,7 @@ export function HeroAsk({ count }: { count: number }) {
   };
   return (
     <div data-testid="hero-ask" className="flex flex-col gap-3">
-      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2 shadow-soft focus-within:border-accent/60 focus-within:ring-4 focus-within:ring-accent/10 sm:flex-row sm:items-end">
+      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-surface p-2 shadow-soft focus-within:border-accent/60 focus-within:ring-4 focus-within:ring-accent/10 sm:flex-row sm:items-end">
         <label htmlFor="hero-story" className="sr-only">Расскажите, что случилось</label>
         <textarea
           id="hero-story"
@@ -31,9 +31,9 @@ export function HeroAsk({ count }: { count: number }) {
           rows={1}
           maxLength={1000}
           placeholder="Например: покупатель не оплатил поставку на 250 000 ₽, срок давно прошёл"
-          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[16px] leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2 max-sm:min-h-[72px]"
+          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2 max-sm:min-h-[72px]"
         />
-        <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
+        <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-ui font-semibold text-accent-ink hover:bg-accent-hover">
           <Sparkles className="size-4" aria-hidden />Подобрать документ
         </button>
       </form>
@@ -61,7 +61,7 @@ export function EntryStrip() {
         <Link key={id} data-testid={id} href={href} className={`group flex gap-4 p-5 transition-colors hover:bg-surface-2/60 sm:p-6 ${i > 0 ? "border-t border-line md:border-l md:border-t-0" : ""}`}>
           <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-5" aria-hidden /></span>
           <span className="flex flex-col gap-1">
-            <span className="font-display text-[17px] font-bold">{title}</span>
+            <span className="font-display text-lg font-bold">{title}</span>
             <span className="text-sm leading-relaxed text-text-2">{text}</span>
           </span>
         </Link>

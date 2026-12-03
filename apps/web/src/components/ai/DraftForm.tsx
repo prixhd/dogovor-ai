@@ -73,16 +73,16 @@ export function DraftForm({ initial }: { initial: string }) {
         rows={5}
         maxLength={1000}
         placeholder="Например: договор хранения велосипеда в моём гараже на 3 месяца за 3000 рублей"
-        className="resize-y rounded-2xl border border-line bg-bg px-4 py-3 text-[15px] outline-none placeholder:text-text-2 focus:border-ai focus:ring-4 focus:ring-ai/15"
+        className="resize-y rounded-2xl border border-line-strong bg-bg px-4 py-3 text-ui outline-none placeholder:text-text-2 focus:border-ai focus:ring-4 focus:ring-ai/15"
       />
       <ul className="flex flex-wrap gap-2" aria-label="Примеры">
         {examples.map((x) => (
           <li key={x}>
-            <button type="button" onClick={() => setText(x)} className="rounded-full border border-line px-3 py-1.5 text-[13px] text-text-2 transition-colors hover:border-ai/50 hover:text-text">{x}</button>
+            <button type="button" onClick={() => setText(x)} className="rounded-full border border-line px-3 py-1.5 text-caption text-text-2 transition-colors hover:border-ai/50 hover:text-text">{x}</button>
           </li>
         ))}
       </ul>
-      {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-tag-coral px-3 py-2 text-sm text-tag-coral-fg">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="ai" loading={busy} disabled={!text.trim()}><Sparkles className="size-4" />{busy ? "Составляю документ…" : "Составить документ"}</Button>
         <span className="text-xs text-text-2">Стоит 1 вопрос из дневного лимита</span>

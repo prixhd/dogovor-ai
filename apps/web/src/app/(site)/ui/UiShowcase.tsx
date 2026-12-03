@@ -43,7 +43,7 @@ export function UiShowcase() {
           <p className="font-display text-3xl font-bold tracking-tight">Заголовок раздела, Manrope</p>
           <p className="text-lg">Основной текст, Inter 18. Простым русским языком, без канцелярита.</p>
           <p className="text-sm text-text-2">Вторичный текст, Inter 14.</p>
-          <div className="doc-sheet mt-2 rounded-xl p-6 text-[15px] leading-relaxed shadow-soft">1.1. Работодатель предоставляет Работнику работу по обусловленной трудовой функции (PT Serif).</div>
+          <div className="doc-sheet mt-2 rounded-xl p-6 text-ui leading-relaxed shadow-soft">1.1. Работодатель предоставляет Работнику работу по обусловленной трудовой функции (PT Serif).</div>
         </div>
       </Section>
 
@@ -68,7 +68,7 @@ export function UiShowcase() {
           <Input label="Дата начала" type="date" hint="Можно выбрать будущую дату" />
           <Textarea label="Трудовая функция" placeholder="Опишите обязанности" className="md:col-span-2" />
           <Toggle checked={on} onChange={setOn} label="Испытательный срок" hint="Не более 3 месяцев (ст. 70 ТК РФ)" />
-          <label className="flex items-center gap-3 text-[15px]"><Checkbox defaultChecked /> Согласен с условиями</label>
+          <label className="flex items-center gap-3 text-ui"><Checkbox defaultChecked /> Согласен с условиями</label>
         </div>
       </Section>
 
@@ -78,7 +78,7 @@ export function UiShowcase() {
         </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <Card className="flex flex-col gap-3 p-5">
-            <div className="grid size-11 place-items-center rounded-xl bg-[#fde3df] text-accent"><FileText className="size-5" /></div>
+            <div className="grid size-11 place-items-center rounded-xl bg-tag-coral text-accent"><FileText className="size-5" /></div>
             <h3 className="font-display text-lg font-bold">Трудовой договор</h3>
             <p className="text-sm text-text-2">Бессрочный или срочный, с испытательным сроком.</p>
           </Card>

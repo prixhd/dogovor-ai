@@ -155,13 +155,13 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
             <legend className="mb-2 text-sm font-medium">Чью сторону занять</legend>
             <div className="flex flex-wrap gap-1.5">
               {[{ id: "neutral", label: "Нейтрально" }, ...roles.map((r) => ({ id: r.id, label: `В пользу: ${r.label.toLowerCase()}` }))].map((o) => (
-                <button key={o.id} type="button" aria-pressed={side === o.id} onClick={() => setSide(o.id)} className={cn("h-8 rounded-full border px-3 text-[13px] font-medium transition-colors", side === o.id ? "border-ai-strong bg-ai-strong text-surface" : "border-line text-text-2 hover:text-text")}>{o.label}</button>
+                <button key={o.id} type="button" aria-pressed={side === o.id} onClick={() => setSide(o.id)} className={cn("h-8 rounded-full border px-3 text-caption font-medium transition-colors", side === o.id ? "border-ai-strong bg-ai-strong text-surface" : "border-line text-text-2 hover:text-text")}>{o.label}</button>
               ))}
             </div>
           </fieldset>
           <form onSubmit={(e) => { e.preventDefault(); run(instruction); }} className="flex flex-col gap-2">
             <label htmlFor="ai-instruction" className="text-sm font-medium">Что изменить?</label>
-            <textarea id="ai-instruction" value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={500} rows={3} placeholder="Например: сделай в пользу работодателя" className="resize-none rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[15px] outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" />
+            <textarea id="ai-instruction" value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={500} rows={3} placeholder="Например: сделай в пользу работодателя" className="resize-none rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-ui outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" />
             <div className="flex flex-wrap gap-1.5">
               {quick.map((q) => (
                 <button key={q} type="button" onClick={() => { setInstruction(q); run(q); }} disabled={busy} className="rounded-full bg-surface-2 px-3 py-1.5 text-xs text-text-2 transition-colors hover:text-text disabled:opacity-50">{q}</button>
@@ -170,7 +170,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
             <Button type="submit" variant="ai" loading={busy} disabled={!instruction.trim()} className="mt-1"><Sparkles className="size-4" />Предложить правки</Button>
           </form>
 
-          {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+          {error && <p role="alert" className="rounded-xl bg-tag-coral px-3 py-2 text-sm text-tag-coral-fg">{error}</p>}
           {busy && (
             <div className="flex flex-col gap-2">
               <p role="status" className="flex items-center gap-2 text-sm text-text-2"><span className="thinking-dots" aria-hidden><i /><i /><i /></span>Готовлю правки</p>
@@ -185,19 +185,25 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                 const before = p.op !== "insert" ? plain(blocks.get(p.id)) : "";
                 return (
                   <article key={i} style={{ animationDelay: `${i * 70}ms` }} className={cn("animate-fade flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm transition-opacity", p.status === "pending" ? "border-line" : "border-transparent bg-surface-2/50 opacity-70")}
-                    onMouseEnter={() => document.getElementById(`blk-${p.op === "insert" ? p.after : p.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                    // A click on the card (not its buttons) shows the clause in the document;
+                    // it used to scroll on mere hover, which moved the page under the pointer.
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
+                      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                      document.getElementById(`blk-${p.op === "insert" ? p.after : p.id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+                    }}>
                     <div className="flex items-center justify-between">
-                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.op === "insert" && "bg-[#dcf3e9] text-[#1d7a57]", p.op === "replace" && "bg-[#e8ecff] text-[#3048c9]", p.op === "delete" && "bg-[#fde3df] text-[#b8392f]")}>
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.op === "insert" && "bg-tag-green text-tag-green-fg", p.op === "replace" && "bg-tag-blue text-tag-blue-fg", p.op === "delete" && "bg-tag-coral text-tag-coral-fg")}>
                         {p.op === "insert" ? "Новый пункт" : p.op === "replace" ? "Изменение" : "Удаление"}
                       </span>
                       {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "accepted" ? "Принято" : "Отклонено"}</span>}
                     </div>
                     <p className="font-serif leading-relaxed">
                       {p.op === "replace"
-                        ? wordDiff(before, p.text ?? "").map((d, j) => <span key={j} className={cn(d.type === "add" && "rounded bg-[#dcf3e9] text-[#14653f] dark:bg-[#15302a] dark:text-[#7fe0b6]", d.type === "del" && "rounded bg-[#fde3df] text-[#b8392f] line-through dark:bg-[#3a1f1d] dark:text-[#ff9d93]")}>{d.text}</span>)
+                        ? wordDiff(before, p.text ?? "").map((d, j) => <span key={j} className={cn(d.type === "add" && "rounded bg-tag-green text-tag-green-fg", d.type === "del" && "rounded bg-tag-coral text-tag-coral-fg line-through")}>{d.text}</span>)
                         : p.op === "delete"
-                          ? <span className="rounded bg-[#fde3df] text-[#b8392f] line-through dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{before}</span>
-                          : <span className="rounded bg-[#dcf3e9] text-[#14653f] dark:bg-[#15302a] dark:text-[#7fe0b6]">{p.text}</span>}
+                          ? <span className="rounded bg-tag-coral text-tag-coral-fg line-through">{before}</span>
+                          : <span className="rounded bg-tag-green text-tag-green-fg">{p.text}</span>}
                     </p>
                     {p.reason && <p className="text-xs leading-relaxed text-text-2">{p.reason}</p>}
                     {p.status === "pending" && (
@@ -213,7 +219,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
               {!!citations.length && (
                 <div className="flex flex-wrap gap-1.5">
                   {citations.map((c) => (
-                    <span key={c.ref} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", c.verified ? "bg-[#dcf3e9] text-[#1d7a57]" : "bg-[#fde3df] text-[#b8392f]")}>
+                    <span key={c.ref} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", c.verified ? "bg-tag-green text-tag-green-fg" : "bg-tag-coral text-tag-coral-fg")}>
                       {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}{c.ref}{!c.verified && ", не подтверждено"}
                     </span>
                   ))}

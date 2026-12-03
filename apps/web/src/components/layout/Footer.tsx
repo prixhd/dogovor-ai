@@ -50,7 +50,7 @@ export function Footer() {
         </nav>
       </div>
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-[1240px] flex-col gap-2 px-4 py-5 text-[13px] text-text-2 sm:flex-row sm:justify-between sm:px-6">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-2 px-4 py-5 text-caption text-text-2 sm:flex-row sm:justify-between sm:px-6">
           <span>© {new Date().getFullYear()} договор.ai</span>
         </div>
       </div>

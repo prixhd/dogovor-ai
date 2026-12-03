@@ -8,7 +8,7 @@ export function LegalDraft({ title, intro, sections }: { title: string; intro: s
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <h1 className="font-display text-4xl font-extrabold tracking-tight">{title}</h1>
-      <p role="note" className="mt-6 rounded-2xl border border-accent/30 bg-accent/5 p-4 text-[15px]">
+      <p role="note" className="mt-6 rounded-2xl border border-accent/30 bg-accent/5 p-4 text-ui">
         <b>Черновик.</b> Текст готовит юрист. До публикации окончательной редакции этот документ не действует; ниже кратко описано, как сервис обращается с данными сейчас.
       </p>
       <p className="mt-6 text-text-2">{intro}</p>

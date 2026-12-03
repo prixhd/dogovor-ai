@@ -88,7 +88,7 @@ export default function DocumentsPage() {
         }
       />
       <div className="flex flex-col gap-8 px-5 py-6 sm:px-8">
-        {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f]">{error} <button onClick={load} className="underline">Повторить</button></p>}
+        {error && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{error} <button onClick={load} className="underline">Повторить</button></p>}
         {docs === null && !error ? (
           <div className="flex flex-col gap-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-52 rounded-2xl" />)}</div><Skeleton className="h-72 rounded-2xl" /></div>
         ) : docs && docs.length === 0 ? (
@@ -101,10 +101,10 @@ export default function DocumentsPage() {
         ) : (
           <>
             <section aria-labelledby="recent">
-              <h2 id="recent" className="mb-4 text-[15px] font-semibold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
+              <h2 id="recent" className="mb-4 text-ui font-semibold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {docs!.slice(0, 4).map((d) => (
-                  <Link key={d.id} href={docHref(d)} className="group rounded-2xl border border-line bg-surface p-2 transition-all hover:-translate-y-0.5 hover:shadow-lift">
+                  <Link key={d.id} href={docHref(d)} className="group rounded-2xl border border-line bg-surface p-2 transition-[translate,box-shadow] hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="grid h-32 place-items-center rounded-xl bg-surface-2/70">
                       <div className={cn("relative h-16 w-20 rounded-lg bg-gradient-to-b shadow-soft transition-transform group-hover:-translate-y-1", folderTints[d.category] ?? folderTints.power)}>
                         <span className="absolute -top-2 left-0 h-4 w-9 rounded-t-md bg-inherit opacity-90" />
@@ -123,7 +123,7 @@ export default function DocumentsPage() {
 
             <section aria-labelledby="all" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="all" className="text-[15px] font-semibold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
+                <h2 id="all" className="text-ui font-semibold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
                 <div className="ml-auto flex h-10 items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
                   <Search className="size-4 text-text-2" />
                   <input aria-label="Поиск по документам" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск" className="w-40 bg-transparent text-sm outline-none" />

@@ -12,7 +12,7 @@ export function Topic({ id, title, kicker, children }: TopicProps) {
     <section id={id} aria-labelledby={`${id}-title`} className="topic">
       <div className="topic-head border-b border-line/70 bg-bg/85">
         <div className="topic-head-inner mx-auto flex max-w-[1240px] origin-left items-baseline gap-4 px-4 py-5 sm:gap-6 sm:px-6">
-          <h2 id={`${id}-title`} className="font-display text-2xl font-extrabold tracking-tight sm:text-[34px]">{title}</h2>
+          <h2 id={`${id}-title`} className="font-display text-2xl font-extrabold tracking-tight sm:text-4xl">{title}</h2>
           <span className="ml-auto hidden text-sm text-text-2 md:block">{kicker}</span>
         </div>
       </div>

@@ -63,7 +63,7 @@ export function PartyPanel({ template: t, data, setData }: Props) {
   return (
     <section aria-labelledby="cards-title" className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-soft">
       <header className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-xl bg-[#dcf3e9] text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]"><IdCard className="size-5" /></span>
+        <span className="grid size-10 place-items-center rounded-xl bg-tag-green text-tag-green-fg"><IdCard className="size-5" /></span>
         <div>
           <h2 id="cards-title" className="font-display text-lg font-bold">Заполнить по карточке</h2>
           <p className="text-sm text-text-2">Выберите сохранённые реквизиты для каждой стороны</p>
@@ -86,7 +86,7 @@ export function PartyPanel({ template: t, data, setData }: Props) {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {fit.map((p) => (
-                    <button key={p.id} onClick={() => apply(role, p)} className={cn("flex h-10 max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-colors", applied[role.id] === p.id ? "border-success bg-[#dcf3e9] text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]" : "border-line hover:border-text-2/40")}>
+                    <button key={p.id} onClick={() => apply(role, p)} className={cn("flex h-10 max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-colors", applied[role.id] === p.id ? "border-success bg-tag-green text-tag-green-fg" : "border-line hover:border-text-2/40")}>
                       {applied[role.id] === p.id && <Check className="size-4" />}
                       <span className="truncate">{p.title}</span>
                     </button>

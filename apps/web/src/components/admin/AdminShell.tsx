@@ -105,7 +105,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         {items.map((n) => {
           const active = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
           return (
-            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors", active ? "bg-surface font-semibold shadow-soft" : "text-text-2 hover:bg-surface/60 hover:text-text")}>
+            <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-ui transition-colors", active ? "bg-surface font-semibold shadow-soft" : "text-text-2 hover:bg-surface/60 hover:text-text")}>
               <n.icon className="size-[18px]" />
               {n.label}
             </Link>

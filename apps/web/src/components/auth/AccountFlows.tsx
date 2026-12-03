@@ -20,7 +20,7 @@ function Heading({ title, text }: { title: string; text: string }) {
 }
 
 function Alert({ text }: { text: string }) {
-  return text ? <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{text}</p> : null;
+  return text ? <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{text}</p> : null;
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Сеть недоступна. Попробуйте ещё раз.");
@@ -51,7 +51,7 @@ export function ForgotForm() {
 
   if (sent) {
     return (
-      <div className="flex animate-rise flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <MailCheck className="size-10 text-ai" aria-hidden />
         <Heading title="Проверьте почту" text={`Если адрес ${email.trim()} зарегистрирован, мы отправили на него ссылку для нового пароля. Она действует 1 час. Письмо может прийти через пару минут; загляните в «Спам».`} />
         <Link href="/login" className="text-sm font-medium text-accent-text hover:underline">Вернуться ко входу</Link>
@@ -59,7 +59,7 @@ export function ForgotForm() {
     );
   }
   return (
-    <form onSubmit={submit} className="flex animate-rise flex-col gap-6" noValidate>
+    <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <Heading title="Забыли пароль?" text="Укажите почту аккаунта: пришлём ссылку, чтобы задать новый пароль." />
       <Input label="Почта" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={fieldError} placeholder="you@example.ru" />
       <Alert text={error} />
@@ -113,7 +113,7 @@ export function ResetForm() {
 
   if (done) {
     return (
-      <div className="flex animate-rise flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
         <Heading title="Пароль изменён" text="Мы завершили все сеансы, в том числе на других устройствах. Войдите с новым паролем." />
         <Link href="/login" className="font-medium text-accent-text hover:underline">Войти</Link>
@@ -121,7 +121,7 @@ export function ResetForm() {
     );
   }
   return (
-    <form onSubmit={submit} className="flex animate-rise flex-col gap-6" noValidate>
+    <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <Heading title="Новый пароль" text="Придумайте пароль для входа на договор.ai." />
       <Input label="Новый пароль" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fieldError} hint="Не короче 8 символов" />
       <Alert text={token ? error : "В ссылке нет кода. Откройте ссылку из письма целиком или запросите новую."} />
@@ -155,7 +155,7 @@ export function VerifyEmail() {
 
   if (state === "done") {
     return (
-      <div className="flex animate-rise flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
         <Heading title="Почта подтверждена" text="Теперь документы можно скачивать в DOCX и PDF." />
         <Link href="/account" className="font-medium text-accent-text hover:underline">В кабинет</Link>
@@ -164,7 +164,7 @@ export function VerifyEmail() {
   }
   if (state === "failed") {
     return (
-      <div className="flex animate-rise flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа), уже использована или пришла для другого аккаунта." />
         <Alert text={error} />
         {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent-text hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
@@ -174,7 +174,7 @@ export function VerifyEmail() {
   if (loading) return <Heading title="Подтверждение почты" text="Секунду…" />;
   if (!user) {
     return (
-      <div className="flex animate-rise flex-col gap-6">
+      <div className="flex flex-col gap-6">
         <MailCheck className="size-10 text-ai" aria-hidden />
         <Heading title="Подтверждение почты" text="Войдите в аккаунт, на который пришло письмо, и подтвердите адрес." />
         <Link href={`/login?next=${encodeURIComponent(`/verify?token=${token}`)}`} className="font-medium text-accent-text hover:underline">Войти и подтвердить</Link>
@@ -182,7 +182,7 @@ export function VerifyEmail() {
     );
   }
   return (
-    <div className="flex animate-rise flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <MailCheck className="size-10 text-ai" aria-hidden />
       <Heading title="Подтверждение почты" text={`Подтвердите, что адрес ${user.email} ваш.`} />
       <Button size="lg" loading={state === "busy"} onClick={confirm}>Подтвердить почту</Button>

@@ -50,7 +50,7 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
           {kinds.map((k) => {
             const Icon = kindIcons[k];
             return (
-              <button type="button" role="radio" aria-checked={kind === k} key={k} onClick={() => setKind(k)} className={cn("flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-sm font-medium transition-colors", kind === k ? "border-accent bg-[#fde3df]/50 text-text dark:bg-[#3a1f1d]/50" : "border-line text-text-2 hover:border-text-2/40")}>
+              <button type="button" role="radio" aria-checked={kind === k} key={k} onClick={() => setKind(k)} className={cn("flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-sm font-medium transition-colors", kind === k ? "border-accent bg-tag-coral/50 text-text" : "border-line text-text-2 hover:border-text-2/40")}>
                 <Icon className="size-5" />
                 {kindLabels[k]}
               </button>
@@ -78,7 +78,7 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
           />
         ))}
       </div>
-      {message && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{message}</p>}
+      {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}
       <div className="flex justify-end gap-2 border-t border-line pt-4">
         <Button type="button" variant="ghost" onClick={onCancel}>Отмена</Button>
         <Button type="submit" loading={busy}>{initial ? "Сохранить" : "Создать карточку"}</Button>

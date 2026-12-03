@@ -72,7 +72,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
           <ChatThread items={items} onGrow={follow} />
         )}
       </div>
-      {error && <p role="alert" className="mx-4 mb-2 rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+      {error && <p role="alert" className="mx-4 mb-2 rounded-xl bg-tag-coral px-3 py-2 text-sm text-tag-coral-fg">{error}</p>}
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="flex items-end gap-2 border-t border-line p-3">
         <label htmlFor="chat-panel-input" className="sr-only">Вопрос ИИ</label>
         <textarea
@@ -83,7 +83,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
           rows={1}
           maxLength={1000}
           placeholder="Ваш вопрос"
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-surface px-4 py-2.5 text-[15px] outline-none focus:border-ai focus:ring-4 focus:ring-ai/15"
+          className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line-strong bg-surface px-4 py-2.5 text-ui outline-none focus:border-ai focus:ring-4 focus:ring-ai/15"
         />
         <button type="submit" disabled={busy || !input.trim()} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-ai-ink transition hover:brightness-110 disabled:opacity-40">
           <ArrowUp className="size-5" />

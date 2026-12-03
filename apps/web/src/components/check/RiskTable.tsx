@@ -26,7 +26,7 @@ export function RiskTable({ findings, blocks }: { findings: Finding[]; blocks: R
           <tbody>
             {findings.map((f, i) => (
               <tr key={i} className="align-top">
-                <Td className="py-3 align-top text-[13px] text-text-2">{quote(blocks[f.block] ?? "")}</Td>
+                <Td className="py-3 align-top text-caption text-text-2">{quote(blocks[f.block] ?? "")}</Td>
                 <Td className="py-3 align-top text-sm">{f.risk}</Td>
                 <Td className="py-3 align-top"><Tag tone={tone[f.severity]}>{severityLabel(f.severity)}</Tag></Td>
                 <Td className="py-3 align-top text-sm">{f.suggestion}</Td>
@@ -40,7 +40,7 @@ export function RiskTable({ findings, blocks }: { findings: Finding[]; blocks: R
         {findings.map((f, i) => (
           <li key={i} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
             <div className="flex flex-wrap items-center gap-2"><Tag tone={tone[f.severity]}>{severityLabel(f.severity)}</Tag><Norms f={f} /></div>
-            <p className="text-[13px] text-text-2">{quote(blocks[f.block] ?? "")}</p>
+            <p className="text-caption text-text-2">{quote(blocks[f.block] ?? "")}</p>
             <p className="text-sm font-medium">{f.risk}</p>
             <p className="text-sm">{f.suggestion}</p>
           </li>

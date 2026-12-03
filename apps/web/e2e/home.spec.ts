@@ -136,3 +136,28 @@ test("home: the rosettes don't weigh down the page", async ({ request }) => {
   expect(svg.status()).toBe(200);
   expect(svg.headers()["content-type"]).toBe("image/svg+xml");
 });
+
+// Phones: the menu closes by Escape and by a tap outside it, and only the
+// site header stays pinned (section headers scroll away).
+test("mobile: the menu closes by Escape or a tap outside; section headers don't pin", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    const toggle = page.getByRole("button", { name: "Меню" });
+    const menu = page.getByRole("navigation", { name: "Мобильное меню" });
+    await toggle.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    await expect(menu).toBeVisible();
+    await page.mouse.click(200, 700);
+    await expect(menu).toHaveCount(0);
+    const pos = await page.locator(".topic-head").first().evaluate((el) => getComputedStyle(el).position);
+    expect(pos).toBe("static");
+  } finally {
+    await ctx.close();
+  }
+});

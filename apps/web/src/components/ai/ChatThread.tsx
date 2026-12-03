@@ -46,7 +46,7 @@ function prefersReducedMotion(): boolean {
 /** «Думаю над ответом» with three breathing dots, until the first words. */
 function Thinking() {
   return (
-    <p className="flex items-center gap-2 py-1 text-[15px] text-text-2" data-testid="ai-thinking">
+    <p className="flex items-center gap-2 py-1 text-ui text-text-2" data-testid="ai-thinking">
       <span className="thinking-dots" aria-hidden><i /><i /><i /></span>
       Думаю над ответом
     </p>
@@ -105,7 +105,7 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
           <>
             {/* An answer that arrived now is read out once, whole, from the
                 sr-only copy; the visible text keeps changing and stays hidden. */}
-            <p data-testid="ai-answer" className="whitespace-pre-wrap text-[15px] leading-relaxed" aria-hidden={arrived || undefined}>
+            <p data-testid="ai-answer" className="whitespace-pre-wrap text-ui leading-relaxed" aria-hidden={arrived || undefined}>
               {text}
               {typing && <span className="typing-caret" aria-hidden />}
             </p>
@@ -120,7 +120,7 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
                 title={c.verified ? `${c.title}: есть в базе норм` : "Нормы нет в нашей базе: не подтверждено"}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold",
-                  c.verified ? "bg-[#dcf3e9] text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]" : "bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]",
+                  c.verified ? "bg-tag-green text-tag-green-fg" : "bg-tag-coral text-tag-coral-fg",
                 )}
               >
                 {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
@@ -144,7 +144,7 @@ export function ChatThread({ items, onGrow }: { items: ThreadItem[]; onGrow?: ()
     <div className="flex flex-col gap-4" aria-live="polite">
       {items.map((m, i) =>
         m.role === "user" ? (
-          <div key={i} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface-2 px-4 py-2.5 text-[15px] animate-fade">{m.content}</div>
+          <div key={i} className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface-2 px-4 py-2.5 text-ui animate-fade">{m.content}</div>
         ) : (
           <AssistantMessage key={i} m={m} items={items} i={i} onGrow={onGrow} />
         ),

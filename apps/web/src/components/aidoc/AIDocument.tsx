@@ -158,31 +158,31 @@ export function AIDocument({ id }: { id: string }) {
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               className="w-full min-w-0 truncate rounded-md bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
             />
-            <Tag tone="amber" className="h-5 px-2 text-[10px]">Составлено ИИ, юристом не проверено</Tag>
+            <Tag tone="amber" className="h-5 px-2 text-2xs">Составлено ИИ, юристом не проверено</Tag>
           </div>
           <Button size="sm" onClick={download} loading={busy}><Download className="size-4" />Скачать .docx</Button>
         </div>
       </div>
       <div className="mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <section aria-label="Документ" className="flex min-w-0 flex-col gap-4">
-          <div className="flex items-start gap-3 rounded-2xl border border-[#f3c66b]/60 bg-[#fbeccb]/50 px-4 py-3 text-[13px] leading-relaxed dark:bg-[#33280f]/40">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
+          <div className="flex items-start gap-3 rounded-2xl border border-tag-amber-fg/30 bg-tag-amber/50 px-4 py-3 text-caption leading-relaxed">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-tag-amber-fg" />
             <p>Документ составлен ИИ по вашему описанию и не проверен юристом. Проверьте условия и заполните пропуски «__________» перед подписанием.</p>
           </div>
           {saveFailed && (
-            <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">
+            <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">
               Последние изменения не сохранились.
               <button type="button" onClick={() => save({ title: title.trim() || savedTitle.current, edits })} className="font-semibold underline">Сохранить ещё раз</button>
             </p>
           )}
           {citations.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="Ссылки на нормы в документе">
+            <div className="flex flex-wrap items-center gap-1.5 text-caption" aria-label="Ссылки на нормы в документе">
               <span className="mr-1 text-text-2">Ссылки на нормы:</span>
               {citations.map((c) => (
                 <span
                   key={c.ref}
                   title={c.verified ? `${c.title}: есть в базе норм` : "Нормы нет в нашей базе: не подтверждено"}
-                  className={c.verified ? "inline-flex items-center gap-1 rounded-full bg-[#dcf3e9] px-2.5 py-1 font-semibold text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]" : "inline-flex items-center gap-1 rounded-full bg-[#fde3df] px-2.5 py-1 font-semibold text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]"}
+                  className={c.verified ? "inline-flex items-center gap-1 rounded-full bg-tag-green px-2.5 py-1 font-semibold text-tag-green-fg" : "inline-flex items-center gap-1 rounded-full bg-tag-coral px-2.5 py-1 font-semibold text-tag-coral-fg"}
                 >
                   {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
                   {c.ref}

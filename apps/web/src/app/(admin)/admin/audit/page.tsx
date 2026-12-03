@@ -36,7 +36,7 @@ function Audit() {
     <>
       <AdminPageHead title="Журнал действий" crumb="Журнал" />
       <div className="px-5 py-6 sm:px-8">
-        {error && <p role="alert" className="mb-4 rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f]">{error}</p>}
+        {error && <p role="alert" className="mb-4 rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{error}</p>}
         {!entries ? (
           <Skeleton className="h-72 rounded-2xl" />
         ) : entries.length === 0 && page === 1 ? (

@@ -29,7 +29,11 @@ const pairs: [string, string][] = [
   ["accent-ink", "accent"], ["accent-ink", "accent-hover"], ["accent-text", "bg"], ["accent-text", "surface"], ["accent-text", "surface-2"],
   ["ai-ink", "ai-strong"], ["ai-strong", "ai-soft"], ["ai-strong", "surface"],
   ["success-ink", "success"], ["danger-ink", "danger"], ["danger", "bg"], ["danger", "surface"], ["danger", "surface-2"],
+  ...(["coral", "blue", "green", "amber", "violet"].map((c) => [`tag-${c}-fg`, `tag-${c}`]) as [string, string][]),
 ];
+
+// Non-text: form field borders against the page and the field (WCAG 1.4.11, 3:1).
+const borders: [string, string][] = [["line-strong", "bg"], ["line-strong", "surface"]];
 
 describe.each([["светлая", ":root"], ["тёмная", '[data-theme="dark"]']])("контраст токенов: %s тема", (_, selector) => {
   const own = tokens(selector);
@@ -40,4 +44,5 @@ describe.each([["светлая", ":root"], ["тёмная", '[data-theme="dark"
     expect(t[bg], `нет токена --${bg}`).toBeDefined();
     expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
   });
+  it.each(borders)("рамка %s на %s ≥ 3:1", (fg, bg) => expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(3));
 });

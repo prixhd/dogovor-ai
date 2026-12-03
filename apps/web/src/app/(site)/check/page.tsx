@@ -12,7 +12,7 @@ export default function CheckPage() {
   return (
     <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:py-14">
       <div className="flex flex-col gap-5">
-        <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-[13px] font-medium text-ai-strong"><FileSearch className="size-4" />Проверка договора</span>
+        <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-caption font-medium text-ai-strong"><FileSearch className="size-4" />Проверка договора</span>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">Проверьте договор до подписания</h1>
         <p className="text-lg text-text-2">ИИ найдёт рискованные условия со ссылками на нормы ГК РФ и ТК РФ и предложит, как их исправить.</p>
         <ul className="flex flex-col gap-3 text-text-2">

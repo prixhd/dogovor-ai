@@ -81,7 +81,7 @@ function Settings() {
       <div className="flex max-w-2xl flex-col gap-4 px-5 py-6 sm:px-8">
         <section className="rounded-2xl border border-line p-5">
           <h2 className="font-semibold">Профиль</h2>
-          <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-2 text-[15px]">
+          <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-2 text-ui">
             <dt className="text-text-2">Имя</dt><dd>{user?.name || "не указано"}</dd>
             <dt className="text-text-2">Почта</dt><dd>{user?.email} {user && <span className="text-sm text-text-2">({user.emailVerified ? "подтверждена" : "не подтверждена"})</span>}</dd>
           </dl>

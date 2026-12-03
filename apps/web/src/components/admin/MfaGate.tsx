@@ -215,7 +215,7 @@ function BackupCodes({ codes, email, onDone }: { codes: string[]; email: string;
         <h1 className="font-display text-2xl font-bold">Сохраните резервные коды</h1>
         <p className="mt-2 text-text-2">Они понадобятся, если телефон потеряется. Каждый код работает один раз. Больше мы их не покажем.</p>
       </div>
-      <ul data-testid="mfa-backup-codes" className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-2 p-4 font-mono text-[15px]">
+      <ul data-testid="mfa-backup-codes" className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-2 p-4 font-mono text-ui">
         {codes.map((c) => <li key={c}>{formatBackupCode(c)}</li>)}
       </ul>
       <div className="flex flex-wrap gap-2">

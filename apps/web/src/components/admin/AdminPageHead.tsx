@@ -3,7 +3,7 @@ import { Shield } from "lucide-react";
 export function AdminPageHead({ title, crumb, actions }: { title: string; crumb: string; actions?: React.ReactNode }) {
   return (
     <>
-      <nav aria-label="Хлебные крошки" className="flex h-16 items-center gap-2 border-b border-line px-5 text-[15px] sm:px-8">
+      <nav aria-label="Хлебные крошки" className="flex h-16 items-center gap-2 border-b border-line px-5 text-ui sm:px-8">
         <Shield className="size-4 text-text-2" />
         <span className="font-medium">Админка</span>
         <span className="text-text-2" aria-hidden>•</span>

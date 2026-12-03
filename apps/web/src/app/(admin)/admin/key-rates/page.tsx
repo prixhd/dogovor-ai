@@ -73,8 +73,8 @@ function KeyRates() {
           }}
           className="flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-surface p-4"
         >
-          <label className="flex flex-col gap-1 text-sm font-medium">Действует с<input type="date" required min="2016-08-01" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 rounded-xl border border-line bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
-          <label className="flex flex-col gap-1 text-sm font-medium">Ставка, % годовых<input inputMode="decimal" required placeholder="16,5" value={rate} onChange={(e) => setRate(e.target.value)} className="h-10 w-32 rounded-xl border border-line bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
+          <label className="flex flex-col gap-1 text-sm font-medium">Действует с<input type="date" required min="2016-08-01" value={from} onChange={(e) => setFrom(e.target.value)} className="h-10 rounded-xl border border-line-strong bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
+          <label className="flex flex-col gap-1 text-sm font-medium">Ставка, % годовых<input inputMode="decimal" required placeholder="16,5" value={rate} onChange={(e) => setRate(e.target.value)} className="h-10 w-32 rounded-xl border border-line-strong bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
           <Button type="submit" size="sm" loading={busy} disabled={!from || !rate}><Plus className="size-4" />Сохранить ставку</Button>
         </form>
         {!data ? (

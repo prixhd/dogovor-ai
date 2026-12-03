@@ -130,7 +130,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           </div>
         </div>
         {quota && (
-          <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", out ? "bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]" : "bg-ai-soft text-ai-strong")} data-testid="ai-quota">
+          <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", out ? "bg-tag-coral text-tag-coral-fg" : "bg-ai-soft text-ai-strong")} data-testid="ai-quota">
             Осталось {quota.remaining} из {quota.limit} бесплатных вопросов
           </span>
         )}
@@ -140,7 +140,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           <div className="flex h-full flex-col justify-end gap-2">
             <p className="mb-2 text-sm text-text-2">Попробуйте спросить:</p>
             {examples.map((e) => (
-              <button key={e} onClick={() => send(e)} disabled={busy || out} className="self-start rounded-2xl border border-line px-4 py-2.5 text-left text-[15px] transition-colors hover:border-ai/60 hover:bg-ai-soft disabled:opacity-50">
+              <button key={e} onClick={() => send(e)} disabled={busy || out} className="self-start rounded-2xl border border-line px-4 py-2.5 text-left text-ui transition-colors hover:border-ai/60 hover:bg-ai-soft disabled:opacity-50">
                 {e}
               </button>
             ))}
@@ -149,7 +149,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           <ChatThread items={items} onGrow={follow} />
         )}
       </div>
-      {error && <p role="alert" className="mx-5 mb-2 rounded-xl px-3 py-2 text-sm bg-[#fde3df] text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+      {error && <p role="alert" className="mx-5 mb-2 rounded-xl px-3 py-2 text-sm bg-tag-coral text-tag-coral-fg">{error}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -174,7 +174,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           maxLength={1000}
           disabled={out}
           placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Опишите ситуацию или задайте вопрос"}
-          className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-surface-2 px-4 py-2.5 text-[15px] text-text outline-none placeholder:text-text-2 focus:ring-2 focus:ring-ai/40"
+          className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-surface-2 px-4 py-2.5 text-ui text-text outline-none placeholder:text-text-2 focus:ring-2 focus:ring-ai/40"
         />
         <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-surface transition hover:brightness-110 disabled:opacity-40">
           <ArrowUp className="size-5" />

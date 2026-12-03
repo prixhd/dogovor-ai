@@ -74,7 +74,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(function Sourc
   }));
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line text-[13px]" data-testid="source-editor">
+    <div className="overflow-hidden rounded-xl border border-line text-caption" data-testid="source-editor">
       <CodeMirror
         ref={cm}
         value={value}

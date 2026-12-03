@@ -158,7 +158,7 @@ export function CheckResult({ id }: { id: string }) {
           <Link href="/account" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2" aria-label="В кабинет"><ArrowLeft className="size-4" /></Link>
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-display text-base font-bold sm:text-lg">{doc.title}</h1>
-            <Tag tone="amber" className="h-5 px-2 text-[10px]">Проверено ИИ, юристом не проверено</Tag>
+            <Tag tone="amber" className="h-5 px-2 text-2xs">Проверено ИИ, юристом не проверено</Tag>
           </div>
           <Button size="sm" variant="secondary" onClick={() => get("table")} loading={busy === "table"}><Table2 className="size-4" />Скачать таблицу</Button>
           <Button size="sm" onClick={() => get("contract")} loading={busy === "contract"}><Download className="size-4" />Скачать договор с правками</Button>
@@ -172,7 +172,7 @@ export function CheckResult({ id }: { id: string }) {
           <Tag tone="gray">Низкий: {counts.low}</Tag>
         </div>
         {saveFailed && (
-          <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">
+          <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">
             Последние решения не сохранились.
             <button type="button" onClick={() => persist(edits, decisions)} className="font-semibold underline">Сохранить ещё раз</button>
           </p>

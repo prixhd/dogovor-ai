@@ -184,7 +184,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="sr-only" htmlFor="version-select">Версия</label>
-          <select id="version-select" value={selected} onChange={(e) => selectVersion(Number(e.target.value))} className="h-9 rounded-lg border border-line bg-surface px-2 text-sm">
+          <select id="version-select" value={selected} onChange={(e) => selectVersion(Number(e.target.value))} className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-sm">
             {info.versions.map((v) => (
               <option key={v.version} value={v.version}>
                 Версия {v.version}{v.version === info.publishedVersion ? " (на сайте)" : ""}{v.version === latest ? " (последняя)" : ""}
@@ -203,7 +203,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
       </div>
       {readOnly && <p className="border-b border-line bg-surface-2/60 px-8 py-2 text-sm text-text-2">Это старая версия, только для просмотра. Правки делаются в последней версии.</p>}
       {metaError && (
-        <p role="alert" className="border-b border-line bg-[#fbeccb]/60 px-8 py-2 text-sm text-[#8a5a00] dark:bg-[#33280f] dark:text-[#f3c66b]">
+        <p role="alert" className="border-b border-line bg-tag-amber/60 px-8 py-2 text-sm text-tag-amber-fg">
           Описание шаблона не удалось разобрать, поэтому весь текст открыт во вкладке «Текст шаблона». Исправьте ошибку по подсказке внизу.
         </p>
       )}
@@ -223,7 +223,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
               {!readOnly && (
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="sr-only" htmlFor="insert-field">Вставить поле</label>
-                  <select id="insert-field" value="" onChange={(e) => e.target.value && editor.current?.insert(fieldSnippet(e.target.value))} className="h-9 rounded-lg border border-line bg-surface px-2 text-sm">
+                  <select id="insert-field" value="" onChange={(e) => e.target.value && editor.current?.insert(fieldSnippet(e.target.value))} className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-sm">
                     <option value="">Вставить поле…</option>
                     {fields.map((f) => <option key={f} value={f}>{f}</option>)}
                   </select>
@@ -257,7 +257,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
                   </Button>
                   <details className="relative ml-auto text-sm">
                     <summary className="cursor-pointer text-ai-strong hover:underline">Подсказка</summary>
-                    <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 text-[13px] leading-relaxed shadow-lift">
+                    <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 text-caption leading-relaxed shadow-lift">
                       <p><code>{"{{поле}}"}</code> — подставить значение поля.</p>
                       <p><code>{"{{сумма|money}}"}</code> — сумма прописью; <code>|date</code> — дата словами.</p>
                       <p><code>{"{{#if поле}}…{{/if}}"}</code> — текст только если поле заполнено.</p>

@@ -55,7 +55,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   const isLogin = mode === "login";
   return (
-    <div className="flex animate-rise flex-col gap-7">
+    <div className="flex flex-col gap-7">
       <div>
         <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{isLogin ? "С возвращением" : "Создайте аккаунт"}</h1>
         <p className="mt-2 text-text-2">{isLogin ? "Войдите, чтобы скачивать и хранить документы." : "Бесплатно. Документы и карточки сторон будут в вашем кабинете."}</p>
@@ -92,10 +92,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 Принимаю <Link href="/legal/terms" target="_blank" className="text-accent-text hover:underline">пользовательское соглашение</Link> и даю согласие на обработку персональных данных по <Link href="/legal/privacy" target="_blank" className="text-accent-text hover:underline">политике</Link>
               </span>
             </label>
-            {errors.consent && <p id="consent-error" className="text-[13px] text-danger">{errors.consent}</p>}
+            {errors.consent && <p id="consent-error" className="text-caption text-danger">{errors.consent}</p>}
           </div>
         )}
-        {message && <p role="alert" className="rounded-xl bg-[#fde3df] px-4 py-3 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{message}</p>}
+        {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}
         <Button type="submit" size="lg" loading={busy} className="mt-1">{isLogin ? "Войти" : "Зарегистрироваться"}</Button>
       </form>
       <p className="text-center text-sm text-text-2">

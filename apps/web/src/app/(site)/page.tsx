@@ -37,7 +37,7 @@ export default async function Home() {
         {/* The one decorative element: a faint guilloché, as on official papers. */}
         <Guilloche className="pointer-events-none absolute right-2 top-6 -z-10 hidden w-[440px] text-accent opacity-[0.14] lg:block dark:opacity-[0.11]" />
         <div className="flex max-w-3xl flex-col gap-5">
-          <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[60px]">
+          <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
             Юридические документы по российскому праву
           </h1>
           <p className="max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
@@ -117,9 +117,9 @@ export default async function Home() {
             );
           })}
         </div>
-        <div className="mt-6 flex items-start gap-4 rounded-3xl border border-[#f3c66b]/50 bg-[#fbeccb]/50 p-6 dark:bg-[#33280f]/40">
-          <Scale className="mt-0.5 size-6 shrink-0 text-[#8a5a00] dark:text-[#f3c66b]" />
-          <p className="text-[15px] leading-relaxed">
+        <div className="mt-6 flex items-start gap-4 rounded-3xl border border-tag-amber-fg/25 bg-tag-amber/50 p-6">
+          <Scale className="mt-0.5 size-6 shrink-0 text-tag-amber-fg" />
+          <p className="text-ui leading-relaxed">
             <b>Сервис не заменяет юриста.</b> Документы составлены по тексту законов и типовой практике. Для важных сделок покажите готовый документ специалисту.
           </p>
         </div>
@@ -138,12 +138,9 @@ export default async function Home() {
           ))}
         </div>
         <div className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
-          {/* The rosette of the first screen again, in the text colour and very pale. */}
-          <Guilloche className="pointer-events-none absolute -right-28 -top-36 -z-10 w-[380px] opacity-[0.13]" />
-          <Guilloche className="pointer-events-none absolute -bottom-40 -left-28 -z-10 w-[380px] opacity-[0.13]" />
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
-          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-transform hover:scale-[1.02]">
+          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-colors hover:bg-[#14151a]/90">
             Выбрать документ
           </Link>
         </div>

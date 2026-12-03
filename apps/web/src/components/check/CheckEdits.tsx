@@ -41,13 +41,13 @@ export function CheckEdits({ findings, decisions, sheet, highlight, onFocus, onD
               <p className="text-sm font-medium">{f.risk}</p>
               <p className="text-sm text-text-2">{f.suggestion}</p>
               {op && op.op !== "delete" && f.text && (
-                <p className="rounded-xl bg-[#dcf3e9]/60 px-3 py-2 text-[13px] dark:bg-[#15302a]/60">
+                <p className="rounded-xl bg-tag-green/60 px-3 py-2 text-caption">
                   <span className="font-semibold">{op.op === "insert" ? "Новый пункт: " : "Новая редакция: "}</span>
                   {f.text}
                 </p>
               )}
-              {op?.op === "delete" && <p className="text-[13px] text-text-2">Предлагается удалить этот пункт.</p>}
-              {op && !d && blocked.has(i) && <p className="text-[13px] text-text-2">Этот пункт уже изменён другой принятой правкой. Отмените её, чтобы принять эту.</p>}
+              {op?.op === "delete" && <p className="text-caption text-text-2">Предлагается удалить этот пункт.</p>}
+              {op && !d && blocked.has(i) && <p className="text-caption text-text-2">Этот пункт уже изменён другой принятой правкой. Отмените её, чтобы принять эту.</p>}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {op && !d && !blocked.has(i) && (
                   <Button size="sm" variant="secondary" onClick={() => onDecide(i, "accepted")} aria-label={`Принять правку: ${name}`}><Check className="size-4" />Принять</Button>
@@ -56,12 +56,12 @@ export function CheckEdits({ findings, decisions, sheet, highlight, onFocus, onD
                   <Button size="sm" variant="ghost" onClick={() => onDecide(i, "rejected")} aria-label={`Отклонить правку: ${name}`}><X className="size-4" />Отклонить</Button>
                 )}
                 {d === "accepted" && op && (
-                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-[13px] text-text-2 hover:text-text" aria-label={`Отменить правку: ${name}`}><Undo2 className="size-3.5" />Отменить</button>
+                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-caption text-text-2 hover:text-text" aria-label={`Отменить правку: ${name}`}><Undo2 className="size-3.5" />Отменить</button>
                 )}
                 {d === "rejected" && (
-                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-[13px] text-text-2 hover:text-text" aria-label={`Вернуть к рассмотрению: ${name}`}><RotateCcw className="size-3.5" />Вернуть к рассмотрению</button>
+                  <button type="button" onClick={() => onDecide(i, null)} className="flex items-center gap-1.5 text-caption text-text-2 hover:text-text" aria-label={`Вернуть к рассмотрению: ${name}`}><RotateCcw className="size-3.5" />Вернуть к рассмотрению</button>
                 )}
-                <button type="button" onClick={() => onFocus(i, true)} className="ml-auto flex items-center gap-1.5 text-[13px] text-ai-strong hover:underline" aria-label={`Показать в договоре: ${name}`}><Crosshair className="size-3.5" />Показать</button>
+                <button type="button" onClick={() => onFocus(i, true)} className="ml-auto flex items-center gap-1.5 text-caption text-ai-strong hover:underline" aria-label={`Показать в договоре: ${name}`}><Crosshair className="size-3.5" />Показать</button>
               </div>
             </article>
           );

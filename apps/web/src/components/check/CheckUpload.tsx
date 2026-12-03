@@ -79,7 +79,7 @@ export function CheckUpload() {
       >
         <Upload className="size-7 text-text-2" aria-hidden />
         <span className="font-semibold">Перетащите договор или выберите файл</span>
-        <span className="text-[13px] text-text-2">DOCX, PDF или TXT, до 10 МБ</span>
+        <span className="text-caption text-text-2">DOCX, PDF или TXT, до 10 МБ</span>
         <input id="check-file" ref={input} type="file" accept=".docx,.pdf,.txt" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
       </label>
       {file && (
@@ -100,7 +100,7 @@ export function CheckUpload() {
           </button>
         </div>
       )}
-      {error && <p role="alert" className="rounded-xl bg-[#fde3df] px-3 py-2 text-sm text-[#b8392f] dark:bg-[#3a1f1d] dark:text-[#ff9d93]">{error}</p>}
+      {error && <p role="alert" className="rounded-xl bg-tag-coral px-3 py-2 text-sm text-tag-coral-fg">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ai" onClick={submit} loading={busy} disabled={!file}><FileSearch className="size-4" />{busy ? "Проверяю договор…" : "Проверить договор"}</Button>
         <span className="text-xs text-text-2" aria-live="polite">{busy ? "Проверяю договор, обычно это занимает до минуты" : "Стоит 5 вопросов из дневного лимита"}</span>

@@ -103,7 +103,7 @@ export function ClauseHint({ text, label }: { text: string; label: string }) {
           onPointerLeave={onMouseLeave}
           // Keep focus on the button when the user clicks inside the tooltip.
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute inset-x-0 top-full z-20 mt-1 block rounded-xl border border-[#d9defa] bg-[#f4f6ff] px-3.5 py-2.5 text-left text-[13px] font-normal leading-relaxed text-[#1f2a5c] shadow-lg [font-family:var(--font-inter)]"
+          className="absolute inset-x-0 top-full z-20 mt-1 block rounded-xl border border-[#d9defa] bg-[#f4f6ff] px-3.5 py-2.5 text-left text-caption font-normal leading-relaxed text-[#1f2a5c] shadow-lg [font-family:var(--font-inter)]"
         >
           {text.replace(/\s+/g, " ").trim()}
         </span>

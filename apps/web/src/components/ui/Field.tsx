@@ -3,7 +3,7 @@ import { useId } from "react";
 import { cn } from "@/lib/cn";
 
 const control =
-  "w-full rounded-xl border border-line bg-surface px-4 text-[15px] text-text placeholder:text-text-2 transition-colors hover:border-text-2/40 focus:border-ai focus:outline-none focus:ring-4 focus:ring-ai/15 aria-invalid:border-danger aria-invalid:focus:ring-danger/15";
+  "w-full rounded-xl border border-line-strong bg-surface px-4 text-ui text-text placeholder:text-text-2 transition-colors hover:border-text-2/40 focus:border-ai focus:outline-none focus:ring-4 focus:ring-ai/15 aria-invalid:border-danger aria-invalid:focus:ring-danger/15";
 
 type FieldShellProps = { label?: string; hint?: string; error?: string; children: (id: string, describedBy?: string) => ReactNode; className?: string; required?: boolean };
 
@@ -20,7 +20,7 @@ export function FieldShell({ label, hint, error, children, className, required }
       )}
       {children(id, descId)}
       {(error || hint) && (
-        <p id={descId} className={cn("text-[13px]", error ? "text-danger" : "text-text-2")}>
+        <p id={descId} className={cn("text-caption", error ? "text-danger" : "text-text-2")}>
           {error || hint}
         </p>
       )}
@@ -83,8 +83,8 @@ export function Toggle({ checked, onChange, label, hint }: ToggleProps) {
         <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
       </button>
       <span className="flex flex-col">
-        <span className="text-[15px] font-medium">{label}</span>
-        {hint && <span className="text-[13px] text-text-2">{hint}</span>}
+        <span className="text-ui font-medium">{label}</span>
+        {hint && <span className="text-caption text-text-2">{hint}</span>}
       </span>
     </label>
   );

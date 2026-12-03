@@ -53,7 +53,7 @@ export function DutyCalculator() {
             <p className="text-sm text-text-2">Госпошлина</p>
             <p className="font-display text-4xl font-extrabold tabular-nums">{result.duty.toLocaleString("ru-RU")} ₽</p>
             <p className="text-sm text-text-2">{result.formula}</p>
-            <p className="self-start rounded-full bg-[#dcf3e9] px-2.5 py-1 text-xs font-semibold text-[#1d7a57] dark:bg-[#15302a] dark:text-[#7fe0b6]">{result.article}</p>
+            <p className="self-start rounded-full bg-tag-green px-2.5 py-1 text-xs font-semibold text-tag-green-fg">{result.article}</p>
           </>
         ) : (
           <p className="text-text-2">Введите цену иска, чтобы посчитать пошлину.</p>

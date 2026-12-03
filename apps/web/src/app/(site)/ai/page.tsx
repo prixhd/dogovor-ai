@@ -20,7 +20,7 @@ export default async function AIPage({ searchParams }: Props) {
   return (
     <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:py-14">
       <div className="order-2 flex flex-col gap-5 lg:order-1">
-        <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-[13px] font-medium text-ai-strong"><Sparkles className="size-4" />ИИ-помощник</span>
+        <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-caption font-medium text-ai-strong"><Sparkles className="size-4" />ИИ-помощник</span>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">Помощь с документом</h1>
         <p className="text-lg text-text-2">Опишите ситуацию: ИИ подберёт подходящий документ из каталога, заполнит анкету по вашим данным и объяснит, на какие статьи закона он опирается.</p>
         <ul className="flex flex-col gap-3 text-text-2">
