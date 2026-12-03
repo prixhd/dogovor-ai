@@ -12,7 +12,7 @@ const variants: Record<Variant, string> = {
   primary: "bg-accent text-accent-ink hover:bg-accent-hover shadow-[0_6px_20px_color-mix(in_srgb,var(--accent)_30%,transparent)]",
   secondary: "bg-surface text-text border border-line hover:bg-surface-2",
   ghost: "text-text hover:bg-surface-2",
-  ai: "bg-ai-strong text-surface hover:brightness-110 shadow-[0_6px_20px_color-mix(in_srgb,var(--ai)_30%,transparent)]",
+  ai: "bg-ai-strong text-ai-ink hover:brightness-110 shadow-[0_6px_20px_color-mix(in_srgb,var(--ai)_30%,transparent)]",
   danger: "bg-danger text-danger-ink hover:brightness-110",
 };
 

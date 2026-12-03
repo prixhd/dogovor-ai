@@ -137,7 +137,7 @@ export default async function Home() {
             </details>
           ))}
         </div>
-        <div className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-accent-ink">
+        <div className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
           {/* The rosette of the first screen again, in the text colour and very pale. */}
           <Guilloche className="pointer-events-none absolute -right-28 -top-36 -z-10 w-[380px] opacity-[0.13]" />
           <Guilloche className="pointer-events-none absolute -bottom-40 -left-28 -z-10 w-[380px] opacity-[0.13]" />

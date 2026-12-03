@@ -9,9 +9,11 @@
   --surface-2: #efebe1;
   --line: #e2dcce;
   --text: #14151a;
-  --text-2: #6b6f78;
+  /* 5:1 even on surface-2 (badges, chips, table heads). */
+  --text-2: #5f636c;
   --accent: #ef5b50;
-  --accent-hover: #dd4a40;
+  /* Lighter on hover: the button text is dark (4.5:1 needs a light fill). */
+  --accent-hover: #f26a60;
   /* Text on accent fills: dark, since white on the coral is only 3.3:1. */
   --accent-ink: #14151a;
   /* Accent-colored text (links, labels): the coral itself is 3:1 on the page. */
@@ -209,7 +211,7 @@ html { scroll-behavior: smooth; }
 .article-body > * + * { margin-top: 1em; }
 .article-body h2 { margin-top: 1.8em; font-family: var(--font-manrope), sans-serif; font-size: 1.5em; font-weight: 800; line-height: 1.25; scroll-margin-top: 96px; }
 .article-body h3 { margin-top: 1.4em; font-family: var(--font-manrope), sans-serif; font-size: 1.2em; font-weight: 700; scroll-margin-top: 96px; }
-.article-body a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.article-body a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .article-body ul { list-style: disc; padding-left: 1.4em; }
 .article-body ol { list-style: decimal; padding-left: 1.4em; }
 .article-body li + li { margin-top: 0.3em; }

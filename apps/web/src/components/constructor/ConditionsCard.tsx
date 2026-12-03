@@ -34,7 +34,7 @@ export function ConditionsCard({ onInsert, onSubmit, canInsert, aiBusy }: { onIn
         maxLength={MAX}
         rows={3}
         placeholder="Например: предоплата 30%, остаток в течение 5 дней после поставки"
-        className="resize-none rounded-xl border border-line bg-bg px-3.5 py-2.5 text-[15px] outline-none [field-sizing:content] placeholder:text-text-2/80 focus:border-ai focus:ring-4 focus:ring-ai/15"
+        className="resize-none rounded-xl border border-line bg-bg px-3.5 py-2.5 text-[15px] outline-none [field-sizing:content] placeholder:text-text-2 focus:border-ai focus:ring-4 focus:ring-ai/15"
       />
       <div className="flex flex-wrap gap-2">
         {canInsert && (

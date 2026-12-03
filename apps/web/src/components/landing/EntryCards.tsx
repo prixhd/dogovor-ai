@@ -31,7 +31,7 @@ export function HeroAsk({ count }: { count: number }) {
           rows={1}
           maxLength={1000}
           placeholder="Например: покупатель не оплатил поставку на 250 000 ₽, срок давно прошёл"
-          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[16px] leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2/80 max-sm:min-h-[72px]"
+          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[16px] leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2 max-sm:min-h-[72px]"
         />
         <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
           <Sparkles className="size-4" aria-hidden />Подобрать документ

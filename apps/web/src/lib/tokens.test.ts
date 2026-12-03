@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
 
 function tokens(selector: string): Record<string, string> {
-  const block = css.slice(css.indexOf(`${selector} {`)).split("}")[0];
+  const at = css.indexOf(`${selector} {`);
+  if (at < 0) throw new Error(`globals.css: no ${selector} block`);
+  const block = css.slice(at).split("}")[0];
   return Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }
 
@@ -23,13 +25,16 @@ const contrast = (a: string, b: string) => {
 // [text, background]: every pair the components use for text.
 const pairs: [string, string][] = [
   ["text", "bg"], ["text", "surface"], ["text-2", "bg"], ["text-2", "surface"],
-  ["accent-ink", "accent"], ["accent-text", "bg"], ["accent-text", "surface"],
+  ["text-2", "surface-2"],
+  ["accent-ink", "accent"], ["accent-ink", "accent-hover"], ["accent-text", "bg"], ["accent-text", "surface"], ["accent-text", "surface-2"],
   ["ai-ink", "ai-strong"], ["ai-strong", "ai-soft"], ["ai-strong", "surface"],
-  ["success-ink", "success"], ["danger-ink", "danger"], ["danger", "bg"], ["danger", "surface"],
+  ["success-ink", "success"], ["danger-ink", "danger"], ["danger", "bg"], ["danger", "surface"], ["danger", "surface-2"],
 ];
 
 describe.each([["светлая", ":root"], ["тёмная", '[data-theme="dark"]']])("контраст токенов: %s тема", (_, selector) => {
-  const t = { ...tokens(":root"), ...tokens(selector) };
+  const own = tokens(selector);
+  const t = { ...tokens(":root"), ...own };
+  it("блок темы найден и задаёт цвета", () => expect(Object.keys(own).length).toBeGreaterThan(10));
   it.each(pairs)("%s на %s ≥ 4.5:1", (fg, bg) => {
     expect(t[fg], `нет токена --${fg}`).toBeDefined();
     expect(t[bg], `нет токена --${bg}`).toBeDefined();

@@ -3,7 +3,7 @@ import { useId } from "react";
 import { cn } from "@/lib/cn";
 
 const control =
-  "w-full rounded-xl border border-line bg-surface px-4 text-[15px] text-text placeholder:text-text-2/70 transition-colors hover:border-text-2/40 focus:border-ai focus:outline-none focus:ring-4 focus:ring-ai/15 aria-invalid:border-danger aria-invalid:focus:ring-danger/15";
+  "w-full rounded-xl border border-line bg-surface px-4 text-[15px] text-text placeholder:text-text-2 transition-colors hover:border-text-2/40 focus:border-ai focus:outline-none focus:ring-4 focus:ring-ai/15 aria-invalid:border-danger aria-invalid:focus:ring-danger/15";
 
 type FieldShellProps = { label?: string; hint?: string; error?: string; children: (id: string, describedBy?: string) => ReactNode; className?: string; required?: boolean };
 
