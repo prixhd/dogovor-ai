@@ -21,7 +21,7 @@ export const config = {
   // Pages only: the API proxy, static chunks and images keep their own headers.
   matcher: [
     {
-      source: "/((?!api/|_next/static|_next/image|icon.svg$|og\\.png$|robots.txt|sitemap.xml).*)",
+      source: "/((?!api/|_next/static|_next/image|icon.svg$|og\\.png$|guilloche\\.svg$|robots.txt|sitemap.xml).*)",
       // Client-router prefetches fetch RSC payloads, not HTML documents. A
       // browser <link rel=prefetch> fetches HTML and must get the CSP.
       missing: [{ type: "header", key: "next-router-prefetch" }],

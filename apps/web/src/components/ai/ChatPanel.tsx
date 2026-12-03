@@ -85,7 +85,7 @@ export function ChatPanel({ document, examples = [], className, onQuota }: Props
           placeholder="Ваш вопрос"
           className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-surface px-4 py-2.5 text-[15px] outline-none focus:border-ai focus:ring-4 focus:ring-ai/15"
         />
-        <button type="submit" disabled={busy || !input.trim()} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai text-white transition hover:brightness-110 disabled:opacity-40">
+        <button type="submit" disabled={busy || !input.trim()} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-ai-ink transition hover:brightness-110 disabled:opacity-40">
           <ArrowUp className="size-5" />
         </button>
       </form>

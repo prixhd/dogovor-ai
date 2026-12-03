@@ -65,7 +65,7 @@ function Articles() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <Td><Link href={`/admin/articles/${r.id}`} className="font-medium hover:text-accent">{r.title}</Link><span className="block text-xs text-text-2">/articles/{r.slug}</span></Td>
+                  <Td><Link href={`/admin/articles/${r.id}`} className="font-medium hover:text-accent-text">{r.title}</Link><span className="block text-xs text-text-2">/articles/{r.slug}</span></Td>
                   <Td><Tag tone={r.status === "published" ? "green" : "gray"}>{r.status === "published" ? "Опубликована" : "Черновик"}</Tag></Td>
                   <Td className="hidden text-sm text-text-2 md:table-cell">{r.publishedAt ? fmt.format(new Date(r.publishedAt)) : "—"}</Td>
                   <Td className="hidden text-sm text-text-2 md:table-cell">{fmt.format(new Date(r.updatedAt))}</Td>

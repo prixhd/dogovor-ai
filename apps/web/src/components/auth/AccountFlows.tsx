@@ -54,7 +54,7 @@ export function ForgotForm() {
       <div className="flex animate-rise flex-col gap-6">
         <MailCheck className="size-10 text-ai" aria-hidden />
         <Heading title="Проверьте почту" text={`Если адрес ${email.trim()} зарегистрирован, мы отправили на него ссылку для нового пароля. Она действует 1 час. Письмо может прийти через пару минут; загляните в «Спам».`} />
-        <Link href="/login" className="text-sm font-medium text-accent hover:underline">Вернуться ко входу</Link>
+        <Link href="/login" className="text-sm font-medium text-accent-text hover:underline">Вернуться ко входу</Link>
       </div>
     );
   }
@@ -116,7 +116,7 @@ export function ResetForm() {
       <div className="flex animate-rise flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
         <Heading title="Пароль изменён" text="Мы завершили все сеансы, в том числе на других устройствах. Войдите с новым паролем." />
-        <Link href="/login" className="font-medium text-accent hover:underline">Войти</Link>
+        <Link href="/login" className="font-medium text-accent-text hover:underline">Войти</Link>
       </div>
     );
   }
@@ -158,7 +158,7 @@ export function VerifyEmail() {
       <div className="flex animate-rise flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
         <Heading title="Почта подтверждена" text="Теперь документы можно скачивать в DOCX и PDF." />
-        <Link href="/account" className="font-medium text-accent hover:underline">В кабинет</Link>
+        <Link href="/account" className="font-medium text-accent-text hover:underline">В кабинет</Link>
       </div>
     );
   }
@@ -167,7 +167,7 @@ export function VerifyEmail() {
       <div className="flex animate-rise flex-col gap-6">
         <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа), уже использована или пришла для другого аккаунта." />
         <Alert text={error} />
-        {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
+        {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent-text hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
       </div>
     );
   }
@@ -177,7 +177,7 @@ export function VerifyEmail() {
       <div className="flex animate-rise flex-col gap-6">
         <MailCheck className="size-10 text-ai" aria-hidden />
         <Heading title="Подтверждение почты" text="Войдите в аккаунт, на который пришло письмо, и подтвердите адрес." />
-        <Link href={`/login?next=${encodeURIComponent(`/verify?token=${token}`)}`} className="font-medium text-accent hover:underline">Войти и подтвердить</Link>
+        <Link href={`/login?next=${encodeURIComponent(`/verify?token=${token}`)}`} className="font-medium text-accent-text hover:underline">Войти и подтвердить</Link>
       </div>
     );
   }

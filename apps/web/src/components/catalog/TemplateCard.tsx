@@ -42,7 +42,7 @@ export function TemplateCard({ t, layout = "grid" }: { t: TemplateSummary; layou
         {cat && <Tag tone={cat.tone}>{cat.label}</Tag>}
       </div>
       <div className="flex flex-1 flex-col gap-2 border-t border-line pt-4">
-        <h3 className="font-serif text-[19px] font-bold leading-snug group-hover:text-accent">{t.title}</h3>
+        <h3 className="font-serif text-[19px] font-bold leading-snug group-hover:text-accent-text">{t.title}</h3>
         <p className="line-clamp-3 text-sm leading-relaxed text-text-2">{t.description}</p>
       </div>
       <div className="flex items-center gap-4 text-[13px] text-text-2">

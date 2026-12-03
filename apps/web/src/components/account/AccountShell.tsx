@@ -61,7 +61,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-3 rounded-2xl bg-surface p-3 shadow-soft">
           {user ? (
             <>
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-[#ff9d6e] font-bold text-white">{(user.name || user.email)[0]?.toUpperCase()}</span>
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-[#ff9d6e] font-bold text-accent-ink">{(user.name || user.email)[0]?.toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{user.name || "Без имени"}</p>
                 <p className="truncate text-xs text-text-2">{user.email}</p>

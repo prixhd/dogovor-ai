@@ -12,13 +12,19 @@
   --text-2: #6b6f78;
   --accent: #ef5b50;
   --accent-hover: #dd4a40;
-  --accent-ink: #ffffff;
+  /* Text on accent fills: dark, since white on the coral is only 3.3:1. */
+  --accent-ink: #14151a;
+  /* Accent-colored text (links, labels): the coral itself is 3:1 on the page. */
+  --accent-text: #b8392f;
   --ai: #4f6bff;
   --ai-soft: #e8ecff;
   /* AI color for text and filled buttons: 5.7:1 on white (WCAG AA for small text). */
   --ai-strong: #3a56e8;
-  --success: #2fa67a;
-  --danger: #d94b4b;
+  --ai-ink: #ffffff;
+  --success: #1a7a56;
+  --success-ink: #ffffff;
+  --danger: #c03a3a;
+  --danger-ink: #ffffff;
   --shadow: 0 8px 30px rgba(20, 21, 26, 0.06);
   --shadow-lg: 0 24px 60px rgba(20, 21, 26, 0.1);
   --ink-block: #111216;
@@ -37,11 +43,16 @@
   --accent: #ff7a6e;
   --accent-hover: #ff8f85;
   --accent-ink: #14151a;
+  --accent-text: #ff7a6e;
   --ai: #8fa2ff;
   --ai-soft: #1d2340;
   --ai-strong: #8fa2ff;
+  /* The dark theme's fills are light: text on them is dark. */
+  --ai-ink: #14151a;
   --success: #5fd3a0;
+  --success-ink: #14151a;
   --danger: #ff6b6b;
+  --danger-ink: #14151a;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
   --ink-block: #08090b;
@@ -59,11 +70,15 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
   --color-ai: var(--ai);
   --color-ai-soft: var(--ai-soft);
   --color-ai-strong: var(--ai-strong);
+  --color-ai-ink: var(--ai-ink);
   --color-success: var(--success);
+  --color-success-ink: var(--success-ink);
   --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
   --color-ink-block: var(--ink-block);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: var(--font-manrope), var(--font-inter), system-ui, sans-serif;

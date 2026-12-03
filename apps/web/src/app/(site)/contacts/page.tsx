@@ -23,7 +23,7 @@ export default function ContactsPage() {
         {contacts.map((c) => (
           <div key={c.label} className="flex flex-wrap items-baseline justify-between gap-2 px-6 py-5">
             <dt className="text-text-2">{c.label}</dt>
-            <dd><a href={c.href} className="text-lg font-semibold hover:text-accent">{c.value}</a></dd>
+            <dd><a href={c.href} className="text-lg font-semibold hover:text-accent-text">{c.value}</a></dd>
           </div>
         ))}
       </dl>

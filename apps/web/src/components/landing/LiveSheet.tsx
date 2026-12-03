@@ -66,7 +66,7 @@ export function LiveSheet() {
       </div>
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1 text-sm text-text-2">
         <span>Поправьте подсвеченное: так работает конструктор.</span>
-        <Link href="/c/trudovoy-dogovor" className="font-medium text-accent hover:underline">Открыть трудовой договор</Link>
+        <Link href="/c/trudovoy-dogovor" className="font-medium text-accent-text hover:underline">Открыть трудовой договор</Link>
       </figcaption>
     </figure>
   );

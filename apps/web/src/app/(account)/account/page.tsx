@@ -145,7 +145,7 @@ export default function DocumentsPage() {
                     {list.map((d) => (
                       <tr key={d.id} className={cn("transition-colors hover:bg-surface-2/40", selected.has(d.id) && "bg-surface-2/40")}>
                         <Td><Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} /></Td>
-                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent">{d.title}</Link></Td>
+                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent-text">{d.title}</Link></Td>
                         <Td className="hidden md:table-cell">{categories[d.category] ? <Tag tone={categories[d.category].tone}>{d.templateTitle}</Tag> : d.templateTitle}</Td>
                         <Td className="whitespace-nowrap text-text-2">{fmt.format(new Date(d.updatedAt))}</Td>
                         <Td className="relative">
@@ -167,7 +167,7 @@ export default function DocumentsPage() {
                   {list.map((d) => (
                     <div key={d.id} className="flex flex-col gap-3 rounded-2xl border border-line p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <Link href={docHref(d)} className="font-semibold hover:text-accent">{d.title}</Link>
+                        <Link href={docHref(d)} className="font-semibold hover:text-accent-text">{d.title}</Link>
                         <Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
                       </div>
                       <p className="text-sm text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>

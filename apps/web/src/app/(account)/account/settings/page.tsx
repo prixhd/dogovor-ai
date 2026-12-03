@@ -124,7 +124,7 @@ function Settings() {
           ) : needReauth ? (
             <div className="flex flex-col gap-2">
               <p role="alert" className="text-sm text-danger">{error}</p>
-              <a href={yandexReauth} className="font-medium text-accent hover:underline">Войти через Яндекс ещё раз</a>
+              <a href={yandexReauth} className="font-medium text-accent-text hover:underline">Войти через Яндекс ещё раз</a>
             </div>
           ) : (
             <>

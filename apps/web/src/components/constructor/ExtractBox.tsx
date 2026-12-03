@@ -54,7 +54,7 @@ export function ExtractBox({ template: t, setData }: { template: Template; setDa
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium">
         <ClipboardPaste className="size-4 text-ai" />
         Вставить реквизиты текстом
-        <span className="rounded-full bg-ai-soft px-2 py-0.5 text-[11px] font-semibold text-ai">ИИ</span>
+        <span className="rounded-full bg-ai-soft px-2 py-0.5 text-[11px] font-semibold text-ai-strong">ИИ</span>
         <ChevronDown className={cn("ml-auto size-4 transition-transform", open && "rotate-180")} />
       </button>
       {open && (

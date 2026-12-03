@@ -39,7 +39,7 @@ export function HeroAsk({ count }: { count: number }) {
       </form>
       <p className="px-1 text-sm text-text-2">
         Знаете, какой документ нужен?{" "}
-        <Link href="/catalog" className="font-medium text-accent hover:underline">
+        <Link href="/catalog" className="font-medium text-accent-text hover:underline">
           {count ? `Каталог: ${count} ${plural(count, "документ", "документа", "документов")}` : "Каталог документов"}
         </Link>
       </p>

@@ -87,7 +87,7 @@ function TemplatesList() {
             <tbody>
               {list.map((r) => (
                 <tr key={r.slug} className="hover:bg-surface-2/40">
-                  <Td><Link href={`/admin/templates/${r.slug}`} className="font-medium hover:text-accent">{r.title || r.slug}</Link></Td>
+                  <Td><Link href={`/admin/templates/${r.slug}`} className="font-medium hover:text-accent-text">{r.title || r.slug}</Link></Td>
                   <Td className="hidden font-mono text-xs text-text-2 md:table-cell">{r.slug}</Td>
                   <Td className="whitespace-nowrap">{r.publishedVersion ? `версия ${r.publishedVersion}` : <span className="text-text-2">не опубликован</span>}</Td>
                   <Td className="whitespace-nowrap">{r.latestVersion} <Tag tone={statusLabels[r.latestStatus].tone}>{statusLabels[r.latestStatus].label}</Tag></Td>

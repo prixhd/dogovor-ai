@@ -13,7 +13,7 @@ const variants: Record<Variant, string> = {
   secondary: "bg-surface text-text border border-line hover:bg-surface-2",
   ghost: "text-text hover:bg-surface-2",
   ai: "bg-ai-strong text-surface hover:brightness-110 shadow-[0_6px_20px_color-mix(in_srgb,var(--ai)_30%,transparent)]",
-  danger: "bg-danger text-white hover:brightness-110",
+  danger: "bg-danger text-danger-ink hover:brightness-110",
 };
 
 const sizes: Record<Size, string> = {

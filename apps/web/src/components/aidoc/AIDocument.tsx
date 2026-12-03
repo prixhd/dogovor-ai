@@ -195,7 +195,7 @@ export function AIDocument({ id }: { id: string }) {
             {sheet ? (
               <DocSheet doc={sheet} highlight={highlight} />
             ) : previewFailed ? (
-              <p role="alert" className="py-16 text-center text-text-2">Лист не загрузился. <button type="button" onClick={loadPreview} className="font-semibold text-accent underline">Повторить</button></p>
+              <p role="alert" className="py-16 text-center text-text-2">Лист не загрузился. <button type="button" onClick={loadPreview} className="font-semibold text-accent-text underline">Повторить</button></p>
             ) : (
               <Skeleton className="h-[60vh]" />
             )}

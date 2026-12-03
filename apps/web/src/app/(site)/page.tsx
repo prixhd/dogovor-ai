@@ -55,7 +55,7 @@ export default async function Home() {
             <h2 id="popular-title" className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Популярные документы</h2>
             <p className="mt-2 text-text-2">Самое нужное: от трудового договора до доверенности.</p>
           </div>
-          <Link href="/catalog" className="hidden font-medium text-accent hover:underline sm:block">Весь каталог</Link>
+          <Link href="/catalog" className="hidden font-medium text-accent-text hover:underline sm:block">Весь каталог</Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.length

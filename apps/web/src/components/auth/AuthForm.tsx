@@ -89,7 +89,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             <label className="flex items-start gap-3 text-sm leading-snug">
               <Checkbox className="mt-0.5 shrink-0" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent || undefined} aria-describedby={errors.consent ? "consent-error" : undefined} />
               <span>
-                Принимаю <Link href="/legal/terms" target="_blank" className="text-accent hover:underline">пользовательское соглашение</Link> и даю согласие на обработку персональных данных по <Link href="/legal/privacy" target="_blank" className="text-accent hover:underline">политике</Link>
+                Принимаю <Link href="/legal/terms" target="_blank" className="text-accent-text hover:underline">пользовательское соглашение</Link> и даю согласие на обработку персональных данных по <Link href="/legal/privacy" target="_blank" className="text-accent-text hover:underline">политике</Link>
               </span>
             </label>
             {errors.consent && <p id="consent-error" className="text-[13px] text-danger">{errors.consent}</p>}
@@ -100,7 +100,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </form>
       <p className="text-center text-sm text-text-2">
         {isLogin ? "Нет аккаунта? " : "Уже есть аккаунт? "}
-        <Link href={`/${isLogin ? "register" : "login"}${params.get("next") ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-accent hover:underline">
+        <Link href={`/${isLogin ? "register" : "login"}${params.get("next") ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-accent-text hover:underline">
           {isLogin ? "Зарегистрироваться" : "Войти"}
         </Link>
       </p>

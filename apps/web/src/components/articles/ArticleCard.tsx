@@ -16,7 +16,7 @@ export function ArticleCard({ a }: { a: Card }) {
       )}
       <div className="flex flex-1 flex-col gap-2 p-5">
         {a.publishedAt && <p className="text-xs text-text-2">{fmt.format(new Date(a.publishedAt))}</p>}
-        <h2 className="font-display text-lg font-bold leading-snug group-hover:text-accent">{a.title}</h2>
+        <h2 className="font-display text-lg font-bold leading-snug group-hover:text-accent-text">{a.title}</h2>
         <p className="line-clamp-3 text-sm text-text-2">{a.description}</p>
         {a.tags.length > 0 && <p className="mt-auto pt-2 text-xs text-text-2">{a.tags.map((t) => `#${t}`).join(" ")}</p>}
       </div>

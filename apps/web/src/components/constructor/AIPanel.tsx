@@ -138,12 +138,12 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
             <Link href="/ai" className="text-xs text-ai-strong hover:underline">Открыть полную версию</Link>
           </div>
         </div>
-        {quota && <span className="rounded-full bg-ai-soft px-2.5 py-1 text-xs font-semibold text-ai" data-testid="ai-quota">Осталось {quota.remaining} из {quota.limit}</span>}
+        {quota && <span className="rounded-full bg-ai-soft px-2.5 py-1 text-xs font-semibold text-ai-strong" data-testid="ai-quota">Осталось {quota.remaining} из {quota.limit}</span>}
       </div>
       <div role="tablist" className="relative flex gap-1 border-b border-line p-1.5">
         <Glider className="rounded-xl bg-ai-soft" />
         {([["edit", "Доработать", Wand2], ["chat", "Спросить", MessageSquare]] as const).map(([k, l, Icon]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium transition-colors", tab === k ? "text-ai" : "text-text-2 hover:text-text")}><Icon className="size-4" />{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-medium transition-colors", tab === k ? "text-ai-strong" : "text-text-2 hover:text-text")}><Icon className="size-4" />{l}</button>
         ))}
       </div>
 

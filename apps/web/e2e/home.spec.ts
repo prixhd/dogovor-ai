@@ -126,3 +126,13 @@ test("header: the full menu fits 1280px when signed in", async ({ page }) => {
   });
   expect(fits).toBe(true);
 });
+
+// The guilloché rosettes are one cached SVG painted through a CSS mask, not
+// ~170 KB of inline SVG each in the page and its RSC payload.
+test("home: the rosettes don't weigh down the page", async ({ request }) => {
+  const html = await (await request.get("/")).text();
+  expect(html.length).toBeLessThan(500_000);
+  const svg = await request.get("/guilloche.svg");
+  expect(svg.status()).toBe(200);
+  expect(svg.headers()["content-type"]).toBe("image/svg+xml");
+});

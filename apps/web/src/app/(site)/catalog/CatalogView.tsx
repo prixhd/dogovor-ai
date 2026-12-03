@@ -92,7 +92,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
           <p className="max-w-md break-words text-text-2">{q.trim() ? <>Шаблона «{q.trim()}» пока нет. </> : null}Попробуйте другое слово или опишите задачу ИИ-помощнику: он подскажет, какой документ нужен.</p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link href={aiDraftHref(q)} className="font-medium text-ai-strong hover:underline">Спросить ИИ</Link>
-            <button onClick={() => { setQ(""); setCat(""); }} className="font-medium text-accent hover:underline">Сбросить фильтры</button>
+            <button onClick={() => { setQ(""); setCat(""); }} className="font-medium text-accent-text hover:underline">Сбросить фильтры</button>
           </div>
         </div>
       ) : view === "grid" ? (

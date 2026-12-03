@@ -256,7 +256,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
                     <HelpCircle className="size-4" />Добавить пояснение
                   </Button>
                   <details className="relative ml-auto text-sm">
-                    <summary className="cursor-pointer text-ai hover:underline">Подсказка</summary>
+                    <summary className="cursor-pointer text-ai-strong hover:underline">Подсказка</summary>
                     <div className="absolute right-0 z-20 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 text-[13px] leading-relaxed shadow-lift">
                       <p><code>{"{{поле}}"}</code> — подставить значение поля.</p>
                       <p><code>{"{{сумма|money}}"}</code> — сумма прописью; <code>|date</code> — дата словами.</p>

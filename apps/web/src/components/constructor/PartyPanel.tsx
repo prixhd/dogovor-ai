@@ -73,7 +73,7 @@ export function PartyPanel({ template: t, data, setData }: Props) {
         <Skeleton className="h-24" />
       ) : !user ? (
         <div className="rounded-xl bg-surface-2/70 p-4 text-sm">
-          Карточки хранятся в кабинете. <Link href={`/login?next=/c/${t.slug}?mode=cards`} className="font-medium text-accent hover:underline">Войдите</Link>, чтобы подставлять реквизиты в один клик.
+          Карточки хранятся в кабинете. <Link href={`/login?next=/c/${t.slug}?mode=cards`} className="font-medium text-accent-text hover:underline">Войдите</Link>, чтобы подставлять реквизиты в один клик.
         </div>
       ) : (
         t.roles.map((role) => {

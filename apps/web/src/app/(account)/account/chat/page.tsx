@@ -12,7 +12,7 @@ export default function ChatPage() {
   }, []);
   return (
     <div className="flex h-[calc(100dvh-24px)] flex-col max-lg:h-[calc(100dvh-64px)]">
-      <PageHead crumbs={["Кабинет", "ИИ-чат"]} title="Помощь с документом" actions={quota && <span className="rounded-full bg-ai-soft px-3 py-1 text-xs font-semibold text-ai">Осталось сегодня: {quota.remaining} из {quota.limit}</span>} />
+      <PageHead crumbs={["Кабинет", "ИИ-чат"]} title="Помощь с документом" actions={quota && <span className="rounded-full bg-ai-soft px-3 py-1 text-xs font-semibold text-ai-strong">Осталось сегодня: {quota.remaining} из {quota.limit}</span>} />
       <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         <ChatPanel className="flex-1" onQuota={setQuota} examples={["Сколько дней отпуска положено по закону?", "Нужна ли нотариальная доверенность на продажу квартиры?", "Можно ли расторгнуть договор аренды досрочно?"]} />
       </div>

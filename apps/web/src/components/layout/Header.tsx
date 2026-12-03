@@ -23,7 +23,7 @@ export function Header({ articles = false, contacts = false }: { articles?: bool
         <Logo />
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Главное меню">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} className={cn("whitespace-nowrap rounded-full px-2.5 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text", isActiveSection(n.href, path) && "text-accent")}>
+            <Link key={n.href} href={n.href} className={cn("whitespace-nowrap rounded-full px-2.5 py-2 text-[15px] font-medium text-text-2 transition-colors hover:text-text", isActiveSection(n.href, path) && "text-accent-text")}>
               {n.label}
             </Link>
           ))}
@@ -51,7 +51,7 @@ export function Header({ articles = false, contacts = false }: { articles?: bool
             {nav.map((n) => (
               <Link key={n.href} href={n.href} onClick={() => setOpen(false)} className="border-b border-line py-3 text-base font-medium">{n.label}</Link>
             ))}
-            <Link href={user ? "/account" : "/login"} onClick={() => setOpen(false)} className="py-3 text-base font-medium text-accent">
+            <Link href={user ? "/account" : "/login"} onClick={() => setOpen(false)} className="py-3 text-base font-medium text-accent-text">
               {user ? "Личный кабинет" : "Войти"}
             </Link>
           </nav>

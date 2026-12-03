@@ -179,7 +179,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             </div>
           </div>
           <div role="tablist" aria-label="Режим" className="relative order-3 flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 xl:order-none xl:w-auto">
-            <Glider className={cn("rounded-full", mode === "ai" ? "bg-ai" : "bg-text")} />
+            <Glider className={cn("rounded-full", mode === "ai" ? "bg-ai-strong" : "bg-text")} />
             {modes.map((m) => (
               <button
                 key={m.id}
@@ -188,7 +188,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
                 onClick={() => setMode(m.id)}
                 className={cn(
                   "relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors xl:flex-none",
-                  mode === m.id ? (m.id === "ai" ? "text-white" : "text-bg") : "text-text-2 hover:text-text",
+                  mode === m.id ? (m.id === "ai" ? "text-ai-ink" : "text-bg") : "text-text-2 hover:text-text",
                 )}
               >
                 <m.icon className="size-4 shrink-0" />
@@ -222,7 +222,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               const done = progress[i] === 1;
               return (
                 <button key={s.id} onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors", i === step ? "bg-surface-2 font-semibold" : "text-text-2 hover:bg-surface-2/60 hover:text-text")}>
-                  <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", done ? "bg-success text-white" : i === step ? "bg-accent text-accent-ink" : "bg-surface-2 text-text-2")}>
+                  <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", done ? "bg-success text-success-ink" : i === step ? "bg-accent text-accent-ink" : "bg-surface-2 text-text-2")}>
                     {done ? <Check className="size-3.5" /> : i + 1}
                   </span>
                   <span className="flex-1">{s.title}</span>
@@ -233,7 +233,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           </nav>
           <section aria-labelledby="step-title" className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 shadow-soft sm:p-6">
             <header>
-              <p className="text-sm font-semibold text-accent">Шаг {step + 1} из {t.steps.length}</p>
+              <p className="text-sm font-semibold text-accent-text">Шаг {step + 1} из {t.steps.length}</p>
               <h2 id="step-title" className="mt-1 font-display text-xl font-bold">{cur.title}</h2>
               {cur.hint && <p className="mt-1 text-sm text-text-2">{cur.hint}</p>}
             </header>

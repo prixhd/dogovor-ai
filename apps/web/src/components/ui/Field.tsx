@@ -15,7 +15,7 @@ export function FieldShell({ label, hint, error, children, className, required }
       {label && (
         <label htmlFor={id} className="text-sm font-medium text-text">
           {label}
-          {required && <span className="text-accent"> *</span>}
+          {required && <span className="text-accent-text"> *</span>}
         </label>
       )}
       {children(id, descId)}
