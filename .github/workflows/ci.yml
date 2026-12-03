@@ -34,6 +34,8 @@ jobs:
         run: cd apps/web && npm audit --audit-level=high
       - name: production build
         run: cd apps/web && npx next build
+      - name: render modes (private pages dynamic, public pages cached)
+        run: cd apps/web && npm run check:render
   security:
     runs-on: ubuntu-latest
     steps:

@@ -12,6 +12,22 @@ notify() {
   TELEGRAM_BOT_TOKEN=$(envval TELEGRAM_BOT_TOKEN) TELEGRAM_CHAT_ID=$(envval TELEGRAM_CHAT_ID) infra/ops/notify.sh "$1" || true
 }
 
+# Cached public pages were first rendered during the build, without the API
+# (empty catalog). The first request after start serves that copy and starts a
+# regeneration with live data; the second, a moment later, gets it. Done here
+# so visitors don't see the build copy. A failure only warns: the pages refresh
+# on their own within a minute anyway.
+warm_cache() {
+  local domain path
+  domain=$(envval DOMAIN)
+  [ -n "$domain" ] || { echo "warm-up skipped: no DOMAIN in .env" >&2; return 0; }
+  for path in / /catalog /tariffs /contacts; do
+    curl -fsS -o /dev/null --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain$path" || true
+    sleep 2
+    curl -fsS -o /dev/null --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain$path" || echo "warm-up: $path did not answer" >&2
+  done
+}
+
 # Which commit: the one CI checked (argument, or "deploy <sha>" from the
 # restricted CI key), else the current origin/main (manual run).
 want=${1:-}
@@ -37,6 +53,7 @@ git reset --quiet --hard "$next"
 echo "deploying ${next:0:7} (was ${prev:0:7})"
 if compose up -d --build --wait --wait-timeout 300; then
   docker image prune -f >/dev/null
+  warm_cache
   echo "deployed ${next:0:7}"
   notify "🚀 Выложена версия ${next:0:7} договор.ai"
   exit 0

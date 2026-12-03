@@ -61,7 +61,19 @@ services:
   web:
     build:
       context: ../apps/web
-      args: { API_INTERNAL_URL: "http://api:8080", NEXT_PUBLIC_ARTICLES: "${NEXT_PUBLIC_ARTICLES:-}" }
+      # Cached public pages are first rendered during the build: they get the
+      # same address and site information as the running site.
+      args:
+        API_INTERNAL_URL: "http://api:8080"
+        NEXT_PUBLIC_ARTICLES: "${NEXT_PUBLIC_ARTICLES:-}"
+        APP_URL: "https://${DOMAIN}"
+        CONTACT_EMAIL: "${CONTACT_EMAIL:-}"
+        CONTACT_PHONE: "${CONTACT_PHONE:-}"
+        CONTACT_TELEGRAM: "${CONTACT_TELEGRAM:-}"
+        LEGAL_NAME: "${LEGAL_NAME:-}"
+        LEGAL_INN: "${LEGAL_INN:-}"
+        LEGAL_OGRN: "${LEGAL_OGRN:-}"
+        LEGAL_ADDRESS: "${LEGAL_ADDRESS:-}"
     environment:
       API_INTERNAL_URL: http://api:8080
       APP_URL: https://${DOMAIN}
