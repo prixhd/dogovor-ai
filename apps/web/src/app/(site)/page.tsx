@@ -140,7 +140,7 @@ export default async function Home() {
         <div className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
-          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-colors hover:bg-[#14151a]/90">
+          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-colors hover:bg-[#2c2e36]">
             Выбрать документ
           </Link>
         </div>

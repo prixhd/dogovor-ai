@@ -18,7 +18,7 @@ export const tagTones = {
 export type TagTone = keyof typeof tagTones;
 
 export function Tag({ tone = "gray", className, ...rest }: ComponentProps<"span"> & { tone?: TagTone }) {
-  return <span className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold tracking-wide", tagTones[tone], className)} {...rest} />;
+  return <span className={cn("inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold tracking-wide", tagTones[tone], className)} {...rest} />;
 }
 
 export function Skeleton({ className }: { className?: string }) {

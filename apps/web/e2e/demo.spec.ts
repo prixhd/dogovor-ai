@@ -68,6 +68,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await ai.getByRole("button", { name: "В пользу: работодатель" }).click();
   await ai.getByRole("button", { name: "Сделай договор в пользу моей стороны" }).click();
   await expect(ai.getByText("Новый пункт").first()).toBeVisible();
+  // Each proposal has an explicit way to its clause (no scroll on hover or card click).
+  await ai.getByRole("button", { name: "Показать в документе" }).first().click();
   await ai.getByRole("button", { name: /Принять все/ }).click();
   await expect(sheet).toContainText("коммерческую тайну");
 

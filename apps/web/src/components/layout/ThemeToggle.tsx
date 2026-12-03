@@ -7,6 +7,15 @@ export function ThemeToggle() {
   const [dark, setDark] = useState(false);
   useEffect(() => {
     setDark(document.documentElement.dataset.theme === "dark");
+    // Until the person picks a theme, follow the device when it switches.
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const follow = (e: MediaQueryListEvent) => {
+      if (savedTheme()) return;
+      document.documentElement.dataset.theme = e.matches ? "dark" : "light";
+      setDark(e.matches);
+    };
+    mq.addEventListener("change", follow);
+    return () => mq.removeEventListener("change", follow);
   }, []);
   const toggle = () => {
     const next = !dark;
@@ -25,5 +34,14 @@ export function ThemeToggle() {
   );
 }
 
-/** Inline script that applies the saved theme before first paint. */
-export const themeScript = `try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}`;
+function savedTheme(): string | null {
+  try {
+    return localStorage.getItem("theme");
+  } catch {
+    return null;
+  }
+}
+
+/** Inline script that sets the theme before first paint: the one the person
+ * picked, otherwise the device's light/dark setting. */
+export const themeScript = `try{var t=localStorage.getItem('theme');if(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.dataset.theme=t}catch(e){}`;

@@ -140,8 +140,9 @@ html {
   scroll-padding-top: 88px;
 }
 
-h1,
-h2 {
+/* Interface headings only: a document's headings keep the layout it will print with. */
+h1:not(.doc-sheet *),
+h2:not(.doc-sheet *) {
   text-wrap: balance;
 }
 
@@ -200,11 +201,14 @@ body {
   z-index: 5;
   backdrop-filter: blur(10px);
 }
-@supports (animation-timeline: view()) {
-  .topic-head-inner {
-    animation: topic-pin linear both;
-    animation-timeline: --topic;
-    animation-range: exit 30% exit 90%;
+/* Desktop only: on phones the header isn't pinned, so the fade has nothing to explain. */
+@media (min-width: 768px) {
+  @supports (animation-timeline: view()) {
+    .topic-head-inner {
+      animation: topic-pin linear both;
+      animation-timeline: --topic;
+      animation-range: exit 30% exit 90%;
+    }
   }
 }
 @keyframes topic-pin {
@@ -246,7 +250,7 @@ html { scroll-behavior: smooth; }
 
 /* Phones: only the site header stays pinned (two pinned bars ate ~136px). */
 @media (max-width: 767px) {
-  .topic-head { position: static; }
+  .topic-head { position: static; backdrop-filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -255,7 +259,7 @@ html { scroll-behavior: smooth; }
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  .topic-head { position: static; }
+  .topic-head { position: static; backdrop-filter: none; }
 }
 
 /* Article text rendered from Markdown on the server. */

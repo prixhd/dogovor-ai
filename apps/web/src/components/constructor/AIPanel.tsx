@@ -42,6 +42,12 @@ function plain(b?: RenderedBlock) {
 }
 
 /** Mode C: AI chat about norms + AI editor with accept/reject diff. */
+/** Scrolls the document to the clause a proposal touches (instantly under reduced motion). */
+function showClause(id?: string) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(`blk-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+}
+
 export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled, onBusyChange }: Props) {
   const [tab, setTab] = useState<"edit" | "chat">("edit");
   const [side, setSide] = useState<string>("neutral");
@@ -185,18 +191,18 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                 const before = p.op !== "insert" ? plain(blocks.get(p.id)) : "";
                 return (
                   <article key={i} style={{ animationDelay: `${i * 70}ms` }} className={cn("animate-fade flex flex-col gap-2.5 rounded-xl border p-3.5 text-sm transition-opacity", p.status === "pending" ? "border-line" : "border-transparent bg-surface-2/50 opacity-70")}
-                    // A click on the card (not its buttons) shows the clause in the document;
-                    // it used to scroll on mere hover, which moved the page under the pointer.
-                    onClick={(e) => {
-                      if ((e.target as HTMLElement).closest("button, a, input, textarea")) return;
-                      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                      document.getElementById(`blk-${p.op === "insert" ? p.after : p.id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-                    }}>
+>
                     <div className="flex items-center justify-between">
                       <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.op === "insert" && "bg-tag-green text-tag-green-fg", p.op === "replace" && "bg-tag-blue text-tag-blue-fg", p.op === "delete" && "bg-tag-coral text-tag-coral-fg")}>
                         {p.op === "insert" ? "Новый пункт" : p.op === "replace" ? "Изменение" : "Удаление"}
                       </span>
-                      {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "accepted" ? "Принято" : "Отклонено"}</span>}
+                      <span className="flex items-center gap-3">
+                        {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "accepted" ? "Принято" : "Отклонено"}</span>}
+                        {/* An explicit control (keyboard-reachable) instead of scrolling on hover or card click. */}
+                        <button type="button" onClick={() => showClause(p.op === "insert" ? p.after : p.id)} className="text-xs font-medium text-ai-strong underline-offset-4 hover:underline">
+                          Показать в документе
+                        </button>
+                      </span>
                     </div>
                     <p className="font-serif leading-relaxed">
                       {p.op === "replace"

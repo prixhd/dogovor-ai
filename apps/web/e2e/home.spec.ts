@@ -161,3 +161,19 @@ test("mobile: the menu closes by Escape or a tap outside; section headers don't 
     await ctx.close();
   }
 });
+
+// First visit follows the device's light/dark setting; a theme the person
+// picked with the toggle wins over it.
+test("theme: follows the system until the person picks one", async ({ browser }) => {
+  const ctx = await browser.newContext({ colorScheme: "dark" });
+  const page = await ctx.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Светлая тема" }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  } finally {
+    await ctx.close();
+  }
+});
