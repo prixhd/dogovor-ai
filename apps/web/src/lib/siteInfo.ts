@@ -31,9 +31,10 @@ export function legalRows(env: Env): { label: string; value: string }[] {
   return rows.map(([label, key]) => ({ label, value: val(env, key) || "будет указано" }));
 }
 
-/** The articles section is off until the owner turns it back on. */
+/** The articles section is on (the client kept it, 03.12) unless the owner
+ *  turns it off with NEXT_PUBLIC_ARTICLES=0. */
 export function articlesEnabled(env: Env = { NEXT_PUBLIC_ARTICLES: process.env.NEXT_PUBLIC_ARTICLES }): boolean {
-  return val(env, "NEXT_PUBLIC_ARTICLES") === "1";
+  return !["0", "false"].includes(val(env, "NEXT_PUBLIC_ARTICLES").toLowerCase());
 }
 
 /** Contacts and requisites of this deployment (server side). */

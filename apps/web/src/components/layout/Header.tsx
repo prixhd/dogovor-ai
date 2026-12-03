@@ -9,11 +9,11 @@ import { ThemeToggle } from "./ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { contactsSection, isActiveSection, siteSections } from "@/lib/sections";
+import { headerNav, isActiveSection } from "@/lib/sections";
 
-/** Site header; `contacts` adds the contacts page once contacts are set. */
-export function Header({ contacts = false }: { contacts?: boolean }) {
-  const nav = contacts ? [...siteSections, contactsSection] : [...siteSections];
+/** Site header; `articles` and `contacts` add those pages when they are on. */
+export function Header({ articles = false, contacts = false }: { articles?: boolean; contacts?: boolean }) {
+  const nav = headerNav({ articles, contacts });
   const path = usePathname();
   const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);

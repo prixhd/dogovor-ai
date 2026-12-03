@@ -9,6 +9,14 @@ export const siteSections = [
 ] as const;
 
 export const contactsSection = { href: "/contacts", label: "Контакты" } as const;
+export const articlesSection = { href: "/articles", label: "Статьи" } as const;
+
+type Section = { href: string; label: string };
+
+/** The header menu: main sections, then articles and contacts when they are on. */
+export function headerNav({ articles, contacts }: { articles: boolean; contacts: boolean }): Section[] {
+  return [...siteSections, ...(articles ? [articlesSection] : []), ...(contacts ? [contactsSection] : [])];
+}
 
 /** Link into the AI section with a prefilled question. */
 export function aiQuestionHref(q: string): string {

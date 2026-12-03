@@ -4,9 +4,8 @@ import { enrollMfa, expect, hydrated, signUp, test } from "./fixtures";
 
 const image = path.resolve(__dirname, "fixtures/cover.png");
 
-// The articles section is off since the client's edits of 02.12; the test runs
-// again when it is turned back on (NEXT_PUBLIC_ARTICLES=1).
-test.skip(process.env.NEXT_PUBLIC_ARTICLES !== "1", "articles are turned off");
+// The articles section is on (the client kept it, 03.12) unless turned off.
+test.skip(["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase()), "articles are turned off");
 
 test("articles: editor writes, publishes, the site and sitemap show it", async ({ page }) => {
   const stamp = Date.now();

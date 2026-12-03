@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiDraftHref, aiQuestionHref, firstParam, isActiveSection, siteSections } from "./sections";
+import { aiDraftHref, aiQuestionHref, firstParam, headerNav, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
   it("lists the main ways in first (client's edits of 02.12)", () => {
@@ -49,5 +49,13 @@ describe("aiDraftHref", () => {
   it("cuts very long text", () => {
     const q = new URLSearchParams(aiDraftHref("б".repeat(1500)).split("?")[1]).get("q");
     expect(q?.length).toBe(1000);
+  });
+});
+
+describe("headerNav", () => {
+  it("adds articles and contacts after the main sections when they are on", () => {
+    expect(headerNav({ articles: false, contacts: false }).map((s) => s.href)).toEqual(siteSections.map((s) => s.href));
+    expect(headerNav({ articles: true, contacts: true }).slice(-2).map((s) => s.label)).toEqual(["Статьи", "Контакты"]);
+    expect(headerNav({ articles: true, contacts: false }).at(-1)?.href).toBe("/articles");
   });
 });

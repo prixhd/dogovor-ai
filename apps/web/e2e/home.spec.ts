@@ -14,7 +14,9 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(footer.getByRole("rowheader", { name: "ИНН" })).toBeVisible();
   await expect(footer.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/legal/privacy");
   await expect(footer.getByRole("link", { name: "Калькулятор" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
+  await expect(footer.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
+  // Articles stay (client, 03.12): the last item of the header menu.
+  await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
 
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
@@ -88,13 +90,12 @@ test("home: the live sheet fits a phone screen even with long values", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-test("articles and contacts stay hidden until turned on", async ({ page }) => {
-  test.skip(!!(process.env.CONTACT_EMAIL || process.env.CONTACT_PHONE || process.env.CONTACT_TELEGRAM), "contacts are set on this machine");
-  for (const path of ["/articles", "/contacts"]) {
-    const r = await page.goto(path);
-    expect(r?.status()).toBe(404);
-  }
+test("articles are on, contacts stay hidden until set", async ({ page }) => {
+  expect((await page.goto("/articles"))?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1, name: "Статьи" })).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
-  expect(sitemap).not.toContain("/articles");
+  expect(sitemap).toContain("/articles");
+  test.skip(!!(process.env.CONTACT_EMAIL || process.env.CONTACT_PHONE || process.env.CONTACT_TELEGRAM), "contacts are set on this machine");
+  expect((await page.goto("/contacts"))?.status()).toBe(404);
   expect(sitemap).not.toContain("/contacts");
 });

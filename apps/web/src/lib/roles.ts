@@ -35,8 +35,8 @@ export const sectionPaths: Record<AdminSection, string> = {
   articles: "/admin/articles",
 };
 
-/** Sections whose pages are on. Articles are off unless NEXT_PUBLIC_ARTICLES=1
- *  (client's edits of 02.12): then editors have no admin home and the article
+/** Sections whose pages are on. Articles can be turned off with
+ *  NEXT_PUBLIC_ARTICLES=0: then editors have no admin home and the article
  *  pages answer «not found», like the public ones. */
 export const readySections: AdminSection[] = ["overview", "users", "audit", "templates", "rates", ...(articlesEnabled() ? (["articles"] as const) : [])];
 

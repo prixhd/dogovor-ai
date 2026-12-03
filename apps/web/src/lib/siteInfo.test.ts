@@ -28,8 +28,10 @@ describe("site info from the environment", () => {
     expect(legalRows({ LEGAL_INN: "7700000000" })[1].value).toBe("7700000000");
   });
 
-  it("keeps the articles off unless enabled", () => {
-    expect(articlesEnabled({})).toBe(false);
+  it("keeps the articles on unless turned off (client kept them, 03.12)", () => {
+    expect(articlesEnabled({})).toBe(true);
     expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: "1" })).toBe(true);
+    expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: "0" })).toBe(false);
+    expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: " false " })).toBe(false);
   });
 });

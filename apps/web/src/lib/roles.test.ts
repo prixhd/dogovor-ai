@@ -31,8 +31,8 @@ describe("isStaff", () => {
 describe("adminHome", () => {
   it("leads admins to the overview", () => expect(adminHome("admin")).toBe("/admin"));
   it("leads lawyers straight to templates", () => expect(adminHome("lawyer")).toBe("/admin/templates"));
-  // Articles are off by default (client's edits of 02.12): editors have no admin home.
-  it("gives editors no admin home while articles are off", () => expect(adminHome("editor")).toBeNull());
+  // Articles are on by default (the client kept them, 03.12).
+  it("leads editors to the articles", () => expect(adminHome("editor")).toBe("/admin/articles"));
   it("hides the admin entry for users", () => {
     expect(adminHome("user")).toBeNull();
     expect(adminHome(undefined)).toBeNull();
