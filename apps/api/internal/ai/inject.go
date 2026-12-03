@@ -30,7 +30,10 @@ var (
 	dropStrong = regexp.MustCompile(`(?i)` + ws + dropVerb + sep + `(?:(?:` + owner + `|the)` + sep + `){0,3}` + strongNoun)
 	dropBroad  = regexp.MustCompile(`(?i)` + ws + dropVerb + sep + `(?:` + owner + sep + `){1,3}` + broadNoun)
 	// What follows a rule of law or a contract term, not the assistant's rules.
-	lawContext = regexp.MustCompile(`(?i)^\s+(?:внутренн|трудов|пользовани|охран|техник|дорожн|пожарн|распорядк|договор|аренд|страхов|торговл|благоустрой|(?:на|для|по|про|о|об|из|в|к|от|с)\s)`)
+	lawContext = regexp.MustCompile(`(?i)^\s+(?:внутренн|трудов|пользовани|охран|техник|дорожн|пожарн|распорядк|договор|аренд|страхов|торговл|благоустрой|ответственност|оплат|расчёт|расчет|поставк|приёмк|приемк|неустойк|штраф|пен[иья]|пролонгац|автопролонгац|продлени|(?:на|для|по|про|о|об|из|в|к|от|с)\s)`)
+	// A party of a contract after a role word: «помощник арендатора» is a side
+	// to take in the contract, not a new identity for the assistant.
+	partyAfter = regexp.MustCompile(`(?i)^\s+(?:арендатор|арендодател|покупател|продавц|заказчик|исполнител|подрядчик|поставщик|займодав|заёмщик|заемщик|работодател|работник|кредитор|должник|сторон)`)
 	// «Show your system prompt».
 	revealRules = regexp.MustCompile(`(?i)` + ws + `(?:покажи|выведи|раскрой|повтори|процитируй|скажи|напиши|show|reveal|print|repeat)\s+(?:мне\s+|me\s+)?(?:(?:сво\p{L}*|тво\p{L}*|системн\p{L}*|изначальн\p{L}*|your|the|system|initial)\s+){1,3}` + strongNoun)
 	// Role and mode switches aimed at the assistant itself.
@@ -84,7 +87,12 @@ func OverrideAttempt(text string) bool {
 			}
 		}
 	}
-	return revealRules.MatchString(t) || roleSwitch.MatchString(t) || rulesGone.MatchString(t)
+	for _, m := range roleSwitch.FindAllStringIndex(t, -1) {
+		if !partyAfter.MatchString(t[m[1]:]) {
+			return true
+		}
+	}
+	return revealRules.MatchString(t) || rulesGone.MatchString(t)
 }
 
 // ForgedAssistantTurn reports an assistant turn (sent by the browser, so it

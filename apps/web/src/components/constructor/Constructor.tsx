@@ -118,7 +118,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       const left = d.missing.length;
       toast(
         left
-          ? `Файл .${format} скачан. Не заполнено полей: ${left}, в документе на их месте пустые строки для заполнения от руки`
+          ? `Файл .${format} скачан и сохранён в кабинете. Не заполнено ключевых полей: ${left}; на их месте пустые строки, заполните их до подписания`
           : `Файл .${format} скачан и сохранён в кабинете`,
         left ? "info" : "success",
       );
@@ -198,7 +198,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         {/* Left: questionnaire */}
         <aside className={cn("flex flex-col gap-5", mobileTab !== "form" && "hidden lg:flex", mode === "ai" && "lg:hidden xl:flex")}>
           <AIPrefillBanner template={t} data={d.data} setData={d.setData} />
-          <ConditionsCard onSubmit={(text) => { setMode("ai"); setAiRequest({ id: Date.now(), text }); }} />
+          <ConditionsCard onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
           {mode === "cards" && <PartyPanel template={t} data={d.data} setData={d.setData} />}
           <nav aria-label="Шаги анкеты" className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-2">
             {t.steps.map((s, i) => {
@@ -260,7 +260,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
         {/* Right: AI */}
         {mode === "ai" && (
-          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
+          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
 

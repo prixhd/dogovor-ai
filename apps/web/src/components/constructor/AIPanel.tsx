@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { Check, MessageSquare, ShieldAlert, ShieldCheck, Sparkles, Wand2, X, RotateCcw } from "lucide-react";
 import { ChatPanel } from "@/components/ai/ChatPanel";
 import { Button } from "@/components/ui/Button";
@@ -24,8 +24,10 @@ type Props = {
   setEdits: (e: Edits) => void;
   setHighlight: (h: Record<string, "add" | "change" | "remove">) => void;
   className?: string;
-  /** An instruction sent from outside the panel («Ваши условия»); a new id runs it. */
+  /** An instruction sent from outside the panel («Ваши условия»); a new id runs it once. */
   request?: { id: number; text: string };
+  /** Called once the request has been taken, so a remount does not run it again. */
+  onRequestHandled?: () => void;
 };
 
 type Proposal = EditOp & { status: "pending" | "accepted" | "rejected" };
@@ -38,7 +40,7 @@ function plain(b?: RenderedBlock) {
 }
 
 /** Mode C: AI chat about norms + AI editor with accept/reject diff. */
-export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request }: Props) {
+export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled }: Props) {
   const [tab, setTab] = useState<"edit" | "chat">("edit");
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");
@@ -95,8 +97,11 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
   };
 
   // «Ваши условия» from the questionnaire: shown in the instruction box and run.
+  const handled = useRef<number | null>(null); // StrictMode runs effects twice
   useEffect(() => {
-    if (!request) return;
+    if (!request || handled.current === request.id) return;
+    handled.current = request.id;
+    onRequestHandled?.();
     setTab("edit");
     setInstruction(request.text);
     run(request.text);
