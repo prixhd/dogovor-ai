@@ -4,6 +4,9 @@ import { AISection } from "@/components/ai/AISection";
 import { tabFromParams } from "@/lib/aiSection";
 import { firstParam } from "@/lib/sections";
 
+// Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Помощь с документом",
   description: "Опишите ситуацию: ИИ подберёт документ из каталога, заполнит анкету и объяснит, на какие статьи закона он опирается.",

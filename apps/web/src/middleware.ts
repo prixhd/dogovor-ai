@@ -18,7 +18,6 @@ export async function middleware(req: NextRequest) {
   const nonce = newNonce();
   const csp = buildCsp({ nonce, themeHash: await themeHash(), dev });
   const headers = new Headers(req.headers);
-  headers.set("x-nonce", nonce);
   headers.set("content-security-policy", csp);
   const res = NextResponse.next({ request: { headers } });
   res.headers.set("Content-Security-Policy", csp);

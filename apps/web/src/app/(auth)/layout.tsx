@@ -3,6 +3,9 @@ import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { HeroSheet } from "@/components/landing/HeroSheet";
 
+// Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
+export const dynamic = "force-dynamic";
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">

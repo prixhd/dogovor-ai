@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { FileSearch, ListChecks, ShieldCheck, Table2 } from "lucide-react";
 import { CheckUpload } from "@/components/check/CheckUpload";
 
+// Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Проверка договора онлайн",
   description: "Загрузите договор в DOCX, PDF или TXT: ИИ найдёт рискованные условия со ссылками на нормы и предложит правки прямо в тексте или таблицей рисков.",

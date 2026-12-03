@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Manrope, PT_Serif } from "next/font/google";
-import { headers } from "next/headers";
 import "./globals.css";
 import { themeScript } from "@/lib/themeScript";
 import { CookieNotice } from "@/components/layout/CookieNotice";
@@ -28,13 +27,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // Per-request CSP nonce from middleware.ts (this makes every page dynamic).
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ru" data-theme="light" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Allowed by hash under the strict CSP and by 'unsafe-inline' under the public one (lib/csp.ts). */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className={`${inter.variable} ${manrope.variable} ${ptSerif.variable} min-h-dvh antialiased`}>
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
