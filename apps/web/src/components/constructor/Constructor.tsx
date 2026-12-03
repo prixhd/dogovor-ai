@@ -198,7 +198,6 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         {/* Left: questionnaire */}
         <aside className={cn("flex flex-col gap-5", mobileTab !== "form" && "hidden lg:flex", mode === "ai" && "lg:hidden xl:flex")}>
           <AIPrefillBanner template={t} data={d.data} setData={d.setData} />
-          <ConditionsCard onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
           {mode === "cards" && <PartyPanel template={t} data={d.data} setData={d.setData} />}
           <nav aria-label="Шаги анкеты" className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-2">
             {t.steps.map((s, i) => {
@@ -239,6 +238,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               )}
             </div>
           </section>
+          <ConditionsCard onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
           <button onClick={() => { if (confirm("Очистить все поля анкеты?")) d.reset(); }} className="flex items-center gap-2 self-start text-sm text-text-2 hover:text-danger"><RotateCcw className="size-3.5" />Очистить анкету</button>
         </aside>
 

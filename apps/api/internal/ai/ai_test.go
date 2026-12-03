@@ -151,3 +151,23 @@ func TestHintsCiteOnlyKnownNorms(t *testing.T) {
 		t.Fatalf("expected draft hints in templates, found %d", n)
 	}
 }
+
+// The Tax Code articles on the state duty are in the base, so an answer about
+// the court fee cites them as verified (client's edits of 02.12, calculator).
+func TestTaxCodeCitations(t *testing.T) {
+	k := kb(t)
+	byRef := map[string]bool{}
+	for _, c := range k.Citations("Госпошлина считается по ст. 333.19 НК РФ, в арбитраже по статье 333.21 НК РФ.") {
+		byRef[c.Ref] = c.Verified
+	}
+	if !byRef["ст. 333.19 НК РФ"] || !byRef["ст. 333.21 НК РФ"] {
+		t.Fatalf("tax code citations not verified: %+v", byRef)
+	}
+	found := false
+	for _, n := range k.Search("какая госпошлина за иск в суд", 4) {
+		found = found || n.Ref == "ст. 333.19 НК РФ"
+	}
+	if !found {
+		t.Fatal("norms search misses ст. 333.19 НК РФ for a question about the court fee")
+	}
+}

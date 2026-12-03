@@ -5,7 +5,7 @@ import { enrollMfa, expect, signUp, test } from "./fixtures";
 test("calculator: reference example, payment, copy and DOCX", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/calculator");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проценты по ст. 395 ГК РФ");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Калькуляторы для споров");
 
   // Reference: 100 000 ₽ for 2024 → 17 500,01 ₽ in 4 periods.
   await page.getByLabel("Сумма долга, ₽").fill("100 000");
@@ -78,4 +78,19 @@ test("calculator fits a phone screen with a result", async ({ page }) => {
   await page.getByRole("button", { name: "Рассчитать" }).click();
   await expect(page.getByTestId("calc-total")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+// State duty (client's edits of 02.12): arts. 333.19 and 333.21 of the Tax Code.
+test("calculator: state duty for a claim and a court order", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await expect(page.getByRole("tab", { name: "Госпошлина" })).toHaveAttribute("aria-selected", "true");
+  const result = page.getByTestId("duty-result");
+  await page.getByLabel("Цена иска, ₽").fill("250 000");
+  await expect(result).toContainText("8 500 ₽");
+  await expect(result).toContainText("ст. 333.19 НК РФ");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await expect(result).toContainText("17 500 ₽"); // 10 000 + 5% of 150 000
+  await page.getByRole("button", { name: "Судебный приказ" }).click();
+  await expect(result).toContainText("8 000 ₽"); // half of 17 500, capped at 8 000
+  await expect(result).toContainText("ст. 333.21 НК РФ");
 });

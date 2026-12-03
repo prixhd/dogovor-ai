@@ -31,7 +31,7 @@ type Knowledge struct {
 	df     map[string]int
 }
 
-var headRe = regexp.MustCompile(`^##\s*(ТК|ГК)\s*РФ,\s*ст\.\s*(\d+(?:\.\d+)?)\.\s+(.+)$`)
+var headRe = regexp.MustCompile(`^##\s*(ТК|ГК|НК)\s*РФ,\s*ст\.\s*(\d+(?:\.\d+)?)\.\s+(.+)$`)
 
 // LoadKnowledge parses every markdown file in dir.
 func LoadKnowledge(dir string) (*Knowledge, error) {
@@ -148,7 +148,7 @@ type Citation struct {
 	Verified bool   `json:"verified"`
 }
 
-var citeRe = regexp.MustCompile(`(?i)(?:ст\.|стать[яиюеё]й?)\s*(\d+(?:\.\d+)?)\s*(ТК|ГК)\s*РФ`)
+var citeRe = regexp.MustCompile(`(?i)(?:ст\.|стать[яиюеё]й?)\s*(\d+(?:\.\d+)?)\s*(ТК|ГК|НК)\s*РФ`)
 
 // Citations extracts article references and checks them against the base.
 func (k *Knowledge) Citations(text string) []Citation {
