@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
@@ -101,6 +102,32 @@ func (ts *TemplateService) Reload(ctx context.Context) error {
 	}
 	ts.published.Store(tmpl.NewRegistry(list))
 	return nil
+}
+
+// Refresh brings this instance up to date with template changes made through
+// any instance: it reloads the published registry and, once that read
+// succeeds, drops every cached version (their status may have changed). On a
+// database error the old registry and cache stay.
+func (ts *TemplateService) Refresh(ctx context.Context) error {
+	if err := ts.Reload(ctx); err != nil {
+		return err
+	}
+	ts.versions.Clear()
+	return nil
+}
+
+// run calls Refresh every interval until ctx ends; errors go to onErr.
+func (ts *TemplateService) run(ctx context.Context, every time.Duration, onErr func(error)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(every):
+		}
+		if err := ts.Refresh(ctx); err != nil && ctx.Err() == nil {
+			onErr(err)
+		}
+	}
 }
 
 // Invalidate drops a cached version (call after changing its status).

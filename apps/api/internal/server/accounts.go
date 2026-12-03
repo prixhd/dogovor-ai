@@ -412,6 +412,16 @@ func requireVerified(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// templateRefresh is how often each instance re-reads templates, so changes
+// made through another instance show within this time.
+const templateRefresh = 30 * time.Second
+
+// RunTemplateRefresh keeps this instance's template cache in step with the
+// database until ctx ends.
+func (s *Server) RunTemplateRefresh(ctx context.Context) {
+	s.Templates.run(ctx, templateRefresh, func(err error) { s.Log.Error("templates refresh", "err", err) })
+}
+
 // RunCleanup removes stale sessions, email tokens and old quota counters
 // now and then every hour, until ctx ends.
 func (s *Server) RunCleanup(ctx context.Context) {

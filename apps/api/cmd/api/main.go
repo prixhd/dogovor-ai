@@ -40,6 +40,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go srv.RunCleanup(ctx)
+	go srv.RunTemplateRefresh(ctx)
 	httpSrv := newHTTPServer(cfg.Addr, srv.Router())
 	shutdownDone := make(chan struct{})
 	go func() {

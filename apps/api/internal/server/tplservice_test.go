@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -195,5 +196,77 @@ func TestReloadConcurrent(t *testing.T) {
 	wg.Wait()
 	if len(ts.Published().List()) == 0 {
 		t.Fatal("registry empty after concurrent reloads")
+	}
+}
+
+// Another API instance changed templates in the shared database: Refresh
+// brings this instance's registry and cached versions up to date.
+func TestRefreshSeesChangesFromAnotherInstance(t *testing.T) {
+	ts1, st := newTplService(t)
+	slug := testTemplate(t, ts1, st, "zaym")
+	ctx := context.Background()
+	ts2 := NewTemplateService(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := ts2.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := ts2.Version(ctx, slug, 1); err != nil || v.Status != "draft" {
+		t.Fatalf("cached on the second instance: %v", err)
+	}
+	if _, err := st.SetTemplateVersionStatus(ctx, slug, 1, store.TplReviewed, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UnpublishTemplate(ctx, slug); err != nil {
+		t.Fatal(err)
+	}
+	if err := ts2.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := ts2.Version(ctx, slug, 1); v.Status != "reviewed" {
+		t.Fatalf("status after refresh: %q", v.Status)
+	}
+	if _, ok := ts2.Published().Get(slug); ok {
+		t.Fatal("unpublished template still listed after refresh")
+	}
+}
+
+// A database failure during refresh keeps what the instance already has:
+// the catalog never empties because of it.
+func TestRefreshKeepsRegistryOnDBError(t *testing.T) {
+	ts, st := newTplService(t)
+	before := len(ts.Published().List())
+	st.DB.Close()
+	if err := ts.Refresh(context.Background()); err == nil {
+		t.Fatal("refresh on a closed pool must fail")
+	}
+	if got := len(ts.Published().List()); got != before || before == 0 {
+		t.Fatalf("registry after failed refresh: %d, before %d", got, before)
+	}
+}
+
+func TestRunRefreshesUntilCancelled(t *testing.T) {
+	ts1, st := newTplService(t)
+	slug := testTemplate(t, ts1, st, "zaym")
+	ts2 := NewTemplateService(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := ts2.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { ts2.run(ctx, 10*time.Millisecond, func(err error) { t.Error(err) }); close(done) }()
+	if err := st.UnpublishTemplate(context.Background(), slug); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for _, ok := ts2.Published().Get(slug); ok; _, ok = ts2.Published().Get(slug) {
+		if time.Now().After(deadline) {
+			t.Fatal("loop did not pick up the change")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("loop did not stop on cancel")
 	}
 }
