@@ -204,7 +204,7 @@ func ValidateFormat(t *Template, in Data) map[string]string {
 }
 
 // MissingRequired lists the visible required fields left empty, in template
-// order: the constructor shows them as «не заполнено» without blocking.
+// order: reported (the download toast counts them), never blocking.
 func MissingRequired(t *Template, in Data) []string {
 	d := withDefaults(t, in)
 	var out []string

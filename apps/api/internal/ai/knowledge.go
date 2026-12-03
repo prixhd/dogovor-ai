@@ -3,10 +3,12 @@ package ai
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -112,7 +114,9 @@ func stems(s string) map[string]bool {
 
 // Search returns up to k chunks ranked by idf-weighted stem overlap.
 func (k *Knowledge) Search(q string, n int) []Chunk {
-	qs := stems(q)
+	// Sum the words in a fixed order: float addition is not associative, and
+	// map order would let ties flip between runs.
+	qs := slices.Sorted(maps.Keys(stems(q)))
 	type scored struct {
 		c Chunk
 		s float64
@@ -121,7 +125,7 @@ func (k *Knowledge) Search(q string, n int) []Chunk {
 	total := float64(len(k.Chunks))
 	for _, c := range k.Chunks {
 		var s float64
-		for st := range qs {
+		for _, st := range qs {
 			if c.stems[st] {
 				s += math.Log(1 + total/float64(k.df[st]))
 			}

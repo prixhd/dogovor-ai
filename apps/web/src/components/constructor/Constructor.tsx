@@ -16,6 +16,7 @@ import { FieldInput } from "./FieldInput";
 import { PartyPanel } from "./PartyPanel";
 import { AIPanel } from "./AIPanel";
 import { ConditionsCard } from "./ConditionsCard";
+import { CONDITIONS_ID, conditionsEdit } from "@/lib/conditions";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
 import { Glider } from "@/components/ui/Glider";
@@ -95,6 +96,22 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     } finally {
       setBusy("");
     }
+  };
+
+  // «Ваши условия» without the AI: one clause before the signatures.
+  const insertConditions = (text: string) => {
+    const e = d.doc && conditionsEdit(d.doc, d.edits, text);
+    if (!e) return toast("Документ ещё загружается, попробуйте через секунду", "error");
+    d.setEdits(e);
+    setMobileTab("doc");
+    setHighlight((h) => ({ ...h, [CONDITIONS_ID]: "add" }));
+    window.setTimeout(() => setHighlight((h) => {
+      const rest = { ...h };
+      delete rest[CONDITIONS_ID];
+      return rest;
+    }), 4000);
+    window.setTimeout(() => document.getElementById(`blk-${CONDITIONS_ID}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    toast("Условия добавлены в договор отдельным пунктом", "success");
   };
 
   const download = async (format: "docx" | "pdf") => {
@@ -238,7 +255,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               )}
             </div>
           </section>
-          <ConditionsCard onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
+          <ConditionsCard onInsert={insertConditions} onSubmit={(text) => { setMode("ai"); setMobileTab("doc"); setAiRequest({ id: Date.now(), text }); }} />
           <button onClick={() => { if (confirm("Очистить все поля анкеты?")) d.reset(); }} className="flex items-center gap-2 self-start text-sm text-text-2 hover:text-danger"><RotateCcw className="size-3.5" />Очистить анкету</button>
         </aside>
 

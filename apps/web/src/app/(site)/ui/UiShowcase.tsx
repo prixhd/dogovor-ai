@@ -39,7 +39,7 @@ export function UiShowcase() {
 
       <Section title="Типографика">
         <div className="flex flex-col gap-3">
-          <p className="font-display text-6xl font-extrabold tracking-tight">Документ за 5 минут</p>
+          <p className="font-display text-6xl font-extrabold tracking-tight">Юридические документы</p>
           <p className="font-display text-3xl font-bold tracking-tight">Заголовок раздела, Manrope</p>
           <p className="text-lg">Основной текст, Inter 18. Простым русским языком, без канцелярита.</p>
           <p className="text-sm text-text-2">Вторичный текст, Inter 14.</p>

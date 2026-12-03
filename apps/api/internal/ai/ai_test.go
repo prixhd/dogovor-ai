@@ -171,3 +171,19 @@ func TestTaxCodeCitations(t *testing.T) {
 		t.Fatal("norms search misses ст. 333.19 НК РФ for a question about the court fee")
 	}
 }
+
+// Equal scores must not depend on the map order the query words are summed
+// in: the same question always gets the same norms (the stub cites the first).
+func TestSearchIsDeterministic(t *testing.T) {
+	k := kb(t)
+	q := "договор хранения велосипеда на 3 месяца"
+	first := k.Search(q, 3)
+	for i := 0; i < 200; i++ {
+		got := k.Search(q, 3)
+		for j := range first {
+			if got[j].Ref != first[j].Ref {
+				t.Fatalf("run %d: %s at %d, first run had %s", i, got[j].Ref, j, first[j].Ref)
+			}
+		}
+	}
+}

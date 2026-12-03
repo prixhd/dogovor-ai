@@ -16,7 +16,7 @@ export default function ChatPage() {
       <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         <ChatPanel className="flex-1" onQuota={setQuota} examples={["Сколько дней отпуска положено по закону?", "Нужна ли нотариальная доверенность на продажу квартиры?", "Можно ли расторгнуть договор аренды досрочно?"]} />
       </div>
-      <p className="border-t border-line px-5 py-3 text-center text-xs text-text-2">ИИ опирается на выдержки из ТК РФ и ГК РФ и не заменяет консультацию юриста.</p>
+      <p className="border-t border-line px-5 py-3 text-center text-xs text-text-2">ИИ опирается на выдержки из ТК РФ, ГК РФ и НК РФ и не заменяет консультацию юриста.</p>
     </div>
   );
 }

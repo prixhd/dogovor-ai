@@ -97,16 +97,18 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
   };
 
   // «Ваши условия» from the questionnaire: shown in the instruction box and run.
+  // While an answer is still coming the request waits (run() would drop it);
+  // the effect runs again once busy is off.
   const handled = useRef<number | null>(null); // StrictMode runs effects twice
   useEffect(() => {
-    if (!request || handled.current === request.id) return;
+    if (!request || busy || handled.current === request.id) return;
     handled.current = request.id;
     onRequestHandled?.();
     setTab("edit");
     setInstruction(request.text);
     run(request.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request?.id]);
+  }, [request?.id, busy]);
 
   const decide = (idx: number, accept: boolean) => {
     const p = proposals[idx];
