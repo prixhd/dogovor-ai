@@ -16,13 +16,17 @@ import (
 
 // TemplateService serves templates stored in the database: the registry of
 // published versions (swapped atomically on Reload) and a cache of parsed
-// versions (versions are immutable, so the cache never goes stale).
+// versions. A version's text never changes, but its review status can: the
+// cache is dropped by Invalidate (this instance) and Refresh (changes made
+// through any instance), and gen keeps a read that raced with them out.
 type TemplateService struct {
 	st        *store.Store
 	log       *slog.Logger
 	published atomic.Pointer[tmpl.Registry]
-	versions  sync.Map   // "slug@version" -> cachedVersion
-	reloadMu  sync.Mutex // one Reload at a time, so a stale list never wins
+	versions  sync.Map      // "slug@version" -> cachedVersion
+	reloadMu  sync.Mutex    // one Reload at a time, so a stale list never wins
+	afterRead func()        // tests only: runs between a version's DB read and caching it
+	gen       atomic.Uint64 // bumped by Invalidate and Refresh; a read from an older gen is not cached
 }
 
 // NewTemplateService creates a service with an empty registry.
@@ -112,6 +116,7 @@ func (ts *TemplateService) Refresh(ctx context.Context) error {
 	if err := ts.Reload(ctx); err != nil {
 		return err
 	}
+	ts.gen.Add(1)
 	ts.versions.Clear()
 	return nil
 }
@@ -132,6 +137,7 @@ func (ts *TemplateService) run(ctx context.Context, every time.Duration, onErr f
 
 // Invalidate drops a cached version (call after changing its status).
 func (ts *TemplateService) Invalidate(slug string, version int) {
+	ts.gen.Add(1)
 	ts.versions.Delete(fmt.Sprintf("%s@%d", slug, version))
 }
 
@@ -171,15 +177,23 @@ func (ts *TemplateService) load(ctx context.Context, slug string, version int) (
 			return cv.t, cv.v, nil
 		}
 	}
+	gen := ts.gen.Load()
 	v, err := ts.st.GetTemplateVersion(ctx, slug, version)
 	if err != nil {
 		return nil, v, err
+	}
+	if ts.afterRead != nil {
+		ts.afterRead()
 	}
 	t, err := parseVersion(v)
 	if err != nil {
 		ts.log.Error("template version does not parse", "slug", slug, "version", version, "err", err)
 		return nil, v, store.ErrNotFound
 	}
-	ts.versions.Store(key, cachedVersion{t, v})
+	// The row may predate an Invalidate or Refresh that ran meanwhile: serve
+	// it, but cache it only if none did.
+	if ts.gen.Load() == gen {
+		ts.versions.Store(key, cachedVersion{t, v})
+	}
 	return t, v, nil
 }

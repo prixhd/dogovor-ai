@@ -270,3 +270,28 @@ func TestRunRefreshesUntilCancelled(t *testing.T) {
 		t.Fatal("loop did not stop on cancel")
 	}
 }
+
+// A version read from the database just before a Refresh must not be cached
+// after it: the cache would keep the old review status indefinitely.
+func TestReadDuringRefreshIsNotCached(t *testing.T) {
+	ts, st := newTplService(t)
+	slug := testTemplate(t, ts, st, "zaym")
+	ctx := context.Background()
+	var once sync.Once
+	ts.afterRead = func() {
+		once.Do(func() {
+			if _, err := st.SetTemplateVersionStatus(ctx, slug, 1, store.TplReviewed, uuid.Nil); err != nil {
+				t.Error(err)
+			}
+			if err := ts.Refresh(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	if _, err := ts.Version(ctx, slug, 1); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := ts.Version(ctx, slug, 1); v.Status != "reviewed" {
+		t.Fatalf("status cached from before the refresh: %q", v.Status)
+	}
+}
