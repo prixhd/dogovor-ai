@@ -7,7 +7,13 @@ cd "$(dirname "$0")/.."
 compose() { docker compose --env-file .env -f infra/docker-compose.prod.yml "$@"; }
 # Only the two Telegram lines are read from .env (never sourced as a script:
 # values like "договор.ai <no-reply@…>" are not shell syntax).
-envval() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true; }
+# envval NAME: a value from .env, without the quotes compose would strip too.
+envval() {
+  local v
+  v=$(grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true)
+  v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}
+  printf '%s' "$v"
+}
 notify() {
   TELEGRAM_BOT_TOKEN=$(envval TELEGRAM_BOT_TOKEN) TELEGRAM_CHAT_ID=$(envval TELEGRAM_CHAT_ID) infra/ops/notify.sh "$1" || true
 }
@@ -21,10 +27,14 @@ warm_cache() {
   local domain path
   domain=$(envval DOMAIN)
   [ -n "$domain" ] || { echo "warm-up skipped: no DOMAIN in .env" >&2; return 0; }
+  # --connect-to sends every request to this server whatever the host's form
+  # (a Cyrillic domain is converted by curl itself; --resolve would need the
+  # punycode form). The first request regenerates the build copy (dated in the
+  # past, see apps/web/Dockerfile), the second checks the fresh page answers.
   for path in / /catalog /tariffs /contacts; do
-    curl -fsS -o /dev/null --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain$path" || true
+    curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || true
     sleep 2
-    curl -fsS -o /dev/null --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain$path" || echo "warm-up: $path did not answer" >&2
+    curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || echo "warm-up: $path did not answer" >&2
   done
 }
 

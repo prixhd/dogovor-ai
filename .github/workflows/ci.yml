@@ -60,6 +60,12 @@ jobs:
         run: |
           docker build -t dogovor-api:ci -f apps/api/Dockerfile .
           docker build -t dogovor-web:ci --build-arg API_INTERNAL_URL=http://api:8080 apps/web
+      # The image is built without the API, so build copies of cached pages
+      # hold fallback data; their files must be dated in the past so the first
+      # request (deploy warm-up) regenerates them instead of serving them for
+      # a minute.
+      - name: cached page copies are stale in the web image
+        run: infra/ops/check-web-image.sh dogovor-web:ci
       - name: images (Trivy)
         run: |
           for img in dogovor-api:ci dogovor-web:ci; do

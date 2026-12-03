@@ -30,6 +30,11 @@ RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
+# Build copies of cached pages were rendered without the API (fallback data).
+# Next.js judges their age by file time: dated in the past, the first request
+# (deploy warm-up) regenerates them instead of serving them for a minute.
+# Checked in CI by infra/ops/check-web-image.sh.
+RUN find .next/server/app -name '*.html' -exec touch -d '1970-01-02 00:00:00' {} +
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

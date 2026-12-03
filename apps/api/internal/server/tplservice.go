@@ -27,6 +27,7 @@ type TemplateService struct {
 	reloadMu  sync.Mutex    // one Reload at a time, so a stale list never wins
 	afterRead func()        // tests only: runs between a version's DB read and caching it
 	gen       atomic.Uint64 // bumped by Invalidate and Refresh; a read from an older gen is not cached
+	skipped   sync.Map      // "slug@version" of broken versions already logged
 }
 
 // NewTemplateService creates a service with an empty registry.
@@ -99,7 +100,10 @@ func (ts *TemplateService) Reload(ctx context.Context) error {
 	for _, v := range rows {
 		t, err := parseVersion(v)
 		if err != nil {
-			ts.log.Error("template version skipped", "slug", v.Slug, "version", v.Version, "err", err)
+			// Reload runs every 30 s: log each broken version once.
+			if _, seen := ts.skipped.LoadOrStore(fmt.Sprintf("%s@%d", v.Slug, v.Version), true); !seen {
+				ts.log.Error("template version skipped", "slug", v.Slug, "version", v.Version, "err", err)
+			}
 			continue
 		}
 		list = append(list, t)

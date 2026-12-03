@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,12 +235,22 @@ func TestRefreshSeesChangesFromAnotherInstance(t *testing.T) {
 func TestRefreshKeepsRegistryOnDBError(t *testing.T) {
 	ts, st := newTplService(t)
 	before := len(ts.Published().List())
+	p, ok := ts.Published().Get("zaym")
+	if !ok {
+		t.Fatal("zaym not published")
+	}
+	if _, err := ts.Version(context.Background(), "zaym", p.Version); err != nil {
+		t.Fatal(err)
+	}
 	st.DB.Close()
 	if err := ts.Refresh(context.Background()); err == nil {
 		t.Fatal("refresh on a closed pool must fail")
 	}
 	if got := len(ts.Published().List()); got != before || before == 0 {
 		t.Fatalf("registry after failed refresh: %d, before %d", got, before)
+	}
+	if _, err := ts.Version(context.Background(), "zaym", p.Version); err != nil {
+		t.Fatalf("cached version lost after failed refresh: %v", err)
 	}
 }
 
@@ -252,7 +263,10 @@ func TestRunRefreshesUntilCancelled(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { ts2.run(ctx, 10*time.Millisecond, func(err error) { t.Error(err) }); close(done) }()
+	var errs atomic.Int32
+	go func() { ts2.run(ctx, 10*time.Millisecond, func(error) { errs.Add(1) }); close(done) }()
+	// Stop the loop even if the test fails early, before its database closes.
+	t.Cleanup(func() { cancel(); <-done })
 	if err := st.UnpublishTemplate(context.Background(), slug); err != nil {
 		t.Fatal(err)
 	}
@@ -268,6 +282,9 @@ func TestRunRefreshesUntilCancelled(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("loop did not stop on cancel")
+	}
+	if n := errs.Load(); n != 0 {
+		t.Fatalf("loop reported %d errors", n)
 	}
 }
 
@@ -294,4 +311,39 @@ func TestReadDuringRefreshIsNotCached(t *testing.T) {
 	if v, _ := ts.Version(ctx, slug, 1); v.Status != "reviewed" {
 		t.Fatalf("status cached from before the refresh: %q", v.Status)
 	}
+}
+
+// Reload runs every 30 s on every instance: a broken published version is
+// logged once, not on every pass.
+func TestBrokenVersionLoggedOnce(t *testing.T) {
+	var buf strings.Builder
+	var mu sync.Mutex
+	st := store.New(testutil.DB(t))
+	ts := NewTemplateService(st, slog.New(slog.NewTextHandler(lockedWriter{&mu, &buf}, nil)))
+	slug := "broken-" + uuid.NewString()[:8]
+	if _, err := st.SeedTemplate(context.Background(), slug, "slug: [oops", false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = st.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug) })
+	for i := 0; i < 3; i++ {
+		if err := ts.Refresh(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if n := strings.Count(buf.String(), "slug="+slug); n != 1 {
+		t.Fatalf("broken version logged %d times, want 1", n)
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }

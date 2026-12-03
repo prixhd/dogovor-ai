@@ -26,10 +26,12 @@ export type TemplateSummary = {
 
 /**
  * Server-side fetch of the catalog for the cached public pages (regenerated
- * every 60 s). The fetch itself is not cached: only the page is (Next keeps
- * only 200 answers in its fetch cache, so a removed item would linger there). At runtime a failure throws, so a failed regeneration keeps the
- * last good page instead of caching an empty catalog; only `next build`, which
- * runs without the API, gets an empty list.
+ * every 60 s). The fetch itself is not cached, only the page is: Next keeps
+ * only 200 answers in its fetch cache, so a removed item would linger there.
+ * At runtime a failure throws, so a failed regeneration keeps the last good
+ * page instead of caching an empty catalog. Only `next build`, which runs
+ * without the API, gets an empty list; the image dates those build copies in
+ * the past so the first request replaces them (apps/web/Dockerfile).
  */
 export async function fetchCatalog(): Promise<TemplateSummary[]> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
