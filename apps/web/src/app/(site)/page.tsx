@@ -8,7 +8,7 @@ import { Topic } from "@/components/landing/Topic";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
-import { jsonLdHtml, siteJsonLd } from "@/lib/seo";
+import { jsonLdHtml, siteJsonLd, siteUrl } from "@/lib/seo";
 
 // Rendered per request (catalog comes from the API, cached 60s); a build
 // without a running API must not bake an empty catalog into the page.
@@ -30,7 +30,7 @@ export default async function Home() {
   const templates = await fetchCatalog();
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(siteJsonLd(process.env.APP_URL ?? "http://localhost:3000")) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(siteJsonLd(siteUrl())) }} />
       {/* First screen: what the service is, its distinctive action (tell the
           story, get the right document), and the three ways in. */}
       <section className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-10 px-4 pb-20 pt-10 sm:px-6 lg:pb-24 lg:pt-16">

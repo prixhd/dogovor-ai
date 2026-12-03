@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { Mode } from "@/components/constructor/Constructor";
 import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
-import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml } from "@/lib/seo";
+import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml, siteUrl } from "@/lib/seo";
 import type { Template } from "@/lib/template";
 
 async function fetchTemplate(slug: string): Promise<Template | null> {
@@ -40,8 +40,8 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
   const loader = <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} />;
   if (!t) return loader;
-  const base = process.env.APP_URL ?? "http://localhost:3000";
-  const crumbs = breadcrumbJsonLd([{ name: "Главная", path: "/" }, { name: "Каталог документов", path: "/catalog" }, { name: t.title, path: `/c/${t.slug}` }], base);
+  // The trail the toolbar shows: the «back to catalog» link, then the template.
+  const crumbs = breadcrumbJsonLd([{ name: "Каталог документов", path: "/catalog" }, { name: t.title, path: `/c/${t.slug}` }], siteUrl());
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />

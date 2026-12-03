@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { fetchCatalog } from "@/lib/catalog";
+import { siteUrl } from "@/lib/seo";
 import { articlesEnabled, siteContacts } from "@/lib/siteInfo";
 
 // Rendered per request (catalog comes from the API, cached 60s); a build
@@ -17,7 +18,7 @@ async function fetchArticleSlugs(): Promise<{ slug: string; publishedAt?: string
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = process.env.APP_URL ?? "http://localhost:3000";
+  const base = siteUrl();
   const templates = await fetchCatalog();
   const articles = articlesEnabled() ? await fetchArticleSlugs() : [];
   return [

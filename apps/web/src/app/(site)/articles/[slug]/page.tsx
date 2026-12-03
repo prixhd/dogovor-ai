@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { FileText } from "lucide-react";
 import { articleJsonLd, type Heading } from "@/lib/articles";
-import { SHARE_IMAGE, jsonLdHtml } from "@/lib/seo";
+import { SHARE_IMAGE, jsonLdHtml, siteUrl } from "@/lib/seo";
 import { articlesEnabled } from "@/lib/siteInfo";
 
 type Article = { slug: string; title: string; cover: string; seoTitle: string; tags: string[]; authorName: string; publishedAt?: string; updatedAt: string };
@@ -47,7 +47,7 @@ export default async function ArticlePage({ params }: Props) {
   const d = await fetchArticle((await params).slug);
   if (!d) notFound();
   const a = d.article;
-  const base = process.env.APP_URL ?? "http://localhost:3000";
+  const base = siteUrl();
   const ld = articleJsonLd({ ...a, description: d.description }, `${base}/articles/${a.slug}`, base);
   return (
     <article className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:py-14">

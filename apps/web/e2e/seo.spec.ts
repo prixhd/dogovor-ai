@@ -32,12 +32,12 @@ test("seo: the 404 page says so in the tab title", async ({ page }) => {
 const jsonLd = async (html: string) =>
   [...html.matchAll(/<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 
-test("seo: home describes the site, a template page its breadcrumbs", async ({ request }) => {
+test("seo: home describes the site, a template page the trail its toolbar shows", async ({ request }) => {
   const home = await jsonLd(await (await request.get("/")).text());
   const types = home.flatMap((d) => (d["@graph"] ?? [d]).map((n: { "@type": string }) => n["@type"]));
   expect(types).toEqual(expect.arrayContaining(["WebSite", "Organization"]));
 
   const page = await jsonLd(await (await request.get("/c/zaym")).text());
   const crumbs = page.find((d) => d["@type"] === "BreadcrumbList");
-  expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["Главная", "Каталог документов", expect.stringMatching(/займ/i)]);
+  expect(crumbs.itemListElement.map((i: { name: string }) => i.name)).toEqual(["Каталог документов", expect.stringMatching(/займ/i)]);
 });

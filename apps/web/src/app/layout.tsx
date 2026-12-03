@@ -7,14 +7,14 @@ import { CookieNotice } from "@/components/layout/CookieNotice";
 import { ErrorReporter } from "@/components/layout/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/lib/auth";
-import { SHARE_IMAGE } from "@/lib/seo";
+import { SHARE_IMAGE, siteUrl } from "@/lib/seo";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "cyrillic"], display: "swap" });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin", "cyrillic"], display: "swap" });
 const ptSerif = PT_Serif({ variable: "--font-pt-serif", subsets: ["latin", "cyrillic"], weight: ["400", "700"], display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl()),
   title: { default: "договор.ai: юридические документы по российскому праву", template: "%s · договор.ai" },
   description: "Конструктор договоров по российскому праву: анкета, заполнение по карточкам сторон и ИИ-помощник. Скачать DOCX бесплатно.",
   openGraph: { type: "website", locale: "ru_RU", siteName: "договор.ai", images: [SHARE_IMAGE] },
