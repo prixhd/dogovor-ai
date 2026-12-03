@@ -42,6 +42,3 @@ function savedTheme(): string | null {
   }
 }
 
-/** Inline script that sets the theme before first paint: the one the person
- * picked, otherwise the device's light/dark setting. */
-export const themeScript = `try{var t=localStorage.getItem('theme');if(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t)document.documentElement.dataset.theme=t}catch(e){}`;

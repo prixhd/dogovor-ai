@@ -1,14 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp, newNonce } from "@/lib/csp";
+import { buildCsp, isStrictPath, newNonce, themeHash } from "@/lib/csp";
 
 /**
- * Sets a per-request Content Security Policy with a fresh nonce. Next reads
- * the nonce from the request's CSP header and puts it on its own scripts;
- * the root layout passes it to our inline theme script.
+ * Sets the Content Security Policy. Private pages (lib/render-modes.json) get
+ * a fresh nonce per request: Next reads it from the request's CSP header and
+ * puts it on its own scripts; the inline theme script is allowed by hash.
+ * Cached public pages are one HTML for everyone, so they get the public
+ * policy without a nonce.
  */
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
+  const dev = process.env.NODE_ENV === "development";
+  if (!isStrictPath(req.nextUrl.pathname)) {
+    const res = NextResponse.next();
+    res.headers.set("Content-Security-Policy", buildCsp({ dev }));
+    return res;
+  }
   const nonce = newNonce();
-  const csp = buildCsp(nonce, process.env.NODE_ENV === "development");
+  const csp = buildCsp({ nonce, themeHash: await themeHash(), dev });
   const headers = new Headers(req.headers);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", csp);

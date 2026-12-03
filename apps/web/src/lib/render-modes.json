@@ -1,0 +1,4 @@
+{
+  "strictPrefixes": ["/account", "/admin", "/c/", "/d/", "/check", "/ai", "/login", "/register", "/forgot", "/reset", "/verify", "/ui"],
+  "cached": ["/", "/catalog", "/tariffs", "/contacts", "/legal/privacy", "/legal/terms", "/articles/[slug]"]
+}

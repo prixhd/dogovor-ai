@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Manrope, PT_Serif } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
-import { themeScript } from "@/components/layout/ThemeToggle";
+import { themeScript } from "@/lib/themeScript";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { ErrorReporter } from "@/components/layout/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
