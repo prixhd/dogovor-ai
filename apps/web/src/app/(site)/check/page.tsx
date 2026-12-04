@@ -32,7 +32,7 @@ export default function CheckPage() {
         </ul>
         <AICheckWarning />
         {lawyer && (
-          <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6">
+          <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 sm:p-6">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold"><UserRound className="size-5 text-accent-text" aria-hidden />Проверка юристом</h2>
             <p className="text-text-2">Юрист прочитает документ сам и скажет, что в нём опасно и как это исправить. Стоимость он назовёт, когда увидит документ.</p>
             <LawyerButton lawyer={lawyer} variant="secondary" className="self-start" />
