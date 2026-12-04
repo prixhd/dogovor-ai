@@ -180,6 +180,28 @@ test("header: «Ещё» opens and closes", async ({ page }) => {
   await expect(more).toHaveAttribute("data-active", "true");
 });
 
+// Body text is set in the brand font (Inter), headings in Manrope, the
+// document sheet in PT Serif. Guards the theme variables actually reaching
+// plain CSS: a bare var(--font-sans) once fell back to the system font.
+test("fonts: body in Inter, headings in Manrope, the sheet in PT Serif", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const fonts = await page.evaluate(() => {
+    const family = (el: Element | null) => (el ? getComputedStyle(el).fontFamily : "");
+    return {
+      body: family(document.body),
+      heading: family(document.querySelector("h1")),
+      sheet: family(document.querySelector(".doc-sheet")),
+      interLoaded: document.fonts.check("14px Inter"),
+    };
+  });
+  // next/font names the family "Inter" (fallback: "Inter Fallback").
+  expect(fonts.body).toMatch(/^"?Inter"?,/);
+  expect(fonts.heading).toMatch(/^"?Manrope"?,/);
+  expect(fonts.sheet).toMatch(/^"?PT Serif"?,/);
+  expect(fonts.interLoaded).toBe(true);
+});
+
 // The guilloché rosettes are one cached SVG painted through a CSS mask, not
 // ~170 KB of inline SVG each in the page and its RSC payload.
 test("home: the rosettes don't weigh down the page", async ({ request }) => {

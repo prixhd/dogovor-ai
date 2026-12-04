@@ -152,7 +152,9 @@ body {
      sheet, not an empty field. Cards and panels sit on top of it. */
   background-image: repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px);
   color: var(--text);
-  font-family: var(--font-sans);
+  /* --theme() inlines the value: `@theme inline` vars are not emitted, so a
+     bare var(--font-sans) would fall back to the system font. */
+  font-family: --theme(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
