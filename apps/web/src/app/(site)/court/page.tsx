@@ -22,9 +22,9 @@ export default function CourtPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Судебные документы</h1>
         <p className="max-w-[600px] text-lg text-text-2">В суде важны сроки, подсудность и расчёты, поэтому судебные документы готовит юрист, а не шаблон.</p>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-text-2">
-          <li>исковое заявление и заявление о выдаче судебного приказа;</li>
+          <li>исковое заявление;</li>
           <li>отзыв на иск;</li>
-          <li>ходатайства и жалобы.</li>
+          <li>ходатайство.</li>
         </ul>
         <p className="text-text-2">Напишите юристу в Telegram: опишите спор и приложите документы.</p>
         <LawyerButton lawyer={lawyer} className="self-start" />

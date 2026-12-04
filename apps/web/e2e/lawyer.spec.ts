@@ -47,7 +47,9 @@ test("lawyer: sections and the check option follow the lawyer's link", async ({ 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   }
 
-  // The lawyer is also among the contacts; no names, only the role.
-  await page.goto("/contacts");
-  await expect(page.getByRole("main").getByText("Юрист", { exact: true })).toBeVisible();
+  // The lawyer is also among the contacts (when the site has them); no names, only the role.
+  if ((await page.request.get("/contacts")).status() === 200) {
+    await page.goto("/contacts");
+    await expect(page.getByRole("main").getByText("Юрист", { exact: true })).toBeVisible();
+  }
 });

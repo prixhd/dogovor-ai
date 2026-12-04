@@ -47,8 +47,8 @@ describe("site info from the environment", () => {
     }
   });
 
-  it("adds the lawyer as the last contact", () => {
-    expect(contactsFrom({ LAWYER_TELEGRAM: "@lawyer_one" })).toEqual([{ label: "Юрист", value: "@lawyer_one", href: "https://t.me/lawyer_one" }]);
-    expect(contactsFrom({ CONTACT_PHONE: "+7 900 000-00-00", LAWYER_TELEGRAM: "@lawyer_one" }).map((c) => c.label)).toEqual(["Телефон", "Юрист"]);
+  it("keeps the lawyer out of the site's contacts (the lawyer alone makes no contacts page)", () => {
+    expect(contactsFrom({ LAWYER_TELEGRAM: "@lawyer_one" })).toEqual([]);
+    expect(contactsFrom({ CONTACT_PHONE: "+7 900 000-00-00", LAWYER_TELEGRAM: "@lawyer_one" }).map((c) => c.label)).toEqual(["Телефон"]);
   });
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { siteContacts } from "@/lib/siteInfo";
+import { siteContacts, siteLawyer } from "@/lib/siteInfo";
 
 export const metadata: Metadata = {
   title: "Контакты",
@@ -10,15 +10,18 @@ export const metadata: Metadata = {
 // Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
 export const revalidate = 60;
 
-/** Contacts page: exists only once contacts are set (CONTACT_* in the environment). */
+/** Contacts page: exists only once the site's contacts are set (CONTACT_* in
+ *  the environment); the lawyer (LAWYER_TELEGRAM) is an extra row. */
 export default function ContactsPage() {
-  const contacts = siteContacts();
-  if (!contacts.length) notFound();
+  const site = siteContacts();
+  if (!site.length) notFound();
+  const lawyer = siteLawyer();
+  const contacts = lawyer ? [...site, lawyer] : site;
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-8 px-4 py-14 sm:px-6">
       <header className="flex flex-col gap-3">
         <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Контакты</h1>
-        <p className="text-lg text-text-2">Вопросы о сервисе, документах и оплате.</p>
+        <p className="text-lg text-text-2">Вопросы о сервисе, документах и оплате. С юридическим вопросом — к юристу.</p>
       </header>
       <dl className="flex flex-col divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
         {contacts.map((c) => (

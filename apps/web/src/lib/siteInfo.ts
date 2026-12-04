@@ -23,6 +23,8 @@ export function lawyerFrom(env: Env): Contact | null {
   return name ? telegram("Юрист", name) : null;
 }
 
+/** The site's own contacts (CONTACT_*): they decide whether the contacts
+ *  page exists. The lawyer is shown there as an extra row, not counted here. */
 export function contactsFrom(env: Env): Contact[] {
   const out: Contact[] = [];
   const email = val(env, "CONTACT_EMAIL");
@@ -32,8 +34,6 @@ export function contactsFrom(env: Env): Contact[] {
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
   if (/\d{5,}/.test(tel)) out.push({ label: "Телефон", value: phone, href: `tel:${tel}` });
   if (tg) out.push(telegram("Telegram", tg));
-  const lawyer = lawyerFrom(env);
-  if (lawyer) out.push(lawyer);
   return out;
 }
 

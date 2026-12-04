@@ -12,8 +12,9 @@ import { cn } from "@/lib/cn";
 import { headerNav, isActiveSection, type Section } from "@/lib/sections";
 import { useDismiss } from "@/lib/useDismiss";
 
-// Seven sections fill 1280px: a notch smaller until 2xl (e2e home.spec).
-const linkClass = "whitespace-nowrap rounded-full px-1.5 py-2 text-sm font-medium 2xl:px-2.5 2xl:text-ui text-text-2 transition-colors hover:text-text";
+// The row is capped at 1240px, so these sizes hold at every desktop width;
+// with the lawyer's sections it is full at 1280px (e2e home.spec, «fits»).
+const linkClass = "whitespace-nowrap rounded-full px-1.5 py-2 text-sm font-medium text-text-2 transition-colors hover:text-text";
 
 /** «Ещё»: the sections that don't fit the row (calculator, articles, contacts). */
 function MoreMenu({ items, path }: { items: Section[]; path: string }) {
@@ -56,9 +57,9 @@ export function Header({ articles = false, contacts = false, lawyer = false }: {
   useEffect(close, [path, close]);
   return (
     <header ref={header} className="sticky top-0 z-40 h-16 border-b border-line/70 bg-bg/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-full max-w-[1240px] items-center justify-between gap-3 px-4 sm:px-6 2xl:gap-4">
+      <div className="mx-auto flex h-full max-w-[1240px] items-center justify-between gap-2 px-4 sm:px-6">
         <Logo />
-        <nav className="hidden items-center gap-0.5 xl:flex 2xl:gap-1" aria-label="Главное меню">
+        <nav className="hidden items-center xl:flex" aria-label="Главное меню">
           {main.map((n) => (
             <Link key={n.href} href={n.href} className={cn(linkClass, isActiveSection(n.href, path) && "text-accent-text")}>
               {n.label}

@@ -138,11 +138,21 @@ test("header: the full menu fits 1280px when signed in", async ({ page }) => {
   });
   await expect(nav.getByRole("link")).toHaveCount(6);
   await expect(nav.getByRole("button", { name: "Ещё" })).toBeVisible();
-  const fits = await page.evaluate(() => {
-    const row = document.querySelector("header > div") as HTMLElement;
-    return row.scrollWidth <= row.clientWidth && document.documentElement.scrollWidth <= innerWidth;
-  });
-  expect(fits).toBe(true);
+  // The row is centred and capped, so wide screens must fit too. A child that
+  // spills into the row's padding leaves scrollWidth unchanged: compare edges.
+  for (const width of [1280, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const spill = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const row = document.querySelector("header > div") as HTMLElement;
+      const box = row.getBoundingClientRect();
+      const edge = box.right - parseFloat(getComputedStyle(row).paddingRight);
+      const last = (row.lastElementChild as HTMLElement).getBoundingClientRect().right;
+      return { spill: last - edge, page: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(spill.spill, `header row at ${width}px`).toBeLessThanOrEqual(0);
+    expect(spill.page, `page at ${width}px`).toBeLessThanOrEqual(0);
+  }
 });
 
 // The calculator, articles and contacts live under «Ещё»: it opens on click and closes by
