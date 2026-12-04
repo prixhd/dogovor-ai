@@ -160,6 +160,9 @@ var (
 	idBeforeRe = regexp.MustCompile(`(?i)(?:№|(?:^|[^\p{L}])(?:инн|огрн\p{L}*|кпп|бик|тел\p{L}*|номер\p{L}*|сч[её]т\p{L}*|паспорт\p{L}*|звон\p{L}*))[\s.:]*$`)
 	// A number without a unit counts only after one of these words.
 	priceWordRe = regexp.MustCompile(`(?i)иск|долг|сумм|цен|взыск|задолж|стоимост|требован|неустойк`)
+	// A small number without a unit counts only right after a price word:
+	// «долг 5000», «иск на 7000» (not «иск по ст. 333.19 в 2024 году»).
+	priceRightBeforeRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:иск\p{L}*|долг\p{L}*|сумм\p{L}*|цен\p{L}*|задолженност\p{L}*|требовани\p{L}*|неустойк\p{L}*)\s+(?:на\s+|в\s+размере\s+)?$`)
 )
 
 // maxClaim keeps sums far inside int64 and the calculator's range.
@@ -176,8 +179,8 @@ func lastRunes(s string, n int) string {
 
 // parseAmounts returns the distinct amounts of money in a text, in order. A
 // number counts with a money unit («руб», «₽», «тыс», «млн»); without one it
-// needs thousands groups or 10 000 and up, and a price word («иск», «долг»)
-// shortly before it. Identifiers (№, ИНН, a phone, a case number), kopecks,
+// needs a price word («иск», «долг») shortly before it, and right before it
+// when it is under 10 000 without thousands groups. Identifiers (№, ИНН, a phone, a case number), kopecks,
 // article numbers and years do not count.
 func parseAmounts(text string) []float64 {
 	var out []float64
@@ -216,7 +219,11 @@ func parseAmounts(text string) []float64 {
 		case strings.HasPrefix(unit, "тыс"), strings.HasPrefix(unit, "т."):
 			v *= 1e3
 		case unit == "":
-			if (!grouped && v < 10_000) || !priceWordRe.MatchString(lastRunes(before, 40)) {
+			if !grouped && v < 10_000 {
+				if !priceRightBeforeRe.MatchString(lastRunes(before, 30)) {
+					continue
+				}
+			} else if !priceWordRe.MatchString(lastRunes(before, 40)) {
 				continue
 			}
 		}
@@ -236,8 +243,9 @@ func isFollowUp(text string) bool {
 
 // ParseDutyQuestion reads the user's messages (oldest first). The duty must
 // be asked about in the latest one, or in the one before it when the latest
-// is a short follow-up. The court and the amount come from the newest of
-// those messages that names them.
+// is a short follow-up. A question without an amount may take it from the
+// message before («иск на 500 000» → «а какая пошлина?»). The court and the
+// amount come from the newest of those messages that names them.
 func ParseDutyQuestion(userTexts []string) (DutyQuery, bool) {
 	n := len(userTexts)
 	if n == 0 {
@@ -248,6 +256,8 @@ func ParseDutyQuestion(userTexts []string) (DutyQuery, bool) {
 		if n < 2 || !dutyWordRe.MatchString(userTexts[n-2]) || !isFollowUp(userTexts[n-1]) {
 			return DutyQuery{}, false
 		}
+		scope = userTexts[n-2:]
+	} else if n >= 2 && len(parseAmounts(userTexts[n-1])) == 0 {
 		scope = userTexts[n-2:]
 	}
 	all := strings.Join(scope, "\n")

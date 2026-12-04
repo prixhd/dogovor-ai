@@ -7,8 +7,35 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/store"
 )
+
+// chatMessage is a saved chat turn with the duty card shown under it.
+type chatMessage struct {
+	store.AIMessage
+	Duty map[string]any `json:"duty,omitempty"`
+}
+
+// withDutyCards puts the duty card back under the answers that had one. The
+// card is not stored: the same parse of the user's turns up to that answer
+// gives it again (questions are stored masked, as the chat saw them).
+func withDutyCards(msgs []store.AIMessage) []chatMessage {
+	out := make([]chatMessage, len(msgs))
+	var turns []ai.Message
+	for i, m := range msgs {
+		out[i] = chatMessage{AIMessage: m}
+		if m.Role == "user" {
+			turns = append(turns, ai.Message{Role: "user", Content: m.Content})
+			continue
+		}
+		if i > 0 && msgs[i-1].Role == "user" {
+			_, out[i].Duty = dutyForChat(turns)
+		}
+	}
+	return out
+}
 
 func (s *Server) convID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -39,7 +66,11 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": msgs})
+	if c.Kind != "chat" {
+		httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": msgs})
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": withDutyCards(msgs)})
 }
 
 func (s *Server) deleteConversation(w http.ResponseWriter, r *http.Request) {

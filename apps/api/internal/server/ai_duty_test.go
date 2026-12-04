@@ -108,3 +108,51 @@ func TestDocumentChatHasNoDuty(t *testing.T) {
 		t.Fatalf("duty inside a document:\n%s", r.Body)
 	}
 }
+
+// The rules let the model cite the tax code articles of the calculator.
+func TestChatRulesAllowTaxCodeCitations(t *testing.T) {
+	p := &replyAs{reply: "Пошлина составит 15 000 ₽ (ст. 333.19 НК РФ)."}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	chat(newClient(t, ts), "Какая госпошлина за иск на 500 000 рублей?", nil)
+	if !strings.Contains(p.system, "«ст. N НК РФ»") || !strings.Contains(p.system, "расчёта калькулятора") {
+		t.Fatalf("the rules do not allow the duty's articles:\n%s", p.system)
+	}
+}
+
+// A saved conversation shows the duty card again, only under the answer
+// to the duty question.
+func TestHistoryKeepsTheDutyCard(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	c.register()
+	r := chatIn(c, "Как взыскать долг по договору?", "")
+	m := convIDRe.FindStringSubmatch(r.Body)
+	if m == nil {
+		t.Fatalf("no conversation: %s", r.Body)
+	}
+	chatIn(c, "Какая госпошлина за иск на 500 000 рублей?", m[1])
+	var got struct {
+		Messages []struct {
+			Role string
+			Duty *struct {
+				Amount  int64
+				Href    string
+				Results []struct {
+					Court string
+					Duty  int64
+				}
+			}
+		}
+	}
+	c.do("GET", "/ai/conversations/"+m[1], nil).JSON(t, &got)
+	if len(got.Messages) != 4 {
+		t.Fatalf("messages: %+v", got.Messages)
+	}
+	if got.Messages[1].Duty != nil || got.Messages[0].Duty != nil || got.Messages[2].Duty != nil {
+		t.Fatalf("a card where there was none: %+v", got.Messages)
+	}
+	d := got.Messages[3].Duty
+	if d == nil || d.Amount != 500000 || len(d.Results) != 2 || d.Results[0].Duty != 15000 || d.Href == "" {
+		t.Fatalf("no card in history: %+v", d)
+	}
+}
