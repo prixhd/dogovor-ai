@@ -2,13 +2,44 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
-import type { ChatMessage, Citation, Suggestion } from "@/lib/ai";
+import { Calculator, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import type { ChatMessage, Citation, DutyCard, Suggestion } from "@/lib/ai";
+import { groupDigits } from "@/lib/duty";
 import { handoffText, saveHandoff } from "@/lib/aiHandoff";
 import { cn } from "@/lib/cn";
 import { nextShown } from "@/lib/typewriter";
 
-export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boolean; suggest?: Suggestion };
+export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boolean; suggest?: Suggestion; duty?: DutyCard };
+
+/** The state duty counted by the calculator (client, 04.12): the sums the
+ *  answer names, how they were counted and the calculator with the same values. */
+function DutyCardView({ d }: { d: DutyCard }) {
+  return (
+    <div className="mt-1 flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4" data-testid="ai-duty">
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent-text"><Calculator className="size-5" aria-hidden /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">Госпошлина {d.kind === "order" ? "за судебный приказ" : "за иск"}</p>
+          <p className="text-sm text-text-2">Цена иска {groupDigits(d.amount)} ₽, расчёт калькулятора</p>
+        </div>
+      </div>
+      <dl className="flex flex-col gap-2">
+        {d.results.map((r) => (
+          <div key={r.court} className="flex flex-col gap-0.5 rounded-xl bg-surface-2/60 px-3 py-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <dt className="text-sm text-text-2">{r.label}</dt>
+              <dd className="font-display text-lg font-bold tabular-nums">{groupDigits(r.duty)} ₽</dd>
+            </div>
+            <p className="text-xs text-text-2">{r.formula}, {r.article}</p>
+          </div>
+        ))}
+      </dl>
+      <Link href={d.href} className="inline-flex h-10 items-center justify-center self-start rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface-2">
+        Открыть калькулятор
+      </Link>
+    </div>
+  );
+}
 
 /** The document the AI suggested: one click to its constructor, with the
  *  user's story handed over for filling the questionnaire. */
@@ -129,6 +160,9 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
               </span>
             ))}
           </div>
+        )}
+        {m.duty && !typing && (
+          <div className={cn(live && "animate-fade")}><DutyCardView d={m.duty} /></div>
         )}
         {m.suggest && !typing && (
           <div className={cn(live && "animate-fade")}><SuggestCard s={m.suggest} items={items.slice(0, i + 1)} /></div>

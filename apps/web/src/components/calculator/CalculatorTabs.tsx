@@ -5,12 +5,13 @@ import { Calculator } from "./Calculator";
 import { DutyCalculator } from "./DutyCalculator";
 import { Glider } from "@/components/ui/Glider";
 import { cn } from "@/lib/cn";
+import type { dutyParams } from "@/lib/duty";
 
 type Tab = "interest" | "duty";
 const tabs: [Tab, string][] = [["interest", "Проценты по ст. 395 ГК РФ"], ["duty", "Госпошлина"]];
 
 /** The two calculators: interest for late payment and the state duty. */
-export function CalculatorTabs({ initial }: { initial: Tab }) {
+export function CalculatorTabs({ initial, duty }: { initial: Tab; duty?: ReturnType<typeof dutyParams> }) {
   const [tab, setTab] = useState<Tab>(initial);
   const select = (t: Tab) => {
     setTab(t);
@@ -27,7 +28,7 @@ export function CalculatorTabs({ initial }: { initial: Tab }) {
         ))}
       </div>
       <div role="tabpanel" id="calc-panel-interest" aria-labelledby="calc-tab-interest" hidden={tab !== "interest"}><Calculator /></div>
-      <div role="tabpanel" id="calc-panel-duty" aria-labelledby="calc-tab-duty" hidden={tab !== "duty"}><DutyCalculator /></div>
+      <div role="tabpanel" id="calc-panel-duty" aria-labelledby="calc-tab-duty" hidden={tab !== "duty"}><DutyCalculator initial={duty} /></div>
     </div>
   );
 }

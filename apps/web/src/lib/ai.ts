@@ -4,7 +4,14 @@ export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
 /** A catalog document the AI suggested for the user's situation. */
 export type Suggestion = { slug: string; title: string; description: string; minutes: number; status: string };
-export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string; offTopic?: boolean; suggest?: Suggestion };
+/** The state duty from the calculator (server side), per court. */
+export type DutyCard = {
+  amount: number;
+  kind: "claim" | "order";
+  href: string;
+  results: { court: "general" | "arbitration"; label: string; duty: number; article: string; formula: string }[];
+};
+export type ChatDone = { citations: Citation[]; remaining: number; limit: number; conversationId?: string; offTopic?: boolean; suggest?: Suggestion; duty?: DutyCard };
 
 /** onReplace swaps the answer shown so far (a late off-topic refusal). */
 type StreamHandlers = { onDelta: (text: string) => void; onReplace: (text: string) => void; onDone: (d: ChatDone) => void };

@@ -59,3 +59,21 @@ export function stateDuty(court: Court, kind: Kind, amount: number): DutyResult 
   }
   return { duty: Math.round(order), article: s.article, formula: orderFormula };
 }
+
+type Param = string | string[] | undefined;
+const first = (v: Param) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** Calculator values from a link (the AI chat's duty card); anything odd
+ *  falls back to the defaults. */
+export function dutyParams(p: { amount?: Param; court?: Param; kind?: Param }): { amount: number | null; court: Court; kind: Kind } {
+  const raw = first(p.amount);
+  const n = /^\d{1,13}$/.test(raw) ? Number(raw) : 0;
+  return {
+    amount: n > 0 ? n : null,
+    court: first(p.court) === "arbitration" ? "arbitration" : "general",
+    kind: first(p.kind) === "order" ? "order" : "claim",
+  };
+}
+
+/** «500 000» as typed in the calculator's field. */
+export const groupDigits = (n: number) => Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ");

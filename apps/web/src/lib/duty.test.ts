@@ -1,5 +1,32 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { stateDuty } from "./duty";
+import { dutyParams, stateDuty, type Court, type Kind } from "./duty";
+
+// The same cases check the server's copy (apps/api/internal/calc/duty.go):
+// the AI chat and this calculator must give the same sums and formulas.
+const shared: { court: Court; kind: Kind; amount: number; duty: number; article: string; formula: string }[] = JSON.parse(
+  readFileSync(new URL("../../../api/internal/calc/testdata/duty-cases.json", import.meta.url), "utf8"),
+);
+
+describe("state duty, cases shared with the server", () => {
+  it("has the cases", () => expect(shared.length).toBeGreaterThan(80));
+  it.each(shared.map((c) => [c.court, c.kind, c.amount, c] as const))("%s %s %d", (court, kind, amount, c) => {
+    expect(stateDuty(court, kind, amount)).toEqual({ duty: c.duty, article: c.article, formula: c.formula });
+  });
+});
+
+describe("dutyParams (calculator link from the AI chat)", () => {
+  it("takes the values from the link", () => {
+    expect(dutyParams({ amount: "500000", court: "arbitration", kind: "order" })).toEqual({ amount: 500000, court: "arbitration", kind: "order" });
+  });
+  it("falls back to the defaults on anything else", () => {
+    expect(dutyParams({})).toEqual({ amount: null, court: "general", kind: "claim" });
+    expect(dutyParams({ amount: "-5", court: "x", kind: "appeal" })).toEqual({ amount: null, court: "general", kind: "claim" });
+    expect(dutyParams({ amount: ["700000", "1"], court: ["arbitration"] })).toEqual({ amount: 700000, court: "arbitration", kind: "claim" });
+    expect(dutyParams({ amount: "1e400" }).amount).toBeNull();
+    expect(dutyParams({ amount: "12abc" }).amount).toBeNull();
+  });
+});
 
 describe("state duty, courts of general jurisdiction (art. 333.19)", () => {
   it.each([

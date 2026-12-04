@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Glider } from "@/components/ui/Glider";
 import { cn } from "@/lib/cn";
-import { stateDuty, type Court, type Kind } from "@/lib/duty";
+import { groupDigits, stateDuty, type Court, type Kind, type dutyParams } from "@/lib/duty";
 
 const courts: [Court, string][] = [["general", "Суд общей юрисдикции"], ["arbitration", "Арбитражный суд"]];
 const kinds: [Kind, string][] = [["claim", "Исковое заявление"], ["order", "Судебный приказ"]];
@@ -22,10 +22,10 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 }
 
 /** State duty for a property claim or a court order (arts. 333.19 and 333.21 of the Tax Code). */
-export function DutyCalculator() {
-  const [court, setCourt] = useState<Court>("general");
-  const [kind, setKind] = useState<Kind>("claim");
-  const [raw, setRaw] = useState("250 000");
+export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyParams> }) {
+  const [court, setCourt] = useState<Court>(initial?.court ?? "general");
+  const [kind, setKind] = useState<Kind>(initial?.kind ?? "claim");
+  const [raw, setRaw] = useState(initial?.amount ? groupDigits(initial.amount) : "250 000");
   const amount = Number(raw.replace(/[\s ]/g, "").replace(",", "."));
   const result = useMemo(() => (Number.isFinite(amount) && amount > 0 ? stateDuty(court, kind, amount) : null), [court, kind, amount]);
 

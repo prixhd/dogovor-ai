@@ -77,7 +77,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
         onDelta: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: m.content + t } : m))),
         onReplace: (t) => setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, content: t } : m))),
         onDone: (d) => {
-          setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations, suggest: d.suggest } : m)));
+          setItems((xs) => xs.map((m, i) => (i === xs.length - 1 ? { ...m, pending: false, citations: d.citations, suggest: d.suggest, duty: d.duty } : m)));
           setQuota({ remaining: d.remaining, limit: d.limit });
           if (d.conversationId) {
             convId.current = d.conversationId;

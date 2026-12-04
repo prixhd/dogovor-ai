@@ -79,3 +79,24 @@ test("AI section: no norms chat in the cabinet, task examples", async ({ page })
     await expect(page.getByRole("button", { name: e })).toBeVisible();
   }
 });
+
+// Client, 04.12 (п. 13): the duty in the chat comes from the calculator, with
+// a card and a link that opens the calculator with the same values.
+test("AI chat: the state duty from the calculator, with a card", async ({ page }) => {
+  await page.goto("/ai");
+  await page.getByLabel("Вопрос ИИ-помощнику").fill("Какая госпошлина за иск на 500 000 рублей?");
+  await page.getByRole("button", { name: "Отправить" }).click();
+  const card = page.getByTestId("ai-duty");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card).toContainText("Госпошлина");
+  await expect(card).toContainText("Суд общей юрисдикции");
+  await expect(card).toContainText("15 000 ₽");
+  await expect(card).toContainText("Арбитражный суд");
+  await expect(card).toContainText("30 000 ₽");
+  await expect(card).toContainText("ст. 333.19 НК РФ");
+  await card.getByRole("link", { name: "Открыть калькулятор" }).click();
+  await expect(page).toHaveURL(/\/calculator\?tab=duty&amount=500000/);
+  await expect(page.getByRole("tab", { name: "Госпошлина" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Цена иска, ₽")).toHaveValue("500 000");
+});
+

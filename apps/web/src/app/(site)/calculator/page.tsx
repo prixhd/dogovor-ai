@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Calculator as CalcIcon } from "lucide-react";
 import { CalculatorTabs } from "@/components/calculator/CalculatorTabs";
+import { dutyParams } from "@/lib/duty";
 
 export const metadata: Metadata = {
   title: "Калькулятор процентов по ст. 395 ГК РФ и госпошлины",
@@ -8,8 +9,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "/calculator" },
 };
 
-export default async function CalculatorPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
-  const tab = (await searchParams).tab === "duty" ? "duty" : "interest";
+type Search = { tab?: string | string[]; amount?: string | string[]; court?: string | string[]; kind?: string | string[] };
+
+export default async function CalculatorPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const sp = await searchParams;
+  const tab = sp.tab === "duty" ? "duty" : "interest";
+  // The AI chat's duty card opens the duty calculator with its own values.
+  const duty = dutyParams(sp);
   return (
     <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-4 py-10 sm:px-6 lg:py-14">
       <header className="flex max-w-3xl flex-col gap-4">
@@ -17,7 +23,7 @@ export default async function CalculatorPage({ searchParams }: { searchParams: P
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Калькуляторы для споров</h1>
         <p className="text-lg text-text-2">Проценты за просрочку по ключевой ставке Банка России и госпошлина за обращение в суд.</p>
       </header>
-      <CalculatorTabs initial={tab} />
+      <CalculatorTabs initial={tab} duty={duty} />
     </div>
   );
 }
