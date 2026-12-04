@@ -88,7 +88,7 @@ func StateDuty(court, kind string, amount float64) (DutyResult, error) {
 		return DutyResult{}, errors.New("unknown court or document kind")
 	}
 	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
-		return DutyResult{}, errors.New("Цена иска должна быть больше нуля")
+		return DutyResult{}, errors.New("claim amount must be positive")
 	}
 	var band dutyBand
 	for _, b := range s.bands {
