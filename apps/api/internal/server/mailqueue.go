@@ -21,8 +21,17 @@ const (
 	mailSenders      = 8               // per instance: bounds SMTP connections
 	mailPoll         = 2 * time.Second // how often idle senders look for jobs queued elsewhere
 	mailLease        = 2 * time.Minute // a claimed job is held this long, then comes back
-	mailSendTimeout  = time.Minute
+	// mailResultTimeout bounds saving a job's result, apart from the send.
+	mailResultTimeout = 5 * time.Second
+	// MailShutdownWait is how long the process waits at shutdown for sends
+	// in progress (cmd/api); a send and its result must fit in it.
+	MailShutdownWait = 20 * time.Second
 )
+
+// mailSendTimeout bounds building and sending one email (a variable for tests);
+// with the result it fits in MailShutdownWait, so a deploy does not cut a
+// delivered email short of its record and send it again.
+var mailSendTimeout = 15 * time.Second
 
 // mailBackoff is the pause after each failed attempt; after the last one the
 // job is given up (mailAttempts sends in total).
@@ -33,6 +42,7 @@ var mailAttempts = len(mailBackoff) + 1
 var (
 	errNoAddress         = errors.New("no address")
 	errMailNotConfigured = errors.New("mail not configured")
+	errMailPanic         = errors.New("panic while sending")
 )
 
 // useMailQueue sets the queue this server queues to and sends from.
@@ -88,17 +98,34 @@ func (s *Server) sendNextMail(ctx context.Context) bool {
 		}
 		return false
 	}
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailSendTimeout)
+	err = s.buildAndSend(context.WithoutCancel(ctx), j)
+	// The result gets its own time: the send may have used all of its own.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mailResultTimeout)
 	defer cancel()
-	s.deliver(sctx, j)
+	s.saveResult(rctx, j, err)
 	return true
 }
 
-func (s *Server) deliver(ctx context.Context, j store.MailJob) {
+// buildAndSend builds and sends a job's email within mailSendTimeout; a
+// panic is turned into a failure, so one bad job cannot take the API down
+// again after every lease.
+func (s *Server) buildAndSend(ctx context.Context, j store.MailJob) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, mailSendTimeout)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			err = errMailPanic
+		}
+	}()
 	m, ok, err := s.buildMail(ctx, j)
-	if err == nil && ok {
-		err = s.send(ctx, m)
+	if err != nil || !ok {
+		return err
 	}
+	return s.send(ctx, m)
+}
+
+// saveResult records what happened to a job: done, retry later or given up.
+func (s *Server) saveResult(ctx context.Context, j store.MailJob, err error) {
 	var res error
 	switch {
 	case err == nil, errors.Is(err, errNoAddress): // sent, or nothing to send

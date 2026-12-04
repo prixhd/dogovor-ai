@@ -63,7 +63,7 @@ func run(log *slog.Logger) error {
 	<-shutdownDone
 	select {
 	case <-mailDone:
-	case <-time.After(20 * time.Second):
+	case <-time.After(server.MailShutdownWait):
 	}
 	srv.Errors.Flush(5 * time.Second)
 	return nil

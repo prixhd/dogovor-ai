@@ -252,3 +252,73 @@ func TestStopFinishesSendsAndKeepsTheRest(t *testing.T) {
 		t.Fatalf("%d untouched jobs left, want %d", left, n-mailSenders)
 	}
 }
+
+// deadlineMailer is accepted by SMTP only at the very end of the send's time.
+type deadlineMailer struct{ sent atomic.Int32 }
+
+func (m *deadlineMailer) Send(ctx context.Context, _ mail.Message) error {
+	<-ctx.Done()
+	m.sent.Add(1)
+	return nil
+}
+
+// A send that used up its time still records its result: otherwise the job
+// would come back after the lease and the email would go out twice.
+func TestResultSavedAfterSlowSend(t *testing.T) {
+	old := mailSendTimeout
+	mailSendTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { mailSendTimeout = old })
+	m := &deadlineMailer{}
+	s := mailServer(t, m)
+	u := mailUser(t, s)
+	s.enqueueMail(context.Background(), store.MailYandexLinked, &u.ID)
+	if !s.sendNextMail(context.Background()) {
+		t.Fatal("nothing claimed")
+	}
+	if m.sent.Load() != 1 {
+		t.Fatal("not sent")
+	}
+	if n := queueRows(t, s, "true"); n != 0 {
+		t.Fatalf("sent job still queued (%d rows): it would be sent again", n)
+	}
+}
+
+type panickingMailer struct{}
+
+func (panickingMailer) Send(context.Context, mail.Message) error { panic("boom") }
+
+// A job that panics must not take the API down (and again after every
+// lease): it is retried and given up like any failure.
+func TestPanicInSendIsAFailure(t *testing.T) {
+	s := mailServer(t, panickingMailer{})
+	u := mailUser(t, s)
+	s.enqueueMail(context.Background(), store.MailYandexLinked, &u.ID)
+	if !s.sendNextMail(context.Background()) {
+		t.Fatal("nothing claimed")
+	}
+	if queueRows(t, s, "failed_at IS NULL AND run_at > now() AND last_error = 'panic' AND locked_until IS NULL") != 1 {
+		t.Fatal("panicking job not rescheduled")
+	}
+}
+
+// At shutdown main waits MailShutdownWait for sends in progress: a send must
+// end (and save its result) within it, or a delivered email is sent again.
+func TestSendFitsTheShutdownWait(t *testing.T) {
+	if mailSendTimeout+mailResultTimeout > MailShutdownWait {
+		t.Fatalf("send %v + result %v exceed the shutdown wait %v", mailSendTimeout, mailResultTimeout, MailShutdownWait)
+	}
+}
+
+// One instance queues, another (same queue, as after a restart or on a
+// second server) sends.
+func TestAnotherInstanceSendsTheEmail(t *testing.T) {
+	mem := &mail.Memory{}
+	first := mailServer(t, &mail.Memory{})
+	u := mailUser(t, first)
+	first.enqueueMail(context.Background(), store.MailVerify, &u.ID)
+	second := &Server{Cfg: first.Cfg, DB: first.DB, Store: first.Store, Log: first.Log, Mailer: mem}
+	second.useMailQueue(first.mailQueue)
+	stop := runMail(second)
+	defer stop()
+	waitFor(t, "email from the second instance", func() bool { _, ok := mem.Last(u.Email); return ok })
+}

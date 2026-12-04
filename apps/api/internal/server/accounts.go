@@ -95,6 +95,8 @@ func mailErrKind(err error) string {
 	var ne net.Error
 	var te *textproto.Error
 	switch {
+	case errors.Is(err, errMailPanic):
+		return "panic"
 	case errors.As(err, &ne):
 		return "network"
 	case errors.As(err, &te):
