@@ -5,9 +5,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
@@ -100,5 +103,71 @@ func TestNewS3NeedsTheBucket(t *testing.T) {
 		AccessKey: "test", SecretKey: "test-secret", Insecure: true})
 	if err == nil {
 		t.Fatal("missing bucket accepted")
+	}
+}
+
+// A storage that stops answering must fail fast (503), not hold the picture
+// request for minutes on the client's default waits and ten retries.
+func TestS3HungStorageFailsFast(t *testing.T) {
+	old := s3ResponseTimeout
+	s3ResponseTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { s3ResponseTimeout = old })
+
+	backend := s3mem.New()
+	if err := backend.CreateBucket("pictures"); err != nil {
+		t.Fatal(err)
+	}
+	var hang atomic.Bool
+	release := make(chan struct{})
+	fake := gofakes3.New(backend).Server()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hang.Load() {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	s, err := NewS3(context.Background(), S3Config{Endpoint: strings.TrimPrefix(srv.URL, "http://"), Bucket: "pictures",
+		AccessKey: "test", SecretKey: "test-secret", Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hang.Store(true)
+
+	done := make(chan error, 1)
+	start := time.Now()
+	go func() {
+		_, _, err := s.Open(context.Background(), "0123456789abcdef0123456789abcdef.png")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || errors.Is(err, ErrNotFound) {
+			t.Fatalf("hung storage: %v, want a storage error", err)
+		}
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("took %v", d)
+		}
+	case <-time.After(8 * time.Second):
+		t.Fatal("open still waiting on a hung storage after 8s")
+	}
+}
+
+// A bucket removed while the API runs is a storage failure (503 and a log
+// line), not "every picture is missing" (silent 404s): S3 answers a HEAD for
+// a key in a missing bucket with the same bodiless 404 as a missing key.
+func TestS3MissingBucketIsNotNotFound(t *testing.T) {
+	s, backend := fakeS3(t)
+	if err := backend.DeleteBucket("pictures"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := s.Open(context.Background(), "0123456789abcdef0123456789abcdef.png")
+	if err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing bucket: %v, want a storage error", err)
 	}
 }
