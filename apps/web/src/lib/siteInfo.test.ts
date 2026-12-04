@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articlesEnabled, contactsFrom, legalRows } from "./siteInfo";
+import { articlesEnabled, contactsFrom, lawyerFrom, legalRows } from "./siteInfo";
 
 describe("site info from the environment", () => {
   it("shows no contacts until at least one is set", () => {
@@ -33,5 +33,22 @@ describe("site info from the environment", () => {
     expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: "1" })).toBe(true);
     expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: "0" })).toBe(false);
     expect(articlesEnabled({ NEXT_PUBLIC_ARTICLES: " false " })).toBe(false);
+  });
+
+  it("takes the lawyer's Telegram in any usual form", () => {
+    for (const raw of ["@lawyer_one", "t.me/lawyer_one", "https://t.me/lawyer_one", " lawyer_one "]) {
+      expect(lawyerFrom({ LAWYER_TELEGRAM: raw })).toEqual({ label: "Юрист", value: "@lawyer_one", href: "https://t.me/lawyer_one" });
+    }
+  });
+
+  it("has no lawyer until a valid Telegram name is set", () => {
+    for (const raw of [undefined, "", "  ", "ab", "https://evil.example/x", "my lawyer"]) {
+      expect(lawyerFrom({ LAWYER_TELEGRAM: raw })).toBeNull();
+    }
+  });
+
+  it("adds the lawyer as the last contact", () => {
+    expect(contactsFrom({ LAWYER_TELEGRAM: "@lawyer_one" })).toEqual([{ label: "Юрист", value: "@lawyer_one", href: "https://t.me/lawyer_one" }]);
+    expect(contactsFrom({ CONTACT_PHONE: "+7 900 000-00-00", LAWYER_TELEGRAM: "@lawyer_one" }).map((c) => c.label)).toEqual(["Телефон", "Юрист"]);
   });
 });

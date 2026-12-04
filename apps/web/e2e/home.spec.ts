@@ -6,9 +6,9 @@ const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ??
 test("home: sections in the header, the main action and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
-  for (const label of ["Составить документ", "Проверка договора", "ИИ-помощник", "Калькулятор", "Тарифы"]) {
-    await expect(nav.getByRole("link", { name: label })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Главное меню" });
+  for (const label of ["Составить документ", "Проверка документов", "ИИ-помощник", "Тарифы"]) {
+    await expect(menu.getByRole("link", { name: label })).toBeVisible();
   }
   // Footer (client's edits of 02.12): the requisites table and the site's
   // documents, no duplicate navigation; no contacts until they are set.
@@ -18,8 +18,13 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(footer.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/legal/privacy");
   await expect(footer.getByRole("link", { name: "Калькулятор" })).toHaveCount(0);
   await expect(footer.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
-  // Articles stay (client, 03.12): the last item of the header menu.
-  if (!articlesOff) await expect(page.getByRole("navigation", { name: "Главное меню" }).getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
+  // Articles stay (client, 03.12): under «Ещё» in the header menu.
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  if (!articlesOff) {
+    await nav.getByRole("button", { name: "Ещё" }).click();
+    await expect(nav.getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
+    await page.keyboard.press("Escape");
+  }
 
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
@@ -103,13 +108,15 @@ test("articles are on, contacts stay hidden until set", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Статьи" })).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("/articles");
-  test.skip(!!(process.env.CONTACT_EMAIL || process.env.CONTACT_PHONE || process.env.CONTACT_TELEGRAM), "contacts are set on this machine");
+  // The server's own environment decides (make dev reads .env), not this process's.
+  const contactsSet = (await page.request.get("/contacts")).status() === 200;
+  test.skip(contactsSet, "contacts are set on this machine");
   expect((await page.goto("/contacts"))?.status()).toBe(404);
   expect(sitemap).not.toContain("/contacts");
 });
 
-// The fullest header (signed in, articles and contacts on) fits the narrowest
-// desktop width that shows the whole menu.
+// The fullest header (signed in, lawyer, articles and contacts on) fits the
+// narrowest desktop width that shows the whole menu.
 test("header: the full menu fits 1280px when signed in", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/register");
@@ -118,18 +125,49 @@ test("header: the full menu fits 1280px when signed in", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Главное меню" });
   await expect(nav).toBeVisible();
   await expect(page.getByRole("banner").getByRole("link", { name: /Кабинет/ })).toBeVisible();
-  // Contacts are not set on test machines: add the item as the header would.
+  // The lawyer may not be set on this machine: add the items as the header would.
   await nav.evaluate((n) => {
-    if ([...n.querySelectorAll("a")].some((a) => a.textContent === "Контакты")) return;
-    const a = n.querySelector("a")!.cloneNode(true) as HTMLAnchorElement;
-    a.textContent = "Контакты";
-    n.appendChild(a);
+    const links = [...n.querySelectorAll("a")];
+    const after = links[1];
+    for (const label of ["Помощь юриста", "Судебные документы"]) {
+      if (links.some((a) => a.textContent === label)) continue;
+      const a = after.cloneNode(true) as HTMLAnchorElement;
+      a.textContent = label;
+      after.after(a);
+    }
   });
+  await expect(nav.getByRole("link")).toHaveCount(6);
+  await expect(nav.getByRole("button", { name: "Ещё" })).toBeVisible();
   const fits = await page.evaluate(() => {
     const row = document.querySelector("header > div") as HTMLElement;
     return row.scrollWidth <= row.clientWidth && document.documentElement.scrollWidth <= innerWidth;
   });
   expect(fits).toBe(true);
+});
+
+// The calculator, articles and contacts live under «Ещё»: it opens on click and closes by
+// Escape, a click outside and on going to a page.
+test("header: «Ещё» opens and closes", async ({ page }) => {
+  test.skip(articlesOff, "articles are turned off");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  const more = nav.getByRole("button", { name: "Ещё" });
+  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(nav.getByRole("link", { name: "Статьи" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
+  await more.click();
+  await nav.getByRole("link", { name: "Статьи" }).click();
+  await expect(page).toHaveURL(/\/articles$/);
+  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
+  await expect(more).toHaveAttribute("data-active", "true");
 });
 
 // The guilloché rosettes are one cached SVG painted through a CSS mask, not

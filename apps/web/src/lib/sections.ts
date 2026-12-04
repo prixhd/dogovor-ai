@@ -1,21 +1,29 @@
-/** Main sections in the header (client's edits of 02.12: the main ways in on
- *  top; the logo leads home). «Контакты» is added when contacts are set. */
+/** Main sections in the header (client's edits of 02.12 and 04.12: the main
+ *  ways in on top; the logo leads home). The lawyer's sections show only
+ *  once the lawyer's link is set; the calculator, articles and contacts go
+ *  under «Ещё». */
 export const siteSections = [
   { href: "/catalog", label: "Составить документ" },
-  { href: "/check", label: "Проверка договора" },
+  { href: "/check", label: "Проверка документов" },
+  { href: "/court", label: "Судебные документы", lawyer: true },
+  { href: "/lawyer", label: "Помощь юриста", lawyer: true },
   { href: "/ai", label: "ИИ-помощник" },
-  { href: "/calculator", label: "Калькулятор" },
   { href: "/tariffs", label: "Тарифы" },
 ] as const;
+
+/** Under «Ещё»: seven sections fill a 1280px header (decided 04.12). */
+export const calculatorSection = { href: "/calculator", label: "Калькулятор" } as const;
 
 export const contactsSection = { href: "/contacts", label: "Контакты" } as const;
 export const articlesSection = { href: "/articles", label: "Статьи" } as const;
 
-type Section = { href: string; label: string };
+export type Section = { href: string; label: string };
 
-/** The header menu: main sections, then articles and contacts when they are on. */
-export function headerNav({ articles, contacts }: { articles: boolean; contacts: boolean }): Section[] {
-  return [...siteSections, ...(articles ? [articlesSection] : []), ...(contacts ? [contactsSection] : [])];
+/** The header menu: main sections in the row, the rest under «Ещё». */
+export function headerNav({ articles, contacts, lawyer }: { articles: boolean; contacts: boolean; lawyer: boolean }): { main: Section[]; more: Section[] } {
+  const main = siteSections.filter((s) => lawyer || !("lawyer" in s)).map(({ href, label }) => ({ href, label }));
+  const more: Section[] = [calculatorSection, ...(articles ? [articlesSection] : []), ...(contacts ? [contactsSection] : [])];
+  return { main, more };
 }
 
 /** Link into the AI section with a prefilled question. */

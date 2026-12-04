@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { aiDraftHref, aiQuestionHref, firstParam, headerNav, isActiveSection, siteSections } from "./sections";
 
 describe("siteSections", () => {
-  it("lists the main ways in first (client's edits of 02.12)", () => {
+  it("lists the main ways in first (client's edits of 02.12 and 04.12)", () => {
     expect(siteSections.map((s) => [s.href, s.label])).toEqual([
       ["/catalog", "Составить документ"],
-      ["/check", "Проверка договора"],
+      ["/check", "Проверка документов"],
+      ["/court", "Судебные документы"],
+      ["/lawyer", "Помощь юриста"],
       ["/ai", "ИИ-помощник"],
-      ["/calculator", "Калькулятор"],
       ["/tariffs", "Тарифы"],
     ]);
   });
@@ -53,9 +54,14 @@ describe("aiDraftHref", () => {
 });
 
 describe("headerNav", () => {
-  it("adds articles and contacts after the main sections when they are on", () => {
-    expect(headerNav({ articles: false, contacts: false }).map((s) => s.href)).toEqual(siteSections.map((s) => s.href));
-    expect(headerNav({ articles: true, contacts: true }).slice(-2).map((s) => s.label)).toEqual(["Статьи", "Контакты"]);
-    expect(headerNav({ articles: true, contacts: false }).at(-1)?.href).toBe("/articles");
+  const off = { articles: false, contacts: false, lawyer: false };
+  it("hides the lawyer's sections until the lawyer is set", () => {
+    expect(headerNav(off).main.map((s) => s.href)).toEqual(["/catalog", "/check", "/ai", "/tariffs"]);
+    expect(headerNav({ ...off, lawyer: true }).main.map((s) => s.href)).toEqual(siteSections.map((s) => s.href));
+  });
+  it("puts the calculator, and articles and contacts when they are on, under «Ещё»", () => {
+    expect(headerNav(off).more.map((s) => s.label)).toEqual(["Калькулятор"]);
+    expect(headerNav({ ...off, articles: true, contacts: true }).more.map((s) => s.label)).toEqual(["Калькулятор", "Статьи", "Контакты"]);
+    expect(headerNav({ ...off, contacts: true }).more.map((s) => s.href)).toEqual(["/calculator", "/contacts"]);
   });
 });

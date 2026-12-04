@@ -31,7 +31,7 @@ warm_cache() {
   # (a Cyrillic domain is converted by curl itself; --resolve would need the
   # punycode form). The first request regenerates the build copy (dated in the
   # past, see apps/web/Dockerfile), the second checks the fresh page answers.
-  for path in / /catalog /tariffs /contacts; do
+  for path in / /catalog /tariffs /contacts /lawyer /court; do
     curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || true
     sleep 2
     curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || echo "warm-up: $path did not answer" >&2

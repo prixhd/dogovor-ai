@@ -1,5 +1,5 @@
 // Site information that the owner fills in later through the environment:
-// contacts (shown only once set) and the company's requisites (a placeholder
+// contacts and the lawyer's link (shown only once set) and the company's requisites (a placeholder
 // table until the legal entity is chosen). Nothing here is hard-coded.
 
 type Env = Record<string, string | undefined>;
@@ -8,16 +8,32 @@ export type Contact = { label: string; value: string; href: string };
 
 const val = (env: Env, key: string) => (env[key] ?? "").trim();
 
+/** A Telegram username from «@name», «t.me/name» or a full link; null if it
+ *  cannot be one (so a stray value never becomes a link). */
+export function telegramName(raw: string): string | null {
+  const name = raw.trim().replace(/^(https?:\/\/)?(t\.me\/)?@?/i, "");
+  return /^[A-Za-z0-9_]{4,32}$/.test(name) ? name : null;
+}
+
+const telegram = (label: string, name: string): Contact => ({ label, value: `@${name}`, href: `https://t.me/${name}` });
+
+/** The lawyer people write to (LAWYER_TELEGRAM); no lawyer, no lawyer sections. */
+export function lawyerFrom(env: Env): Contact | null {
+  const name = telegramName(val(env, "LAWYER_TELEGRAM"));
+  return name ? telegram("Юрист", name) : null;
+}
+
 export function contactsFrom(env: Env): Contact[] {
   const out: Contact[] = [];
   const email = val(env, "CONTACT_EMAIL");
   const phone = val(env, "CONTACT_PHONE");
-  // A Telegram name may come as «@name», «t.me/name» or a full link.
-  const tg = val(env, "CONTACT_TELEGRAM").replace(/^(https?:\/\/)?(t\.me\/)?@?/i, "");
+  const tg = telegramName(val(env, "CONTACT_TELEGRAM"));
   const tel = phone.replace(/[^\d+]/g, "");
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
   if (/\d{5,}/.test(tel)) out.push({ label: "Телефон", value: phone, href: `tel:${tel}` });
-  if (/^[A-Za-z0-9_]{4,32}$/.test(tg)) out.push({ label: "Telegram", value: `@${tg}`, href: `https://t.me/${tg}` });
+  if (tg) out.push(telegram("Telegram", tg));
+  const lawyer = lawyerFrom(env);
+  if (lawyer) out.push(lawyer);
   return out;
 }
 
@@ -40,3 +56,4 @@ export function articlesEnabled(env: Env = { NEXT_PUBLIC_ARTICLES: process.env.N
 /** Contacts and requisites of this deployment (server side). */
 export const siteContacts = () => contactsFrom(process.env);
 export const siteLegal = () => legalRows(process.env);
+export const siteLawyer = () => lawyerFrom(process.env);
