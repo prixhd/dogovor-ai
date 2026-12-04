@@ -78,3 +78,33 @@ func TestStubChatNamesTheDuty(t *testing.T) {
 		t.Fatalf("demo answer without the sums: %s", r.Body)
 	}
 }
+
+// Several amounts: the model asks for the total claim price; no card.
+func TestChatAsksForTheTotalWhenSeveralAmounts(t *testing.T) {
+	p := &replyAs{reply: "Назовите общую цену иска (ст. 333.19 НК РФ)."}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	r := chat(newClient(t, ts), "госпошлина за иск: долг 500 000 и неустойка 50 000 рублей", nil)
+	if !strings.Contains(p.system, "общую цену иска") || strings.Contains(p.system, "<duty>") || strings.Contains(r.Body, `"duty":{`) {
+		t.Fatalf("not asked for the total:\n%s\n%s", p.system, r.Body)
+	}
+}
+
+// A claim the calculator does not cover: no sums, a lawyer instead.
+func TestChatDoesNotCountUnsupportedClaims(t *testing.T) {
+	p := &replyAs{reply: "Здесь действуют особые правила (ст. 333.36 НК РФ)."}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	r := chat(newClient(t, ts), "госпошлина за иск о защите прав потребителей на 200 000 рублей", nil)
+	if !strings.Contains(p.system, "калькулятор сервиса этот случай не считает") || strings.Contains(p.system, "<duty>") || strings.Contains(r.Body, `"duty":{`) {
+		t.Fatalf("an unsupported claim got sums:\n%s\n%s", p.system, r.Body)
+	}
+}
+
+// Inside a document the chat is about that document: no duty logic.
+func TestDocumentChatHasNoDuty(t *testing.T) {
+	p := &replyAs{reply: "Пункт 1.1 в порядке (ст. 807 ГК РФ)."}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	r := chat(newClient(t, ts), "Какая госпошлина за иск на 500 000 рублей?", map[string]any{"templateSlug": "zaym", "data": map[string]any{}})
+	if strings.Contains(p.system, "<duty>") || strings.Contains(r.Body, `"duty":{`) {
+		t.Fatalf("duty inside a document:\n%s", r.Body)
+	}
+}

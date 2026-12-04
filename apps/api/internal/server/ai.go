@@ -387,8 +387,13 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	}
 	// A question about the state duty gets the calculator's sums (the model
 	// only explains them) or an instruction to ask for the claim amount.
-	dutyNote, dutyCard := dutyForChat(msgs)
-	sys.WriteString(dutyNote)
+	// Only in the general chat: inside a document the talk is about it.
+	var dutyCard map[string]any
+	if req.Document == nil {
+		var dutyNote string
+		dutyNote, dutyCard = dutyForChat(msgs)
+		sys.WriteString(dutyNote)
+	}
 
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")

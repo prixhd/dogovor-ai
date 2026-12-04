@@ -47,23 +47,42 @@ func TestStateDutyRejectsBadInput(t *testing.T) {
 }
 
 func TestParseDutyQuestion(t *testing.T) {
+	claim := func(amount float64, court string) DutyQuery {
+		return DutyQuery{Amount: amount, Court: court, Kind: "claim", HasAmount: amount > 0}
+	}
 	cases := []struct {
 		name  string
 		texts []string
 		ok    bool
 		want  DutyQuery
 	}{
-		{"amount in rubles, court not named", []string{"Какая госпошлина за иск на 500 000 рублей?"}, true, DutyQuery{Amount: 500000, Kind: "claim", HasAmount: true}},
-		{"millions with a comma, arbitration", []string{"Пошлина за иск на 1,5 млн в арбитраж"}, true, DutyQuery{Amount: 1500000, Court: "arbitration", Kind: "claim", HasAmount: true}},
+		{"amount in rubles, court not named", []string{"Какая госпошлина за иск на 500 000 рублей?"}, true, claim(500000, "")},
+		{"millions with a comma, arbitration", []string{"Пошлина за иск на 1,5 млн в арбитраж"}, true, claim(1500000, "arbitration")},
 		{"thousands, court order", []string{"сколько пошлина за судебный приказ на 300 тыс. руб"}, true, DutyQuery{Amount: 300000, Kind: "order", HasAmount: true}},
-		{"ruble sign, magistrate", []string{"госпошлина мировому судье, долг 80000₽"}, true, DutyQuery{Amount: 80000, Court: "general", Kind: "claim", HasAmount: true}},
-		{"a bare big number", []string{"госпошлина если долг 250000"}, true, DutyQuery{Amount: 250000, Kind: "claim", HasAmount: true}},
-		{"article and year are not an amount", []string{"Пошлина по ст. 333.19 НК РФ в 2024 году, пункт 3"}, true, DutyQuery{Kind: "claim"}},
-		{"a phone is not an amount", []string{"госпошлина, мой номер [телефон скрыт]"}, true, DutyQuery{Kind: "claim"}},
-		{"amount in the next message", []string{"Какая госпошлина за иск?", "500 тысяч"}, true, DutyQuery{Amount: 500000, Kind: "claim", HasAmount: true}},
-		{"the latest amount wins", []string{"госпошлина за 100 000 рублей", "а если 2 млн?"}, true, DutyQuery{Amount: 2000000, Kind: "claim", HasAmount: true}},
+		{"ruble sign, magistrate", []string{"госпошлина мировому судье, долг 80000₽"}, true, claim(80000, "general")},
+		{"a bare number after a price word", []string{"госпошлина в суд если долг 250000"}, true, claim(250000, "")},
+		{"article and year are not an amount", []string{"Пошлина за иск по ст. 333.19 НК РФ в 2024 году, пункт 3"}, true, claim(0, "")},
+		{"a phone is not an amount", []string{"госпошлина за иск, мой номер [телефон скрыт]"}, true, claim(0, "")},
+		{"a case number is not an amount", []string{"госпошлина за иск по делу А40-123456/2024"}, true, claim(0, "arbitration")},
+		{"a contract number is not an amount", []string{"пошлина за иск по договору № 12345"}, true, claim(0, "")},
+		{"an INN is not an amount", []string{"пошлина за иск к ООО, ИНН 7701234567"}, true, claim(0, "")},
+		{"a bare phone-like number is not an amount", []string{"пошлина за иск, звоните 9991234567"}, true, claim(0, "")},
+		{"kopecks are not rubles", []string{"пошлина за иск 50000 копеек"}, true, claim(0, "")},
+		{"two amounts: ask for the total", []string{"госпошлина за иск: долг 500 000 и неустойка 50 000 рублей"}, true, DutyQuery{Kind: "claim", Several: true}},
+		{"a huge amount is not taken", []string{"госпошлина за иск на 99999999999999 рублей"}, true, claim(0, "")},
+		{"amount in the next message", []string{"Какая госпошлина за иск?", "500 тысяч"}, true, claim(500000, "")},
+		{"the latest amount wins", []string{"госпошлина за иск 100 000 рублей", "а если 2 млн?"}, true, claim(2000000, "")},
+		{"the court of the latest message wins", []string{"госпошлина за иск 500 000 рублей в арбитраж", "а если в районный суд?"}, true, claim(500000, "general")},
 		{"not about the duty", []string{"Как взыскать долг 500 000 рублей?"}, false, DutyQuery{}},
-		{"the duty question is too far back", []string{"госпошлина?", "ок", "спасибо", "а договор займа?", "на 500 000 рублей"}, false, DutyQuery{}},
+		{"an unrelated follow-up drops the duty", []string{"госпошлина за иск 500 000 рублей?", "Составь претензию должнику"}, false, DutyQuery{}},
+		{"the duty question is too far back", []string{"госпошлина?", "ок", "на 500 000 рублей"}, false, DutyQuery{}},
+		{"a duty outside court", []string{"Какая госпошлина за регистрацию ИП?"}, false, DutyQuery{}},
+		{"property registration", []string{"пошлина за регистрацию квартиры 3 млн"}, false, DutyQuery{}},
+		{"customs duty", []string{"таможенная пошлина на машину 2 млн"}, false, DutyQuery{}},
+		{"a dismissal order is not a court order", []string{"госпошлина за иск об оспаривании приказа об увольнении, 300 тыс."}, true, DutyQuery{Kind: "claim", Unsupported: true}},
+		{"moral damages are not a property claim", []string{"госпошлина за иск о компенсации морального вреда 100 000 рублей"}, true, DutyQuery{Kind: "claim", Unsupported: true}},
+		{"consumers are exempt", []string{"госпошлина за иск о защите прав потребителей на 200 000 рублей"}, true, DutyQuery{Kind: "claim", Unsupported: true}},
+		{"appeals are not counted", []string{"госпошлина за апелляционную жалобу, иск был на 500 000 рублей"}, true, DutyQuery{Kind: "claim", Unsupported: true}},
 	}
 	for _, c := range cases {
 		got, ok := ParseDutyQuestion(c.texts)

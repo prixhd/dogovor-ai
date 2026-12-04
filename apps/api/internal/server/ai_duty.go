@@ -13,6 +13,13 @@ import (
 // the duty itself (client, 04.12, п. 13).
 const askDutyAmount = "\n\nПользователь спрашивает о госпошлине, но цена иска не названа: попроси назвать цену иска и суд (общей юрисдикции или арбитражный). Сам размер пошлины не называй и не считай."
 
+// askDutyTotal: several amounts are named; which of them make up the claim
+// price is the user's call, so the user names the total.
+const askDutyTotal = "\n\nПользователь спрашивает о госпошлине и называет несколько сумм: попроси назвать общую цену иска — сумму всех требований — и суд. Сам размер пошлины не называй и не считай."
+
+// dutyUnsupported: non-property, exempt and appeal cases have other rules.
+const dutyUnsupported = "\n\nПользователь спрашивает о госпошлине по особому делу (неимущественное требование, льгота или жалоба): калькулятор сервиса этот случай не считает. Сумму не называй и не считай; скажи, что здесь особые правила, и предложи уточнить у юриста."
+
 // dutyForChat reads a duty question from the user's turns. It returns the
 // system prompt addition and, when an amount is named, the card for "done".
 func dutyForChat(msgs []ai.Message) (string, map[string]any) {
@@ -25,6 +32,12 @@ func dutyForChat(msgs []ai.Message) (string, map[string]any) {
 	q, ok := calc.ParseDutyQuestion(texts)
 	if !ok {
 		return "", nil
+	}
+	switch {
+	case q.Unsupported:
+		return dutyUnsupported, nil
+	case q.Several:
+		return askDutyTotal, nil
 	}
 	rs := q.Results()
 	if rs == nil {

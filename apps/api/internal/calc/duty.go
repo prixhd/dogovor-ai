@@ -12,8 +12,10 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type dutyBand struct{ upTo, base, over, rate float64 }
@@ -125,6 +127,12 @@ type DutyQuery struct {
 	Court     string
 	Kind      string
 	HasAmount bool
+	// Several: the message names more than one amount; the user is asked
+	// for the total claim price instead of a guess.
+	Several bool
+	// Unsupported: a claim the calculator does not cover (non-property,
+	// exempt, an appeal); no sums are named.
+	Unsupported bool
 }
 
 // DutyCourtResult is the duty in one court.
@@ -136,24 +144,55 @@ type DutyCourtResult struct {
 
 var (
 	dutyWordRe = regexp.MustCompile(`(?i)пошлин`)
+	// The duty must be about court: a registration, customs or notary duty
+	// is a different scale.
+	courtCtxRe    = regexp.MustCompile(`(?i)суд|иск|приказ|арбитраж|миров|заявлен`)
+	notCourtRe    = regexp.MustCompile(`(?i)тамож|регистрац|нотари|паспорт|лиценз|егрн`)
+	unsupportedRe = regexp.MustCompile(`(?i)моральн|потребител|трудов|работник|неимуществ|апелляц|кассац|увольнен|развод|алимент|расторжени\p{L}*\s+брак`)
 	// A number with optional thousands groups and a decimal part, then an
-	// optional unit. Whether it is an amount is decided in parseAmount.
-	amountRe  = regexp.MustCompile(`(?i)(\d{1,3}(?:[ \x{00a0}\x{202f}]\d{3})+|\d+)(?:[.,](\d+))?\s*(млрд\.?|миллиард\p{L}*|млн\.?|миллион\p{L}*|тыс\p{L}*\.?|т\.\s?р\.?|руб\p{L}*\.?|р\.|₽)?`)
-	arbitrRe  = regexp.MustCompile(`(?i)арбитраж`)
-	generalRe = regexp.MustCompile(`(?i)общей\s+юрисдикц|районн|миров`)
-	orderRe   = regexp.MustCompile(`(?i)приказ`)
+	// optional unit. Whether it is an amount is decided in parseAmounts.
+	amountRe   = regexp.MustCompile(`(?i)(\d{1,3}(?:[ \x{00a0}\x{202f}]\d{3})+|\d+)(?:[.,](\d+))?\s*(млрд\.?|миллиард\p{L}*|млн\.?|миллион\p{L}*|тыс\p{L}*\.?|т\.\s?р\.?|коп\p{L}*\.?|руб\p{L}*\.?|р\.|₽)?`)
+	arbitrRe   = regexp.MustCompile(`(?i)арбитраж|(?:^|[^\p{L}\d])[АA]\d{2}-\d+/\d{2,4}`)
+	generalRe  = regexp.MustCompile(`(?i)общей\s+юрисдикц|районн|миров`)
+	orderRe    = regexp.MustCompile(`(?i)судебн\p{L}*\s+приказ`)
+	followUpRe = regexp.MustCompile(`(?i)арбитраж|общей\s+юрисдикц|районн|миров|приказ`)
+	// A number right after these words is an identifier, not money.
+	idBeforeRe = regexp.MustCompile(`(?i)(?:№|(?:^|[^\p{L}])(?:инн|огрн\p{L}*|кпп|бик|тел\p{L}*|номер\p{L}*|сч[её]т\p{L}*|паспорт\p{L}*|звон\p{L}*))[\s.:]*$`)
+	// A number without a unit counts only after one of these words.
+	priceWordRe = regexp.MustCompile(`(?i)иск|долг|сумм|цен|взыск|задолж|стоимост|требован|неустойк`)
 )
 
-// parseAmount returns the last amount of money in a text. A number counts
-// with a unit («руб», «₽», «тыс», «млн»), with thousands groups («500 000») or
-// from 10 000 up, so article numbers, years and clause numbers do not.
-func parseAmount(text string) (float64, bool) {
-	found, amount := false, 0.0
+// maxClaim keeps sums far inside int64 and the calculator's range.
+const maxClaim = 1e12
+
+// lastRunes is the tail of s, at most n runes.
+func lastRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		r = r[len(r)-n:]
+	}
+	return string(r)
+}
+
+// parseAmounts returns the distinct amounts of money in a text, in order. A
+// number counts with a money unit («руб», «₽», «тыс», «млн»); without one it
+// needs thousands groups or 10 000 and up, and a price word («иск», «долг»)
+// shortly before it. Identifiers (№, ИНН, a phone, a case number), kopecks,
+// article numbers and years do not count.
+func parseAmounts(text string) []float64 {
+	var out []float64
 	for _, m := range amountRe.FindAllStringSubmatchIndex(text, -1) {
-		if m[0] > 0 && strings.ContainsAny(text[m[0]-1:m[0]], "0123456789.,") {
-			continue // the tail of another number («333.19»)
+		before := text[:m[0]]
+		if before != "" && strings.ContainsAny(before[len(before)-1:], "0123456789.,-/") {
+			continue // the tail of another number or a case number
 		}
-		whole := strings.NewReplacer(" ", "", " ", "", " ", "").Replace(text[m[2]:m[3]])
+		if m[3] < len(text) && strings.ContainsAny(text[m[3]:m[3]+1], "-/") {
+			continue // «123-45-67», «12345/2024»
+		}
+		if idBeforeRe.MatchString(before) {
+			continue
+		}
+		whole := strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "").Replace(text[m[2]:m[3]])
 		v, err := strconv.ParseFloat(whole, 64)
 		if err != nil {
 			continue
@@ -168,47 +207,74 @@ func parseAmount(text string) (float64, bool) {
 			unit = strings.ToLower(text[m[6]:m[7]])
 		}
 		switch {
+		case strings.HasPrefix(unit, "коп"):
+			continue
 		case strings.HasPrefix(unit, "млрд"), strings.HasPrefix(unit, "миллиард"):
 			v *= 1e9
 		case strings.HasPrefix(unit, "млн"), strings.HasPrefix(unit, "миллион"):
 			v *= 1e6
 		case strings.HasPrefix(unit, "тыс"), strings.HasPrefix(unit, "т."):
 			v *= 1e3
-		case unit == "" && !grouped && v < 10_000:
+		case unit == "":
+			if (!grouped && v < 10_000) || !priceWordRe.MatchString(lastRunes(before, 40)) {
+				continue
+			}
+		}
+		if v <= 0 || v > maxClaim || slices.Contains(out, v) {
 			continue
 		}
-		if v > 0 {
-			found, amount = true, v
-		}
+		out = append(out, v)
 	}
-	return amount, found
+	return out
 }
 
-// ParseDutyQuestion reads the user's recent messages (oldest first): a
-// question about the duty in one of the last three, the amount from the
-// latest of them that names one, the court and the kind from any of them.
+// isFollowUp tells a short reply that only adds an amount or a court
+// («500 тысяч», «а если в районный суд?») from a new question.
+func isFollowUp(text string) bool {
+	return utf8.RuneCountInString(text) <= 60 && (len(parseAmounts(text)) > 0 || followUpRe.MatchString(text))
+}
+
+// ParseDutyQuestion reads the user's messages (oldest first). The duty must
+// be asked about in the latest one, or in the one before it when the latest
+// is a short follow-up. The court and the amount come from the newest of
+// those messages that names them.
 func ParseDutyQuestion(userTexts []string) (DutyQuery, bool) {
-	recent := userTexts
-	if len(recent) > 3 {
-		recent = recent[len(recent)-3:]
+	n := len(userTexts)
+	if n == 0 {
+		return DutyQuery{}, false
 	}
-	all := strings.Join(recent, "\n")
-	if !dutyWordRe.MatchString(all) {
+	scope := userTexts[n-1:]
+	if !dutyWordRe.MatchString(userTexts[n-1]) {
+		if n < 2 || !dutyWordRe.MatchString(userTexts[n-2]) || !isFollowUp(userTexts[n-1]) {
+			return DutyQuery{}, false
+		}
+		scope = userTexts[n-2:]
+	}
+	all := strings.Join(scope, "\n")
+	if !courtCtxRe.MatchString(all) || notCourtRe.MatchString(all) {
 		return DutyQuery{}, false
 	}
 	q := DutyQuery{Kind: "claim"}
 	if orderRe.MatchString(all) {
 		q.Kind = "order"
 	}
-	switch {
-	case arbitrRe.MatchString(all):
-		q.Court = "arbitration"
-	case generalRe.MatchString(all):
-		q.Court = "general"
+	if unsupportedRe.MatchString(all) {
+		return DutyQuery{Kind: q.Kind, Unsupported: true}, true
 	}
-	for i := len(recent) - 1; i >= 0; i-- {
-		if v, ok := parseAmount(recent[i]); ok {
-			q.Amount, q.HasAmount = v, true
+	for i := len(scope) - 1; i >= 0 && q.Court == ""; i-- {
+		switch {
+		case arbitrRe.MatchString(scope[i]):
+			q.Court = "arbitration"
+		case generalRe.MatchString(scope[i]):
+			q.Court = "general"
+		}
+	}
+	for i := len(scope) - 1; i >= 0; i-- {
+		if as := parseAmounts(scope[i]); len(as) == 1 {
+			q.Amount, q.HasAmount = as[0], true
+			break
+		} else if len(as) > 1 {
+			q.Several = true
 			break
 		}
 	}

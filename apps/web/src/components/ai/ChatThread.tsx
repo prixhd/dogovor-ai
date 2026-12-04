@@ -23,17 +23,17 @@ function DutyCardView({ d }: { d: DutyCard }) {
           <p className="text-sm text-text-2">Цена иска {groupDigits(d.amount)} ₽, расчёт калькулятора</p>
         </div>
       </div>
-      <dl className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-2">
         {d.results.map((r) => (
-          <div key={r.court} className="flex flex-col gap-0.5 rounded-xl bg-surface-2/60 px-3 py-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <dt className="text-sm text-text-2">{r.label}</dt>
-              <dd className="font-display text-lg font-bold tabular-nums">{groupDigits(r.duty)} ₽</dd>
-            </div>
+          <li key={r.court} className="flex flex-col gap-0.5 rounded-xl bg-surface-2/60 px-3 py-2">
+            <p className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-sm text-text-2">{r.label}</span>
+              <span className="font-display text-lg font-bold tabular-nums">{groupDigits(r.duty)} ₽</span>
+            </p>
             <p className="text-xs text-text-2">{r.formula}, {r.article}</p>
-          </div>
+          </li>
         ))}
-      </dl>
+      </ul>
       <Link href={d.href} className="inline-flex h-10 items-center justify-center self-start rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface-2">
         Открыть калькулятор
       </Link>
