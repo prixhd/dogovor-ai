@@ -26,9 +26,12 @@ function MoreMenu({ items, path }: { items: Section[]; path: string }) {
   useEffect(close, [path, close]);
   const menuId = useId();
   const active = items.some((n) => isActiveSection(n.href, path));
-  // Tab past the last item (or Shift+Tab past the button) leaves the menu: close it.
+  // Tab past the last item (or Shift+Tab past the button) leaves the menu:
+  // close it. Focus going nowhere (Safari blurs on a click without focusing
+  // the link) is left to useDismiss, or the link would vanish mid-click.
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
-    if (!box.current?.contains(e.relatedTarget as Node | null)) close();
+    const to = e.relatedTarget as Node | null;
+    if (to && !box.current?.contains(to)) close();
   };
   return (
     <div ref={box} className="relative" onBlur={onBlur}>

@@ -162,6 +162,8 @@ var (
 	priceWordRe = regexp.MustCompile(`(?i)иск|долг|сумм|цен|взыск|задолж|стоимост|требован|неустойк`)
 	// A small number without a unit counts only right after a price word:
 	// «долг 5000», «иск на 7000» (not «иск по ст. 333.19 в 2024 году»).
+	// A number followed by these is a share, a period or a reference, not money.
+	notMoneyAfterRe    = regexp.MustCompile(`(?i)^\s*(?:%|процент|год|лет|г\.|месяц|мес\.|дн|день|сут|недел|час|минут|пункт|п\.|стат|ст\.|раз)`)
 	priceRightBeforeRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:иск\p{L}*|долг\p{L}*|сумм\p{L}*|цен\p{L}*|задолженност\p{L}*|требовани\p{L}*|неустойк\p{L}*)\s+(?:на\s+|в\s+размере\s+)?$`)
 )
 
@@ -180,7 +182,8 @@ func lastRunes(s string, n int) string {
 // parseAmounts returns the distinct amounts of money in a text, in order. A
 // number counts with a money unit («руб», «₽», «тыс», «млн»); without one it
 // needs a price word («иск», «долг») shortly before it, and right before it
-// when it is under 10 000 without thousands groups. Identifiers (№, ИНН, a phone, a case number), kopecks,
+// when it is under 10 000 without thousands groups. A share («1%»), a period
+// («3 года»), a year and a reference («пункт», «ст.») never count. Identifiers (№, ИНН, a phone, a case number), kopecks,
 // article numbers and years do not count.
 func parseAmounts(text string) []float64 {
 	var out []float64
@@ -219,7 +222,17 @@ func parseAmounts(text string) []float64 {
 		case strings.HasPrefix(unit, "тыс"), strings.HasPrefix(unit, "т."):
 			v *= 1e3
 		case unit == "":
+			end := m[3]
+			if m[5] >= 0 {
+				end = m[5]
+			}
+			if notMoneyAfterRe.MatchString(text[end:]) {
+				continue
+			}
 			if !grouped && v < 10_000 {
+				if v >= 1900 && v <= 2100 {
+					continue // a year
+				}
 				if !priceRightBeforeRe.MatchString(lastRunes(before, 30)) {
 					continue
 				}
@@ -251,25 +264,49 @@ func ParseDutyQuestion(userTexts []string) (DutyQuery, bool) {
 	if n == 0 {
 		return DutyQuery{}, false
 	}
-	scope := userTexts[n-1:]
-	if !dutyWordRe.MatchString(userTexts[n-1]) {
-		if n < 2 || !dutyWordRe.MatchString(userTexts[n-2]) || !isFollowUp(userTexts[n-1]) {
+	latest := userTexts[n-1]
+	var q DutyQuery
+	if dutyWordRe.MatchString(latest) {
+		// The question itself decides the topic. A message before it lends
+		// the amount, the court and the kind only when it is about a claim
+		// too and has no amount the calculator does not cover.
+		scope := []string{latest}
+		if n >= 2 && len(parseAmounts(latest)) == 0 {
+			if prev := userTexts[n-2]; courtCtxRe.MatchString(prev) && !notCourtRe.MatchString(prev) && !unsupportedRe.MatchString(prev) {
+				scope = []string{prev, latest}
+			}
+		}
+		if (!courtCtxRe.MatchString(latest) && len(scope) == 1) || notCourtRe.MatchString(latest) {
 			return DutyQuery{}, false
 		}
-		scope = userTexts[n-2:]
-	} else if n >= 2 && len(parseAmounts(userTexts[n-1])) == 0 {
-		scope = userTexts[n-2:]
+		q = dutyFields(scope, latest)
+	} else {
+		// A short follow-up («500 тысяч», «а если в районный суд?») to a
+		// duty question right before it.
+		if n < 2 || !dutyWordRe.MatchString(userTexts[n-2]) || !isFollowUp(latest) {
+			return DutyQuery{}, false
+		}
+		scope := userTexts[n-2:]
+		all := strings.Join(scope, "\n")
+		if !courtCtxRe.MatchString(all) || notCourtRe.MatchString(all) {
+			return DutyQuery{}, false
+		}
+		q = dutyFields(scope, all)
 	}
+	return q, true
+}
+
+// dutyFields reads the kind, the court and the amount from the scope (oldest
+// first, the newest naming them wins); topic decides whether the claim is
+// one the calculator does not cover.
+func dutyFields(scope []string, topic string) DutyQuery {
 	all := strings.Join(scope, "\n")
-	if !courtCtxRe.MatchString(all) || notCourtRe.MatchString(all) {
-		return DutyQuery{}, false
-	}
 	q := DutyQuery{Kind: "claim"}
 	if orderRe.MatchString(all) {
 		q.Kind = "order"
 	}
-	if unsupportedRe.MatchString(all) {
-		return DutyQuery{Kind: q.Kind, Unsupported: true}, true
+	if unsupportedRe.MatchString(topic) {
+		return DutyQuery{Kind: q.Kind, Unsupported: true}
 	}
 	for i := len(scope) - 1; i >= 0 && q.Court == ""; i-- {
 		switch {
@@ -288,7 +325,7 @@ func ParseDutyQuestion(userTexts []string) (DutyQuery, bool) {
 			break
 		}
 	}
-	return q, true
+	return q
 }
 
 // Results gives the duty in the named court, or in both when none is named;

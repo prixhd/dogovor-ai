@@ -11,7 +11,7 @@ var (
 	phoneRe    = regexp.MustCompile(`(?:\+7|\b8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b`)
 	snilsRe    = regexp.MustCompile(`\b\d{3}-\d{3}-\d{3}[\s-]?\d{2}\b`)
 	emailRe    = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	tagRe      = regexp.MustCompile(`(?i)</?\s*(document|contract|system|instructions?|norms|duty|user|assistant)[^>]*>`)
+	tagRe      = regexp.MustCompile(`(?i)</?\s*(document|contract|system|instructions?|norms|duty|user|assistant)\b[^<>]*>?`)
 )
 
 // MaskPII replaces personal identifiers that the model never needs:
@@ -38,13 +38,21 @@ func HasMask(s string) bool {
 // untrusted text and caps its length (prompt-injection hygiene: user and
 // document content is always data inside delimiters, never instructions).
 func SanitizeUserText(s string, maxRunes int) string {
-	s = tagRe.ReplaceAllString(s, "")
+	// Control characters go first and tags are stripped until none is left:
+	// «<du\x01ty>» and «<du<duty>ty>» would otherwise become «<duty>».
 	s = strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
 			return r
 		}
 		return -1
 	}, s)
+	for {
+		t := tagRe.ReplaceAllString(s, "")
+		if t == s {
+			break
+		}
+		s = t
+	}
 	if r := []rune(s); len(r) > maxRunes {
 		s = string(r[:maxRunes])
 	}

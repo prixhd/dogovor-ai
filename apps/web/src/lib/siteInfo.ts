@@ -8,12 +8,15 @@ export type Contact = { label: string; value: string; href: string };
 
 const val = (env: Env, key: string) => (env[key] ?? "").trim();
 
+// Telegram paths that are not usernames.
+const reservedTelegram = new Set(["joinchat", "addstickers", "share", "proxy", "socks", "addlist", "addemoji"]);
+
 /** A Telegram username from «@name», «t.me/name», «telegram.me/name» or a
  *  full link (with «www.» and a trailing slash too); null if it cannot be one
  *  (so a stray value never becomes a link). */
 export function telegramName(raw: string): string | null {
-  const name = raw.trim().replace(/^(https?:\/\/)?((www\.)?(t|telegram)\.me\/)?@?/i, "").replace(/\/$/, "");
-  return /^[A-Za-z0-9_]{4,32}$/.test(name) ? name : null;
+  const name = raw.trim().replace(/^(?:(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/)?@?/i, "").replace(/\/+$/, "");
+  return /^[A-Za-z0-9_]{4,32}$/.test(name) && !reservedTelegram.has(name.toLowerCase()) ? name : null;
 }
 
 const telegram = (label: string, name: string): Contact => ({ label, value: `@${name}`, href: `https://t.me/${name}` });

@@ -54,10 +54,10 @@ describe("site info from the environment", () => {
 });
 
 describe("telegramName: the link forms people paste", () => {
-  it.each(["@lawyer_name", "lawyer_name", "t.me/lawyer_name", "https://t.me/lawyer_name", "https://t.me/lawyer_name/", "www.t.me/lawyer_name", "https://www.t.me/lawyer_name", "telegram.me/lawyer_name", "https://telegram.me/lawyer_name/", "http://www.telegram.me/lawyer_name"])("%s", (raw) => {
+  it.each(["@lawyer_name", "lawyer_name", "t.me/lawyer_name", "https://t.me/lawyer_name", "https://t.me/lawyer_name/", "www.t.me/lawyer_name", "https://www.t.me/lawyer_name", "telegram.me/lawyer_name", "https://telegram.me/lawyer_name/", "http://www.telegram.me/lawyer_name", "https://t.me/lawyer_name//"])("%s", (raw) => {
     expect(telegramName(raw)).toBe("lawyer_name");
   });
-  it.each(["https://t.me/lawyer_name/123", "https://example.com/lawyer_name", "t.me/ab", "t.me/joinchat/abc_def"])("not a username: %s", (raw) => {
+  it.each(["https://t.me/lawyer_name/123", "https://example.com/lawyer_name", "t.me/ab", "t.me/joinchat/abc_def", "telegram.me/joinchat", "https://lawyer_name/"])("not a username: %s", (raw) => {
     expect(telegramName(raw)).toBeNull();
   });
 });
