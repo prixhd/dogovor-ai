@@ -23,8 +23,11 @@ type Config struct {
 	TemplatesDir     string
 	KnowledgeDir     string
 	UploadsDir       string
-	CookieSecure     bool
-	TrustProxy       bool
+	// S3 bucket for article pictures; empty S3Endpoint keeps them in UploadsDir.
+	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
+	S3Insecure                                               bool
+	CookieSecure                                             bool
+	TrustProxy                                               bool
 	// ProxyHops is how many trusted proxies stand before the API (dev:
 	// Next.js = 1; server: Caddy and Next.js = 2); 0 trusts no header.
 	ProxyHops          int
@@ -71,6 +74,12 @@ func Load() Config {
 		TemplatesDir:        env("TEMPLATES_DIR", "../../templates"),
 		KnowledgeDir:        env("KNOWLEDGE_DIR", "../../knowledge"),
 		UploadsDir:          env("UPLOADS_DIR", "../../uploads"),
+		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
+		S3Bucket:            os.Getenv("S3_BUCKET"),
+		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
+		S3Region:            os.Getenv("S3_REGION"),
+		S3Insecure:          os.Getenv("S3_INSECURE") == "1",
 		CookieSecure:        envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
 		TrustProxy:          envBool("TRUST_PROXY", true),
 		ProxyHops:           proxyHops(),

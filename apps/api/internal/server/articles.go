@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/dogovor-ai/api/internal/articles"
+	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/uploads"
@@ -25,6 +27,18 @@ var (
 )
 
 // storage returns the uploads storage (local folder; S3 at the deploy stage).
+// uploadStorage picks where article pictures live: the S3 bucket when
+// S3_ENDPOINT is set (shared by all instances), else the uploads folder.
+func uploadStorage(ctx context.Context, cfg config.Config) (uploads.Storage, error) {
+	if cfg.S3Endpoint == "" {
+		return uploads.Local{Dir: cfg.UploadsDir}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return uploads.NewS3(ctx, uploads.S3Config{Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, AccessKey: cfg.S3AccessKey,
+		SecretKey: cfg.S3SecretKey, Region: cfg.S3Region, Insecure: cfg.S3Insecure})
+}
+
 func (s *Server) storage() uploads.Storage {
 	if s.Uploads != nil {
 		return s.Uploads
@@ -96,9 +110,14 @@ func (s *Server) getArticle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	f, ctype, err := s.storage().Open(chi.URLParam(r, "name"))
-	if err != nil {
+	f, ctype, err := s.storage().Open(r.Context(), chi.URLParam(r, "name"))
+	switch {
+	case errors.Is(err, uploads.ErrNotFound), errors.Is(err, uploads.ErrName):
 		httpx.Error(w, http.StatusNotFound, "not_found", "Файл не найден")
+		return
+	case err != nil:
+		s.Log.Error("uploads: open", "err", err)
+		httpx.Error(w, http.StatusServiceUnavailable, "storage_unavailable", "Картинка временно недоступна. Попробуйте позже")
 		return
 	}
 	defer func() { _ = f.Close() }()

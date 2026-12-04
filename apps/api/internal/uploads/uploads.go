@@ -22,12 +22,16 @@ var (
 	ErrType   = errors.New("not a supported image")
 	ErrTooBig = errors.New("file too large")
 	ErrName   = errors.New("bad file name")
+	// ErrNotFound: no stored file has this name (other errors mean the
+	// storage itself failed).
+	ErrNotFound = errors.New("file not found")
 )
 
-// Storage keeps uploaded files; Local now, S3 at the deploy stage.
+// Storage keeps uploaded files: Local (a folder) or S3 (a bucket shared by
+// all API instances).
 type Storage interface {
 	Save(ctx context.Context, data []byte) (name string, err error)
-	Open(name string) (io.ReadSeekCloser, string, error)
+	Open(ctx context.Context, name string) (io.ReadSeekCloser, string, error)
 }
 
 var types = []struct {
@@ -61,20 +65,28 @@ var ctypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".gif"
 // Local stores files in a directory.
 type Local struct{ Dir string }
 
-// Save checks and writes an image under a random name.
-func (l Local) Save(_ context.Context, data []byte) (string, error) {
+// prepare checks an upload and picks its random name and content type.
+func prepare(data []byte) (name, ctype string, err error) {
 	if len(data) > MaxSize {
-		return "", ErrTooBig
+		return "", "", ErrTooBig
 	}
-	ext, _, ok := Detect(data)
+	ext, ctype, ok := Detect(data)
 	if !ok {
-		return "", ErrType
+		return "", "", ErrType
 	}
 	var rnd [16]byte
 	if _, err := rand.Read(rnd[:]); err != nil {
+		return "", "", err
+	}
+	return hex.EncodeToString(rnd[:]) + ext, ctype, nil
+}
+
+// Save checks and writes an image under a random name.
+func (l Local) Save(_ context.Context, data []byte) (string, error) {
+	name, _, err := prepare(data)
+	if err != nil {
 		return "", err
 	}
-	name := hex.EncodeToString(rnd[:]) + ext
 	if err := os.MkdirAll(l.Dir, 0o750); err != nil {
 		return "", err
 	}
@@ -85,12 +97,14 @@ func (l Local) Save(_ context.Context, data []byte) (string, error) {
 }
 
 // Open returns a stored file and its content type; only server-made names.
-func (l Local) Open(name string) (io.ReadSeekCloser, string, error) {
+func (l Local) Open(_ context.Context, name string) (io.ReadSeekCloser, string, error) {
 	if !nameRe.MatchString(name) {
 		return nil, "", ErrName
 	}
 	f, err := os.Open(filepath.Join(l.Dir, name))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, "", ErrNotFound
+	} else if err != nil {
 		return nil, "", err
 	}
 	return f, ctypes[filepath.Ext(name)], nil

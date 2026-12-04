@@ -33,7 +33,7 @@ type Server struct {
 	Templates *TemplateService
 	Yandex    YandexEndpoints
 	rateInfo  keyRatesInfo
-	// Uploads overrides the local uploads folder (tests, S3 later).
+	// Uploads stores article pictures (folder or S3 bucket; see uploadStorage).
 	Uploads uploads.Storage
 	AI      AI
 	// MFA seals staff TOTP secrets.
@@ -250,6 +250,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	s.useMailQueue(defaultMailQueue)
+	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
+		return nil, fmt.Errorf("article pictures storage: %w", err)
+	}
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}

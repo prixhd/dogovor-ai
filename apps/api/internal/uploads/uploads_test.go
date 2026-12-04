@@ -30,7 +30,7 @@ func TestLocalSaveOpen(t *testing.T) {
 	if err != nil || !strings.HasSuffix(name, ".png") || strings.ContainsAny(name, "/\\") {
 		t.Fatalf("save: %q %v", name, err)
 	}
-	f, ct, err := l.Open(name)
+	f, ct, err := l.Open(ctx, name)
 	if err != nil || ct != "image/png" {
 		t.Fatalf("open: %v %s", err, ct)
 	}
@@ -46,7 +46,7 @@ func TestLocalSaveOpen(t *testing.T) {
 		t.Fatalf("big: %v", err)
 	}
 	for _, bad := range []string{"../etc/passwd", "a/b.png", "x.svg", ""} {
-		if _, _, err := l.Open(bad); !errors.Is(err, ErrName) {
+		if _, _, err := l.Open(ctx, bad); !errors.Is(err, ErrName) {
 			t.Errorf("open %q: %v", bad, err)
 		}
 	}
