@@ -12,7 +12,6 @@ import (
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/errtrack"
 	"github.com/dogovor-ai/api/internal/httpx"
-	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
 )
 
@@ -102,10 +101,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	// The account works right away; downloads wait for the confirmation. The
 	// email goes in the background: a slow SMTP must not stall sign-up.
-	s.sendLater(func(ctx context.Context) (mail.Message, bool) {
-		m, err := s.verificationMail(ctx, u)
-		return m, err == nil
-	})
+	s.enqueueMail(r.Context(), store.MailVerify, &u.ID)
 	s.startSession(w, r, u)
 }
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -43,13 +42,10 @@ type Server struct {
 	Mailer mail.Mailer
 	// Errors sends 500s, panics and site errors to GlitchTip (nil: disabled).
 	Errors *errtrack.Tracker
-	// Background emails: a queue served by mailSenders goroutines, awaited
-	// at shutdown through bg.
-	mailOnce   sync.Once
-	mailMu     sync.Mutex
-	mailClosed bool
-	mailJobs   chan mailJob
-	bg         sync.WaitGroup
+	// mailQueue names this server's email queue in the database ("main"; test
+	// servers use their own); mailWake wakes its senders for a new job.
+	mailQueue string
+	mailWake  chan struct{}
 }
 
 // Router builds the chi router with all routes.
@@ -253,6 +249,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		tracker = nil
 	}
 	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
+	s.useMailQueue(defaultMailQueue)
 	if err := s.initAI(); err != nil {
 		return nil, err
 	}

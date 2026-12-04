@@ -41,6 +41,8 @@ func run(log *slog.Logger) error {
 	}
 	go srv.RunCleanup(ctx)
 	go srv.RunTemplateRefresh(ctx)
+	mailDone := make(chan struct{})
+	go func() { srv.RunMail(ctx); close(mailDone) }()
 	httpSrv := newHTTPServer(cfg.Addr, srv.Router())
 	shutdownDone := make(chan struct{})
 	go func() {
@@ -55,11 +57,14 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	// ListenAndServe returns as soon as Shutdown starts: wait for running
-	// requests (they may still queue emails), then let queued emails go out
-	// before the database pool closes. Docker gives 40 s (stop_grace_period).
+	// requests, then for the emails being sent (the senders stopped taking
+	// jobs at the signal; the rest stay queued in the database) before the
+	// pool closes. Docker gives 40 s (stop_grace_period).
 	<-shutdownDone
-	srv.CloseMail()
-	srv.WaitBackground(20 * time.Second)
+	select {
+	case <-mailDone:
+	case <-time.After(20 * time.Second):
+	}
 	srv.Errors.Flush(5 * time.Second)
 	return nil
 }

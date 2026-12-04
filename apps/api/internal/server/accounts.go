@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/dogovor-ai/api/internal/auth"
+	"github.com/google/uuid"
+
 	"github.com/dogovor-ai/api/internal/config"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/mail"
@@ -87,80 +89,6 @@ func localMailHost(h string) bool {
 	return false
 }
 
-// Background emails go through a queue served by a few senders: a burst of
-// registrations waits a few seconds instead of losing emails, while the
-// number of SMTP connections and the memory stay bounded (a flood of
-// «forgot password» requests is limited per address and per IP before it
-// gets here). Only a full queue drops an email.
-const (
-	mailSenders = 8
-	mailQueue   = 1000
-)
-
-type mailJob func(ctx context.Context) (mail.Message, bool)
-
-// sendLater queues an email so the request does not wait for SMTP.
-func (s *Server) sendLater(build func(ctx context.Context) (mail.Message, bool)) {
-	// The lock orders every bg.Add before CloseMail, so WaitBackground never
-	// races with a new job and nothing is sent on a closed queue.
-	s.mailMu.Lock()
-	defer s.mailMu.Unlock()
-	if s.mailClosed {
-		s.Log.Warn("email dropped: server is shutting down")
-		return
-	}
-	s.mailOnce.Do(func() {
-		s.mailJobs = make(chan mailJob, mailQueue)
-		for i := 0; i < mailSenders; i++ {
-			go s.mailSender()
-		}
-	})
-	s.bg.Add(1)
-	select {
-	case s.mailJobs <- build:
-	default:
-		s.bg.Done()
-		s.Log.Warn("email dropped: mail queue is full")
-	}
-}
-
-// CloseMail stops taking new emails at shutdown; the queued ones still go
-// out (wait with WaitBackground) and the senders then stop. Safe to repeat.
-func (s *Server) CloseMail() {
-	s.mailMu.Lock()
-	defer s.mailMu.Unlock()
-	if s.mailClosed {
-		return
-	}
-	s.mailClosed = true
-	if s.mailJobs != nil {
-		close(s.mailJobs)
-	}
-}
-
-func (s *Server) mailSender() {
-	for build := range s.mailJobs {
-		func() {
-			defer s.bg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
-			if m, ok := build(ctx); ok {
-				_ = s.send(ctx, m)
-			}
-		}()
-	}
-}
-
-// WaitBackground waits (up to the timeout) for queued emails at shutdown.
-func (s *Server) WaitBackground(timeout time.Duration) {
-	done := make(chan struct{})
-	go func() { s.bg.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(timeout):
-	}
-}
-
 // mailErrKind names an SMTP failure without its text: server replies can
 // quote the recipient's address, which must not reach the log.
 func mailErrKind(err error) string {
@@ -178,11 +106,11 @@ func mailErrKind(err error) string {
 // send delivers an email; the address and text never reach the log.
 func (s *Server) send(ctx context.Context, m mail.Message) error {
 	if strings.HasSuffix(m.To, ".invalid") { // placeholder of a Yandex account without an address
-		return errors.New("no address")
+		return errNoAddress
 	}
 	if s.Mailer == nil {
 		s.Log.Warn("email not sent: SMTP is not configured")
-		return errors.New("mail not configured")
+		return errMailNotConfigured
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -221,24 +149,25 @@ func (s *Server) sendVerification(ctx context.Context, u store.User) error {
 // and tells the owner by email: a silent change of sign-in methods would hide
 // a takeover.
 func (s *Server) reportYandexLink(ctx context.Context, u store.User, event string) {
-	var text string
-	switch event {
-	case store.YandexLinked:
-		text = "К вашему аккаунту на договор.ai привязан вход через Яндекс ID. Если это были не вы, смените пароль и напишите в поддержку.\n"
-	case store.YandexTakeover:
-		text = "Вы вошли через Яндекс ID. На этот адрес был зарегистрирован аккаунт без подтверждения почты; теперь он ваш. " +
-			"Пароль, заданный при той регистрации, больше не действует, все её сеансы завершены. " +
-			"Если документы и карточки в аккаунте создавали не вы, удалите их в кабинете. Задать пароль можно через «Забыли пароль?».\n"
-	default:
+	kind := map[string]string{store.YandexLinked: store.MailYandexLinked, store.YandexTakeover: store.MailYandexTakeover}[event]
+	if kind == "" {
 		return
 	}
 	if err := s.Store.AddAudit(ctx, u.ID, "user.yandex_"+event, u.ID.String(), nil); err != nil {
 		s.Log.Error("audit yandex link", "err", err)
 	}
-	to := u.Email
-	s.sendLater(func(context.Context) (mail.Message, bool) {
-		return mail.Message{To: to, Subject: "Вход через Яндекс ID на договор.ai", Text: "Здравствуйте!\n\n" + text}, true
-	})
+	s.enqueueMail(ctx, kind, &u.ID)
+}
+
+// yandexMail tells the owner about a new sign-in method.
+func yandexMail(kind string, u store.User) mail.Message {
+	text := "К вашему аккаунту на договор.ai привязан вход через Яндекс ID. Если это были не вы, смените пароль и напишите в поддержку.\n"
+	if kind == store.MailYandexTakeover {
+		text = "Вы вошли через Яндекс ID. На этот адрес был зарегистрирован аккаунт без подтверждения почты; теперь он ваш. " +
+			"Пароль, заданный при той регистрации, больше не действует, все её сеансы завершены. " +
+			"Если документы и карточки в аккаунте создавали не вы, удалите их в кабинете. Задать пароль можно через «Забыли пароль?».\n"
+	}
+	return mail.Message{To: u.Email, Subject: "Вход через Яндекс ID на договор.ai", Text: "Здравствуйте!\n\n" + text}
 }
 
 func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
@@ -304,22 +233,25 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
 		return
 	}
-	email := req.Email
-	s.sendLater(func(ctx context.Context) (mail.Message, bool) {
-		u, err := s.Store.UserByEmail(ctx, email)
-		if err != nil || u.BlockedAt != nil || !s.selfResetAllowed(ctx, u) {
-			return mail.Message{}, false
-		}
-		tok, err := s.Store.IssueEmailToken(ctx, u.ID, store.TokenReset, resetTTL)
-		if err != nil {
-			s.Log.Error("reset token", "err", err)
-			return mail.Message{}, false
-		}
-		return mail.Message{To: u.Email, Subject: "Сброс пароля на договор.ai", Text: "Здравствуйте!\n\n" +
-			"Чтобы задать новый пароль, откройте ссылку:\n" + s.link("/reset", tok) + "\n\n" +
-			"Ссылка действует 1 час. Если вы не просили сбросить пароль, ничего не делайте: старый пароль продолжит работать.\n"}, true
-	})
+	// The lookup and the insert run for every address, so the timing does not
+	// tell whether it is registered; an unknown one queues an empty job.
+	var id *uuid.UUID
+	if u, err := s.Store.UserByEmail(r.Context(), req.Email); err == nil {
+		id = &u.ID
+	}
+	s.enqueueMail(r.Context(), store.MailReset, id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// resetMail issues a reset link and builds its email.
+func (s *Server) resetMail(ctx context.Context, u store.User) (mail.Message, error) {
+	tok, err := s.Store.IssueEmailToken(ctx, u.ID, store.TokenReset, resetTTL)
+	if err != nil {
+		return mail.Message{}, err
+	}
+	return mail.Message{To: u.Email, Subject: "Сброс пароля на договор.ai", Text: "Здравствуйте!\n\n" +
+		"Чтобы задать новый пароль, откройте ссылку:\n" + s.link("/reset", tok) + "\n\n" +
+		"Ссылка действует 1 час. Если вы не просили сбросить пароль, ничего не делайте: старый пароль продолжит работать.\n"}, nil
 }
 
 func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {

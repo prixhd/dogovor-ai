@@ -1,0 +1,71 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Kinds of queued email.
+const (
+	MailVerify         = "verify"
+	MailReset          = "reset"
+	MailYandexLinked   = "yandex_linked"
+	MailYandexTakeover = "yandex_takeover"
+)
+
+// MailJob is a queued email: what to send and to whom. UserID is nil for a
+// reset asked for an unknown address.
+type MailJob struct {
+	ID       int64
+	Kind     string
+	UserID   *uuid.UUID
+	Attempts int
+}
+
+// EnqueueMail queues an email of a kind for a user (nil: none).
+func (s *Store) EnqueueMail(ctx context.Context, queue, kind string, userID *uuid.UUID) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, user_id) VALUES ($1, $2, $3)`, queue, kind, userID)
+	return err
+}
+
+// ClaimMail leases the oldest due job of a queue for lease and counts the
+// attempt. SKIP LOCKED lets several senders (and instances) claim at once
+// without waiting on or getting the same row; the lease, not a transaction,
+// holds the job during the send, so a crashed sender's job comes back when
+// it ends. ErrNotFound: nothing is due.
+func (s *Store) ClaimMail(ctx context.Context, queue string, lease time.Duration) (MailJob, error) {
+	var j MailJob
+	err := s.DB.QueryRow(ctx, `UPDATE mail_jobs SET locked_until = now() + $2 * interval '1 millisecond', attempts = attempts + 1
+		WHERE id = (SELECT id FROM mail_jobs
+			WHERE queue = $1 AND failed_at IS NULL AND run_at <= now() AND (locked_until IS NULL OR locked_until < now())
+			ORDER BY run_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
+		RETURNING id, kind, user_id, attempts`, queue, lease.Milliseconds()).Scan(&j.ID, &j.Kind, &j.UserID, &j.Attempts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return j, ErrNotFound
+	}
+	return j, err
+}
+
+// FinishMail removes a job that was sent or is not needed any more.
+func (s *Store) FinishMail(ctx context.Context, id int64) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE id = $1`, id)
+	return err
+}
+
+// RetryMail releases a job to run again after a pause; errKind names the
+// failure without its text (SMTP replies can quote the address).
+func (s *Store) RetryMail(ctx context.Context, id int64, after time.Duration, errKind string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET run_at = now() + $2 * interval '1 millisecond', locked_until = NULL, last_error = $3 WHERE id = $1`,
+		id, after.Milliseconds(), errKind)
+	return err
+}
+
+// FailMail gives up on a job; it stays for 7 days for diagnosis.
+func (s *Store) FailMail(ctx context.Context, id int64, errKind string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET failed_at = now(), locked_until = NULL, last_error = $2 WHERE id = $1`, id, errKind)
+	return err
+}

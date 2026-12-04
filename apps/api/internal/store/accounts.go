@@ -130,7 +130,7 @@ func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 }
 
 // CleanupResult counts what Cleanup removed.
-type CleanupResult struct{ Sessions, Tokens, Counters, Buckets int64 }
+type CleanupResult struct{ Sessions, Tokens, Counters, Buckets, Mail int64 }
 
 // Cleanup removes expired sessions, spent or expired email tokens and quota
 // counters older than 90 days.
@@ -158,6 +158,12 @@ func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return r, err
 	}
 	r.Buckets = tag.RowsAffected()
+	// Emails given up on are kept a week for diagnosis.
+	tag, err = s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE failed_at < now() - interval '7 days'`)
+	if err != nil {
+		return r, err
+	}
+	r.Mail = tag.RowsAffected()
 	return r, nil
 }
 

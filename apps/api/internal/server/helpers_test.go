@@ -50,6 +50,17 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 	if err := s.initCalc(); err != nil {
 		t.Fatal(err)
 	}
+	// Its own email queue: test servers share the test database, and one
+	// server's senders must not send another's emails.
+	s.useMailQueue("test-" + uuid.NewString()[:8])
+	mailCtx, stopMail := context.WithCancel(context.Background())
+	mailDone := make(chan struct{})
+	go func() { s.RunMail(mailCtx); close(mailDone) }()
+	t.Cleanup(func() {
+		stopMail()
+		<-mailDone
+		_, _ = pool.Exec(context.Background(), `DELETE FROM mail_jobs WHERE queue = $1`, s.mailQueue)
+	})
 	ts := httptest.NewServer(s.Router())
 	t.Cleanup(ts.Close)
 	mailers.Store(ts.URL, s.Mailer)
