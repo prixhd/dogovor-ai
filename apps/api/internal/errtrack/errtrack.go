@@ -5,6 +5,8 @@
 package errtrack
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -55,6 +57,9 @@ type Tracker struct {
 	notify func(string)
 	claim  func(key string, limit int, window time.Duration) bool
 	now    func() time.Time
+
+	// pending counts notices being checked and sent in the background.
+	pending sync.WaitGroup
 
 	mu   sync.Mutex
 	seen map[string]time.Time // kind of error → last notice
@@ -358,8 +363,18 @@ func (t *Tracker) noticeOnce(kind, text string) {
 	t.seen[kind] = now
 	t.notices++
 	t.mu.Unlock()
-	if t.claim != nil {
-		if !t.claim("notice:"+kind, 1, noticeEvery) {
+	if t.claim == nil {
+		t.post(text)
+		return
+	}
+	// The shared check queries the database: never on the failing request's
+	// time (a slow database is when errors come in).
+	t.pending.Add(1)
+	go func() {
+		defer t.pending.Done()
+		// The kind may carry a path sent by the browser: the key kept in the
+		// database names it by a hash.
+		if !t.claim("notice:"+kindKey(kind), 1, noticeEvery) {
 			t.unreserve(false)
 			return
 		}
@@ -367,7 +382,12 @@ func (t *Tracker) noticeOnce(kind, text string) {
 			t.unreserve(true)
 			return
 		}
-	}
+		t.post(text)
+	}()
+}
+
+// post sends a reserved notice, with the count the cap held back.
+func (t *Tracker) post(text string) {
 	t.mu.Lock()
 	skipped := t.skipped
 	t.skipped = 0
@@ -379,8 +399,19 @@ func (t *Tracker) noticeOnce(kind, text string) {
 	t.notify(msg)
 }
 
+// kindKey names a kind of error by a short hash.
+func kindKey(kind string) string {
+	sum := sha256.Sum256([]byte(kind))
+	return hex.EncodeToString(sum[:8])
+}
+
+// waitNotices waits for notices being checked and sent in the background.
+func (t *Tracker) waitNotices() { t.pending.Wait() }
+
 // unreserve gives back a notice the shared claim refused; capped: the
-// servers' common cap held it back, so it counts as skipped.
+// servers' common cap held it back, so it counts as skipped. If the hour
+// rolled over meanwhile, this lowers the new hour's count; the guard keeps it
+// from going below zero and the shared cap still holds.
 func (t *Tracker) unreserve(capped bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -396,6 +427,13 @@ func (t *Tracker) unreserve(capped bool) {
 func (t *Tracker) Flush(timeout time.Duration) {
 	if t == nil {
 		return
+	}
+	// Notices still being checked go out first (bounded by timeout).
+	done := make(chan struct{})
+	go func() { t.waitNotices(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(timeout):
 	}
 	t.hub.Flush(timeout)
 }

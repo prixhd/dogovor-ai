@@ -1,6 +1,7 @@
 package errtrack
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -42,7 +43,9 @@ func TestNoticeOnceAcrossTrackers(t *testing.T) {
 	n, c := &notes{}, &sharedClaim{}
 	a, b := newClaimTracker(t, n, c.claim), newClaimTracker(t, n, c.claim)
 	a.noticeOnce("db", "база")
+	a.waitNotices()
 	b.noticeOnce("db", "база")
+	b.waitNotices()
 	if got := len(n.all()); got != 1 {
 		t.Fatalf("notices: %d, want 1", got)
 	}
@@ -54,6 +57,7 @@ func TestNoticeCapAcrossTrackers(t *testing.T) {
 	trackers := []*Tracker{newClaimTracker(t, n, c.claim), newClaimTracker(t, n, c.claim)}
 	for i, kind := range []string{"k1", "k2", "k3", "k4", "k5", "k6"} {
 		trackers[i%2].noticeOnce(kind, kind)
+		trackers[i%2].waitNotices()
 	}
 	if got := len(n.all()); got != maxNoticesPerHour {
 		t.Fatalf("notices: %d, want %d", got, maxNoticesPerHour)
@@ -67,8 +71,10 @@ func TestClaimDeniedSilences(t *testing.T) {
 	calls := 0
 	tk := newClaimTracker(t, n, func(string, int, time.Duration) bool { calls++; return false })
 	tk.noticeOnce("db", "база")
+	tk.waitNotices()
 	asked := calls
 	tk.noticeOnce("db", "база")
+	tk.waitNotices()
 	if len(n.all()) != 0 {
 		t.Fatalf("notices: %v", n.all())
 	}
@@ -95,7 +101,7 @@ func TestSlowClaimDoesNotHoldOthers(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{}, 1)
 	tk := newClaimTracker(t, n, func(key string, _ int, _ time.Duration) bool {
-		if key == "notice:slow" {
+		if key == "notice:"+kindKey("slow") {
 			entered <- struct{}{}
 			<-release
 		}
@@ -116,4 +122,52 @@ func TestSlowClaimDoesNotHoldOthers(t *testing.T) {
 		t.Fatal("a notice waited for another kind's shared check")
 	}
 	close(release)
+	tk.waitNotices()
+}
+
+// The shared check is a database query: a failing request must not wait for
+// it (a slow database is exactly when errors come in).
+func TestSlowClaimDoesNotHoldTheRequest(t *testing.T) {
+	n := &notes{}
+	release := make(chan struct{})
+	tk := newClaimTracker(t, n, func(string, int, time.Duration) bool { <-release; return true })
+	returned := make(chan struct{})
+	go func() { tk.noticeOnce("db", "база"); close(returned) }()
+	select {
+	case <-returned:
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		t.Fatal("noticeOnce waited for the shared check")
+	}
+	close(release)
+	tk.waitNotices()
+	if got := len(n.all()); got != 1 {
+		t.Fatalf("notices after the check: %d, want 1", got)
+	}
+}
+
+// Kinds of site errors carry a path sent by the browser; the key kept in the
+// database names the kind by a hash, not by its text.
+func TestClaimKeyHidesTheKind(t *testing.T) {
+	n := &notes{}
+	var keys []string
+	var mu sync.Mutex
+	tk := newClaimTracker(t, n, func(key string, _ int, _ time.Duration) bool {
+		mu.Lock()
+		keys = append(keys, key)
+		mu.Unlock()
+		return true
+	})
+	tk.noticeOnce("site browser /check/Иванов-паспорт-4510", "сайт")
+	tk.waitNotices()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(keys) == 0 {
+		t.Fatal("claim not asked")
+	}
+	for _, k := range keys {
+		if strings.Contains(k, "Иванов") || strings.Contains(k, "check") || len(k) > 64 {
+			t.Errorf("key %q shows the kind", k)
+		}
+	}
 }
