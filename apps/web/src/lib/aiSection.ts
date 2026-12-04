@@ -22,3 +22,10 @@ export function docHref(d: { id: string; templateSlug: string; category?: string
 }
 
 export type Conversation = { id: string; kind: "chat" | "draft" | "check"; title: string; documentId?: string; createdAt: string; updatedAt: string };
+
+/** Examples under the chat: tasks a person brings (client, 04.12: no questions about norms). */
+export const taskExamples: string[] = [
+  "Сдаю квартиру, нужен договор аренды",
+  "Беру сотрудника на работу, нужен трудовой договор",
+  "Даю деньги в долг знакомому, нужен договор займа",
+];

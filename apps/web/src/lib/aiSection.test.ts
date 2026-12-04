@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docHref, tabFromParams, tabQuery } from "./aiSection";
+import { docHref, tabFromParams, tabQuery, taskExamples } from "./aiSection";
 
 describe("tabFromParams", () => {
   it("opens drafting from the catalog link", () => expect(tabFromParams("draft", undefined)).toBe("draft"));
@@ -25,5 +25,17 @@ describe("docHref", () => {
   it("opens contract checks on the result page", () => {
     expect(docHref({ id: "1", templateSlug: "", category: "check" })).toBe("/check/1");
     expect(docHref({ id: "1", templateSlug: "", checkFindings: [] })).toBe("/check/1");
+  });
+});
+
+// Client's answer of 04.12: no questions about norms on the site. The chat's
+// examples describe tasks (what document, what for), not questions of law.
+describe("taskExamples", () => {
+  it("describe tasks, not questions about norms", () => {
+    expect(taskExamples).toHaveLength(3);
+    for (const e of taskExamples) {
+      expect(e.trim().endsWith("?")).toBe(false);
+      expect(e.toLowerCase()).not.toMatch(/стать|норм|по закону/);
+    }
   });
 });

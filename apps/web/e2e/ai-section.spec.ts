@@ -1,4 +1,5 @@
 import { confirmEmail, expect, signUp, test } from "./fixtures";
+import { taskExamples } from "../src/lib/aiSection";
 
 test("AI section: question, drafting a document, DOCX, history", async ({ page }) => {
   await page.goto("/register");
@@ -62,4 +63,18 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await history.getByRole("button", { name: `Удалить «${question}»` }).click();
   await expect(history).not.toContainText(question);
   await expect(history).toContainText("хранения велосипеда");
+});
+
+// Client's answer of 04.12: the norms chat is gone from the cabinet (its old
+// address leads to the AI section) and the examples describe tasks.
+test("AI section: no norms chat in the cabinet, task examples", async ({ page }) => {
+  await page.goto("/register");
+  await signUp(page, `e2e-ai-nochat-${Date.now()}@example.test`, "e2e-ai-password");
+  await expect(page).toHaveURL(/\/account/);
+  await expect(page.getByRole("link", { name: "ИИ-чат" })).toHaveCount(0);
+  await page.goto("/account/chat");
+  await expect(page).toHaveURL(/\/ai$/);
+  for (const e of taskExamples) {
+    await expect(page.getByRole("button", { name: e })).toBeVisible();
+  }
 });

@@ -11,7 +11,7 @@ async function csrf(page: Page) {
 test("demo: landing → constructor A/B/C → login → docx → cabinet", async ({ page, browser }) => {
   // 1. Landing with search and sticky topics.
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Юридические документы");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Конструктор юридических документов");
   await expect(page.locator("#how .topic-head")).toBeVisible();
   await page.getByTestId("entry-templates").click();
 
@@ -75,10 +75,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await ai.getByRole("button", { name: /Принять все/ }).click();
   await expect(sheet).toContainText("коммерческую тайну");
 
-  // AI question with a verified citation.
-  await ai.getByRole("tab", { name: "Спросить" }).click();
-  await ai.getByRole("button", { name: "Какой максимальный испытательный срок?" }).click();
-  await expect(ai.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
+  // No questions about norms in the constructor (client, 04.12): only edits.
+  await expect(ai.getByRole("tab", { name: "Спросить" })).toHaveCount(0);
 
   // Download DOCX.
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Скачать .docx" }).first().click()]);

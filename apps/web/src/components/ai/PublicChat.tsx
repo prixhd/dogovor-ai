@@ -4,10 +4,10 @@ import { ArrowUp, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatThread, type ThreadItem } from "./ChatThread";
 import { streamChat } from "@/lib/ai";
+import { taskExamples } from "@/lib/aiSection";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
-const examples = ["Какой максимальный испытательный срок?", "Нужно ли заверять доверенность у нотариуса?", "Можно ли не указывать срок в договоре займа?"];
 
 type Props = {
   /** Sent once (home page link). */
@@ -138,8 +138,8 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
       <div ref={scroller} className="flex-1 overflow-y-auto px-5 py-5">
         {items.length === 0 ? (
           <div className="flex h-full flex-col justify-end gap-2">
-            <p className="mb-2 text-sm text-text-2">Попробуйте спросить:</p>
-            {examples.map((e) => (
+            <p className="mb-2 text-sm text-text-2">Например:</p>
+            {taskExamples.map((e) => (
               <button key={e} onClick={() => send(e)} disabled={busy || out} className="self-start rounded-2xl border border-line px-4 py-2.5 text-left text-ui transition-colors hover:border-ai/60 hover:bg-ai-soft disabled:opacity-50">
                 {e}
               </button>
@@ -173,7 +173,7 @@ export function PublicChat({ initialQuestion, conversation, onConversation, tall
           rows={1}
           maxLength={1000}
           disabled={out}
-          placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Опишите ситуацию или задайте вопрос"}
+          placeholder={out ? "Лимит на сегодня исчерпан. Войдите, чтобы получить больше вопросов" : "Опишите задачу: какой документ нужен и для чего"}
           className="max-h-32 min-h-11 flex-1 resize-none overflow-y-auto rounded-2xl bg-surface-2 px-4 py-2.5 text-ui text-text outline-none placeholder:text-text-2 focus:ring-2 focus:ring-ai/40"
         />
         <button type="submit" disabled={busy || !input.trim() || out} aria-label="Отправить" className="grid size-11 shrink-0 place-items-center rounded-full bg-ai-strong text-surface transition hover:brightness-110 disabled:opacity-40">
