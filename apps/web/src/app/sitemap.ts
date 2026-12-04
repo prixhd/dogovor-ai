@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { fetchCatalog } from "@/lib/catalog";
 import { siteUrl } from "@/lib/seo";
-import { articlesEnabled, siteContacts } from "@/lib/siteInfo";
+import { articlesEnabled, siteContacts, siteLawyer } from "@/lib/siteInfo";
 
 // Rendered per request (catalog comes from the API, cached 60s); a build
 // without a running API must not bake an empty catalog into the page.
@@ -27,6 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/catalog`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/ai`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${base}/check`, changeFrequency: "monthly", priority: 0.8 },
+    ...(siteLawyer() ? [{ url: `${base}/lawyer`, changeFrequency: "monthly" as const, priority: 0.7 }, { url: `${base}/court`, changeFrequency: "monthly" as const, priority: 0.7 }] : []),
     { url: `${base}/tariffs`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/calculator`, changeFrequency: "monthly", priority: 0.7 },
     ...(articlesEnabled() ? [{ url: `${base}/articles`, changeFrequency: "weekly" as const, priority: 0.6 }] : []),

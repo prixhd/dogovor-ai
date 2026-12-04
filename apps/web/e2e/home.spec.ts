@@ -50,7 +50,7 @@ test("home: sections in the header, the main action and three entries on the fir
     await page.getByTestId(id).click();
     await expect(page).toHaveURL(url);
   }
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверьте договор до подписания");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверьте документ до подписания");
 });
 
 test("home: a question from the first screen is answered in the AI section", async ({ page }) => {
