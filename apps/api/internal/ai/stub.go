@@ -62,7 +62,29 @@ func lastUser(req Request) string {
 var normHeadRe = regexp.MustCompile(`(?m)^## (ТК|ГК) РФ, ст\. (\d+(?:\.\d+)?)\. (.+)\n((?:.+\n?)+)`)
 
 func stubChat(system, question string) string {
+	if d := stubDuty(system); d != "" {
+		return d
+	}
 	return stubAnswer(system) + stubDocMarker(system, question)
+}
+
+var dutyLineRe = regexp.MustCompile(`(?m)^- (.+?): (.+? ₽) \(`)
+
+// stubDuty repeats the calculator's sums from the <duty> block, as the model
+// is told to.
+func stubDuty(system string) string {
+	start, end := strings.Index(system, "<duty>"), strings.Index(system, "</duty>")
+	if start < 0 || end < start {
+		return ""
+	}
+	var parts []string
+	for _, m := range dutyLineRe.FindAllStringSubmatch(system[start:end], -1) {
+		parts = append(parts, m[1]+": "+m[2])
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "По калькулятору сервиса госпошлина составит: " + strings.Join(parts, "; ") + ". Расчёт и формула — в карточке ниже.\n\n(Демо-режим: ИИ-модель не подключена.)"
 }
 
 func stubAnswer(system string) string {

@@ -72,6 +72,9 @@ func rub(n float64) string {
 	return b.String() + " ₽"
 }
 
+// Rubles formats whole rubles as the calculator does (for chat texts).
+func Rubles(n float64) string { return rub(n) }
+
 // pct formats a rate as the site does: 0.025 → «2,5%».
 func pct(r float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(r*100*1000)/1000, 'f', -1, 64), ".", ",", 1) + "%"

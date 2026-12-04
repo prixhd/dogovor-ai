@@ -385,6 +385,10 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	if req.Document == nil {
 		sys.WriteString(s.catalogForAI())
 	}
+	// A question about the state duty gets the calculator's sums (the model
+	// only explains them) or an instruction to ask for the claim amount.
+	dutyNote, dutyCard := dutyForChat(msgs)
+	sys.WriteString(dutyNote)
 
 	flusher, _ := w.(http.Flusher)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
@@ -480,6 +484,9 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	done := map[string]any{"type": "done", "citations": cites, "remaining": s.remaining(r.Context(), q), "limit": q.limit}
 	if card != nil {
 		done["suggest"] = card
+	}
+	if dutyCard != nil {
+		done["duty"] = dutyCard
 	}
 	if keep {
 		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites); err == nil {

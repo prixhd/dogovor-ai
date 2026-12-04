@@ -1,0 +1,45 @@
+package server
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/dogovor-ai/api/internal/ai"
+	"github.com/dogovor-ai/api/internal/calc"
+)
+
+// askDutyAmount tells the model to ask for the claim amount: it never counts
+// the duty itself (client, 04.12, п. 13).
+const askDutyAmount = "\n\nПользователь спрашивает о госпошлине, но цена иска не названа: попроси назвать цену иска и суд (общей юрисдикции или арбитражный). Сам размер пошлины не называй и не считай."
+
+// dutyForChat reads a duty question from the user's turns. It returns the
+// system prompt addition and, when an amount is named, the card for "done".
+func dutyForChat(msgs []ai.Message) (string, map[string]any) {
+	var texts []string
+	for _, m := range msgs {
+		if m.Role == "user" {
+			texts = append(texts, m.Content)
+		}
+	}
+	q, ok := calc.ParseDutyQuestion(texts)
+	if !ok {
+		return "", nil
+	}
+	rs := q.Results()
+	if rs == nil {
+		return askDutyAmount, nil
+	}
+	doc := "исковое заявление"
+	if q.Kind == "order" {
+		doc = "заявление о выдаче судебного приказа"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n\n<duty>\nРасчёт калькулятора сервиса: цена иска %s, документ — %s.\n", calc.Rubles(q.Amount), doc)
+	for _, r := range rs {
+		fmt.Fprintf(&b, "- %s: %s (%s, %s)\n", r.Label, calc.Rubles(float64(r.Duty)), r.Formula, r.Article)
+	}
+	b.WriteString("</duty>\nНазови пользователю ровно суммы из <duty> и коротко объясни, из чего они складываются; сам пошлину не пересчитывай. Если в <duty> две суммы, суд не назван: приведи обе. На статьи из <duty> можно ссылаться.")
+	card := map[string]any{"amount": int64(math.Round(q.Amount)), "kind": q.Kind, "results": rs, "href": q.CalculatorHref()}
+	return b.String(), card
+}
