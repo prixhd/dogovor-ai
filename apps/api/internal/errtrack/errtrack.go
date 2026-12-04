@@ -43,12 +43,17 @@ type Options struct {
 	Transport sentry.Transport
 	// Notify posts a short text to the alert group (Telegram); optional.
 	Notify func(text string)
+	// Claim, if set, is a check shared by all API instances: it says whether
+	// this instance may take one of limit hits on key in window. With it a
+	// notice goes out once for all servers, not once per server. Optional.
+	Claim func(key string, limit int, window time.Duration) bool
 }
 
 // Tracker captures errors. A nil *Tracker does nothing.
 type Tracker struct {
 	hub    *sentry.Hub
 	notify func(string)
+	claim  func(key string, limit int, window time.Duration) bool
 	now    func() time.Time
 
 	mu   sync.Mutex
@@ -81,6 +86,7 @@ func New(o Options) (*Tracker, error) {
 	return &Tracker{
 		hub:    sentry.NewHub(client, sentry.NewScope()),
 		notify: o.Notify,
+		claim:  o.Claim,
 		now:    time.Now,
 		seen:   map[string]time.Time{},
 	}, nil
@@ -320,7 +326,9 @@ func (t *Tracker) takeClientEvent() bool {
 
 // noticeOnce posts to the alert group at most once an hour per kind and at
 // most maxNoticesPerHour in all; what the cap held back is counted and
-// mentioned in the first notice of the next hour.
+// mentioned in the first notice of the next hour. With a shared claim both
+// limits hold for all servers together; the check in memory comes first, so
+// the database is asked only when this server would post.
 func (t *Tracker) noticeOnce(kind, text string) {
 	if t.notify == nil {
 		return
@@ -344,8 +352,23 @@ func (t *Tracker) noticeOnce(kind, text string) {
 		t.mu.Unlock()
 		return
 	}
+	// Reserve before the shared check, which runs without the lock (it may be
+	// a database query): a burst of the same error asks it once, and a kind
+	// another server has posted is not asked about again within the hour.
 	t.seen[kind] = now
 	t.notices++
+	t.mu.Unlock()
+	if t.claim != nil {
+		if !t.claim("notice:"+kind, 1, noticeEvery) {
+			t.unreserve(false)
+			return
+		}
+		if !t.claim("notices", maxNoticesPerHour, noticeEvery) {
+			t.unreserve(true)
+			return
+		}
+	}
+	t.mu.Lock()
 	skipped := t.skipped
 	t.skipped = 0
 	t.mu.Unlock()
@@ -354,6 +377,19 @@ func (t *Tracker) noticeOnce(kind, text string) {
 		msg += fmt.Sprintf(" (за прошлый час пропущено сообщений: %d)", skipped)
 	}
 	t.notify(msg)
+}
+
+// unreserve gives back a notice the shared claim refused; capped: the
+// servers' common cap held it back, so it counts as skipped.
+func (t *Tracker) unreserve(capped bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.notices > 0 {
+		t.notices--
+	}
+	if capped {
+		t.skipped++
+	}
 }
 
 // Flush waits for queued events (at shutdown).
