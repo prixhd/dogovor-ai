@@ -142,7 +142,7 @@ export default async function Home() {
           <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
-          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-colors hover:bg-[#2c2e36]">
+          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-white px-8 font-medium text-[#14151a] transition-colors hover:bg-[#f1f1f3] dark:bg-[#14151a] dark:text-white dark:hover:bg-[#2c2e36]">
             Выбрать документ
           </Link>
         </div>

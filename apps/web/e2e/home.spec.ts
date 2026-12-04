@@ -190,6 +190,9 @@ test("home: the final block has white text and two rosettes", async ({ page }) =
   const link = cta.getByRole("link", { name: "Выбрать документ" });
   await expect(cta.getByRole("heading", { level: 2 })).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(link).toBeVisible();
+  // The button is the other way round there: white with black text.
+  await expect(link).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(link).toHaveCSS("color", "rgb(20, 21, 26)");
 });
 
 // Keyboard: Tab moves through the menu and closes it once focus leaves it.
