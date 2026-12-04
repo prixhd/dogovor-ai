@@ -181,3 +181,16 @@ test("theme: follows the system until the person picks one", async ({ browser })
     await ctx.close();
   }
 });
+
+// Client's answers of 04.12: his own title and subtitle; no "5 minutes"
+// promise anywhere (documents are not made in five minutes).
+test("home: title and subtitle from the owner", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Конструктор юридических документов");
+  await expect(page.getByText("Объясните ИИ, какую задачу хотите решить. ИИ поможет выбрать шаблон и составит необходимый вам документ.")).toBeVisible();
+  await expect(page).toHaveTitle("договор.ai: конструктор юридических документов");
+  for (const path of ["/", "/ui"]) {
+    await page.goto(path);
+    await expect(page.locator("body")).not.toContainText("5 минут");
+  }
+});

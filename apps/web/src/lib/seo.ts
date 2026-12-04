@@ -35,4 +35,4 @@ export const jsonLdHtml = (data: unknown) => JSON.stringify(data).replace(/</g, 
 
 /** The share preview (Telegram, VK, WhatsApp). A page that sets its own
  * openGraph replaces the inherited one whole, so it must list this again. */
-export const SHARE_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "договор.ai: юридические документы по российскому праву" };
+export const SHARE_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "договор.ai: конструктор юридических документов" };

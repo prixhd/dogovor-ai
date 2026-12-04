@@ -37,10 +37,10 @@ export default async function Home() {
         <Guilloche className="pointer-events-none absolute right-2 top-6 -z-10 hidden w-[440px] text-accent opacity-[0.14] lg:block dark:opacity-[0.11]" />
         <div className="flex max-w-3xl flex-col gap-5">
           <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
-            Юридические документы по российскому праву
+            Конструктор юридических документов
           </h1>
           <p className="max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
-            Опишите ситуацию, а ИИ подберёт подходящий документ и заполнит анкету по вашим данным.
+            Объясните ИИ, какую задачу хотите решить. ИИ поможет выбрать шаблон и составит необходимый вам документ.
           </p>
         </div>
         <div className="-mt-5 max-w-[940px]"><HeroAsk count={templates.length} /></div>
