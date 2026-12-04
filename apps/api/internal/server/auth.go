@@ -46,7 +46,7 @@ const blockedMsg = "Аккаунт заблокирован. Напишите в
 // limit applies a fixed-window rate limit; it writes 429 and returns false
 // when exceeded. Fails open on DB errors (logged) to keep login available.
 func (s *Server) limit(w http.ResponseWriter, r *http.Request, key string, n int, window time.Duration) bool {
-	ok, err := s.Store.Hit(r.Context(), key, n, window)
+	ok, err := s.limiter().Hit(r.Context(), key, n, window)
 	if err != nil {
 		s.Log.Error("rate limit", "err", err)
 		return true

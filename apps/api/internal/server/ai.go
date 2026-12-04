@@ -98,7 +98,7 @@ func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cos
 		httpx.Error(w, http.StatusServiceUnavailable, "ai_budget", "Лимит ИИ на этот месяц исчерпан. Конструктор документов работает как обычно")
 		return nil, false
 	}
-	if allowed, err := s.Store.Hit(ctx, "ai-burst:"+q.subject, 8, time.Minute); err == nil && !allowed {
+	if allowed, err := s.limiter().Hit(ctx, "ai-burst:"+q.subject, 8, time.Minute); err == nil && !allowed {
 		httpx.Error(w, http.StatusTooManyRequests, "ai_burst", "Слишком часто. Подождите минуту")
 		return nil, false
 	}
@@ -495,7 +495,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 // stream events, without asking the model or spending the quota.
 func (s *Server) offTopicStream(w http.ResponseWriter, r *http.Request) {
 	q := s.quotaFor(w, r)
-	if ok, err := s.Store.Hit(r.Context(), "ai-burst:"+q.subject, 8, time.Minute); err == nil && !ok {
+	if ok, err := s.limiter().Hit(r.Context(), "ai-burst:"+q.subject, 8, time.Minute); err == nil && !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "ai_burst", "Слишком часто. Подождите минуту")
 		return
 	}

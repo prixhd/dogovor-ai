@@ -33,6 +33,8 @@ type Server struct {
 	Templates *TemplateService
 	Yandex    YandexEndpoints
 	rateInfo  keyRatesInfo
+	// Limits counts rate limits (nil: Postgres; see limiter).
+	Limits Limiter
 	// Uploads stores article pictures (folder or S3 bucket; see uploadStorage).
 	Uploads uploads.Storage
 	AI      AI

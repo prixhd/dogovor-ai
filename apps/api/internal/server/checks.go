@@ -39,7 +39,7 @@ var severityRU = map[string]string{"high": "Высокий", "medium": "Сред
 func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	// Parsing (zip, pdftotext) costs CPU before any AI quota is taken: cap the
 	// number of uploads per user and hour first.
-	if allowed, err := s.Store.Hit(r.Context(), "check:"+sessionFrom(r).User.ID.String(), checkPerHour, time.Hour); err == nil && !allowed {
+	if allowed, err := s.limiter().Hit(r.Context(), "check:"+sessionFrom(r).User.ID.String(), checkPerHour, time.Hour); err == nil && !allowed {
 		httpx.Error(w, http.StatusTooManyRequests, "check_rate", "Слишком много проверок за час. Попробуйте позже")
 		return
 	}

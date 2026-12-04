@@ -134,7 +134,7 @@ func (s *Server) readCode(w http.ResponseWriter, r *http.Request) (string, bool)
 		n   int
 		win time.Duration
 	}{{"mfa:" + uid, mfaBurst, mfaBurstWin}, {"mfa-day:" + uid, mfaDaily, mfaDailyWin}} {
-		ok, err := s.Store.Hit(r.Context(), l.key, l.n, l.win)
+		ok, err := s.limiter().Hit(r.Context(), l.key, l.n, l.win)
 		if err != nil {
 			s.fail(w, err)
 			return "", false
