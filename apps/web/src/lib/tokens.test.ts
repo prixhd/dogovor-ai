@@ -26,11 +26,16 @@ const contrast = (a: string, b: string) => {
 const pairs: [string, string][] = [
   ["text", "bg"], ["text", "surface"], ["text-2", "bg"], ["text-2", "surface"],
   ["text-2", "surface-2"],
-  ["accent-ink", "accent"], ["accent-ink", "accent-hover"], ["accent-text", "bg"], ["accent-text", "surface"], ["accent-text", "surface-2"],
+  ["accent-text", "bg"], ["accent-text", "surface"], ["accent-text", "surface-2"],
   ["ai-ink", "ai-strong"], ["ai-strong", "ai-soft"], ["ai-strong", "surface"],
   ["success-ink", "success"], ["danger-ink", "danger"], ["danger", "bg"], ["danger", "surface"], ["danger", "surface-2"],
   ...(["coral", "blue", "green", "amber", "violet"].map((c) => [`tag-${c}-fg`, `tag-${c}`]) as [string, string][]),
 ];
+
+// Text on the coral fill. Owner's decision 05.12: white in the light theme
+// (as the design had it), although white on the coral is ~3.3:1 — AA only
+// for large or bold text. The dark theme keeps dark ink at 4.5:1.
+const accentPairs: [string, string][] = [["accent-ink", "accent"], ["accent-ink", "accent-hover"]];
 
 // Non-text: form field borders against the page and the field (WCAG 1.4.11, 3:1).
 const borders: [string, string][] = [["line-strong", "bg"], ["line-strong", "surface"]];
@@ -44,5 +49,12 @@ describe.each([["светлая", ":root"], ["тёмная", '[data-theme="dark"
     expect(t[bg], `нет токена --${bg}`).toBeDefined();
     expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
   });
+  it.each(accentPairs)("%s на %s: светлая ≥ 3:1, тёмная ≥ 4.5:1", (fg, bg) => {
+    expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(selector === ":root" ? 3 : 4.5);
+  });
   it.each(borders)("рамка %s на %s ≥ 3:1", (fg, bg) => expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(3));
+});
+
+describe("текст на коралловом в светлой теме", () => {
+  it("белый (решение владельца 05.12)", () => expect(tokens(":root")["accent-ink"]).toBe("#ffffff"));
 });

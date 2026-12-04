@@ -136,7 +136,10 @@ export default async function Home() {
             </details>
           ))}
         </div>
-        <div className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
+        <div data-testid="final-cta" className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
+          {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
+          <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
+          <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
           <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-[#14151a] px-8 font-medium text-white transition-colors hover:bg-[#2c2e36]">

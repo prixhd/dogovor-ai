@@ -14,10 +14,11 @@
   /* 5:1 even on surface-2 (badges, chips, table heads). */
   --text-2: #5f636c;
   --accent: #ef5b50;
-  /* Lighter on hover: the button text is dark (4.5:1 needs a light fill). */
-  --accent-hover: #f26a60;
-  /* Text on accent fills: dark, since white on the coral is only 3.3:1. */
-  --accent-ink: #14151a;
+  /* Darker on hover, under white text. */
+  --accent-hover: #dd4a40;
+  /* Text on accent fills: white (owner, 05.12), though only ~3.3:1 on the
+   *  coral — AA for large or bold text; see tokens.test.ts. */
+  --accent-ink: #ffffff;
   /* Accent-colored text (links, labels): the coral itself is 3:1 on the page. */
   --accent-text: #b8392f;
   --ai: #4f6bff;

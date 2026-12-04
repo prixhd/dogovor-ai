@@ -180,6 +180,18 @@ test("header: «Ещё» opens and closes", async ({ page }) => {
   await expect(more).toHaveAttribute("data-active", "true");
 });
 
+// The final call to action: white text on the coral in the light theme and
+// the rosette of the first screen at both sides (owner, 05.12).
+test("home: the final block has white text and two rosettes", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const cta = page.getByTestId("final-cta");
+  await expect(cta.getByTestId("cta-rosette")).toHaveCount(2);
+  const link = cta.getByRole("link", { name: "Выбрать документ" });
+  await expect(cta.getByRole("heading", { level: 2 })).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(link).toBeVisible();
+});
+
 // Keyboard: Tab moves through the menu and closes it once focus leaves it.
 test("header: «Ещё» closes when Tab leaves it", async ({ page }) => {
   test.skip(articlesOff, "articles are turned off");
