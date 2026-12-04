@@ -1,4 +1,5 @@
 import { expect, signUp, test } from "./fixtures";
+import { taskExamples } from "../src/lib/aiSection";
 
 const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase());
 
@@ -60,20 +61,20 @@ test("home: a question from the first screen is answered in the AI section", asy
     if (r.url().includes("/api/ai/chat")) chatRequests++;
   });
   await page.goto("/");
-  await page.getByLabel("Расскажите, что случилось").fill("Какой максимальный испытательный срок?");
+  await page.getByLabel("Расскажите, что случилось").fill(taskExamples[0]);
   await page.getByRole("button", { name: "Подобрать документ" }).click();
-  // A public → private click loads a new page (strict CSP); the home page's
-  // own sample sheet also says «ст. 70 ТК РФ», so wait for the AI section first.
+  // A public → private click loads a new page (strict CSP): wait for the AI
+  // section first, then for the suggested document.
   await expect(page).toHaveURL(/\/ai/);
   await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Конструктор юридических документов");
-  await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Какой максимальный испытательный срок?", { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId("ai-suggest")).toContainText("Договор найма квартиры", { timeout: 20_000 });
+  await expect(page.getByText(taskExamples[0], { exact: true })).toHaveCount(1);
   // The question is dropped from the URL, so a reload does not ask again; a
   // signed-in user gets the saved dialog id instead (?c=), which reopens it.
   await expect(page).toHaveURL(/\/ai(\?c=[0-9a-f-]{36})?$/);
   expect(chatRequests).toBe(1);
   // The story never travels in an address (it may hold names and sums).
-  expect(urls.filter((u) => u.includes("испытательный"))).toEqual([]);
+  expect(urls.filter((u) => u.includes("квартиру"))).toEqual([]);
   // Going away and back does not resend it either (the Next router state is updated too).
   await page.getByRole("banner").getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
@@ -193,4 +194,15 @@ test("home: title and subtitle from the owner", async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("body")).not.toContainText("5 минут");
   }
+});
+
+// Client, 04.12: no questions about norms on the site — no copy offers them.
+test("site copy does not offer answers about norms", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Откуда ИИ берёт ссылки на статьи?")).toHaveCount(0);
+  await page.goto("/ai");
+  await expect(page.locator("body")).not.toContainText("объяснит, на какие статьи");
+  await expect(page.locator('meta[name="description"]')).not.toHaveAttribute("content", /объяснит, на какие статьи/);
+  await page.goto("/legal/terms");
+  await expect(page.locator("body")).not.toContainText("правок и вопросов");
 });

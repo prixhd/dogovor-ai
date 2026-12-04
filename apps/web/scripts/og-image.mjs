@@ -2,7 +2,8 @@
 // colours: opens the running site (fonts loaded by next/font), swaps the page
 // for the card below and takes a screenshot. Run with the dev server up:
 //   node scripts/og-image.mjs [http://localhost:3000]
-// Change TITLE and SUBTITLE together with the home page and lib/seo.ts.
+// TITLE follows the home page h1 and lib/seo.ts (SHARE_IMAGE alt); SUBTITLE
+// is a short description of the service for link previews.
 import { chromium } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 

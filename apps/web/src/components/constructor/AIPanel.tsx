@@ -39,13 +39,13 @@ function plain(b?: RenderedBlock) {
   return (b.segments ?? []).map((s) => s.t).join("");
 }
 
-/** Mode C: AI editor with accept/reject diff (no questions about norms: client, 04.12). */
 /** Scrolls the document to the clause a proposal touches (instantly under reduced motion). */
 function showClause(id?: string) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.getElementById(`blk-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
 }
 
+/** Mode C: AI editor with accept/reject diff (no questions about norms: client, 04.12). */
 export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled, onBusyChange }: Props) {
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");

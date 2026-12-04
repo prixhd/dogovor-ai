@@ -8,12 +8,13 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await expect(page).toHaveURL(/\/account/);
   await confirmEmail(page, email); // downloads need a confirmed address
 
-  // A question about norms is answered with a verified article.
+  // A task gets a suggested catalog document with verified articles.
   await page.goto("/ai");
-  const question = "Какой максимальный испытательный срок?";
+  const question = taskExamples[0];
   await page.getByLabel("Вопрос ИИ-помощнику").fill(question);
   await page.getByRole("button", { name: "Отправить" }).click();
-  await expect(page.getByText("ст. 70 ТК РФ").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("ai-suggest")).toContainText("Договор найма квартиры", { timeout: 20_000 });
+  await expect(page.getByText("ст. 606 ГК РФ").first()).toBeVisible();
   // The dialog is saved: «Новый диалог» appears and the URL points at it.
   await expect(page.getByRole("button", { name: "Новый диалог" })).toBeVisible();
   await expect(page).toHaveURL(/\/ai\?c=[0-9a-f-]{36}$/);

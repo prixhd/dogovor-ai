@@ -23,7 +23,7 @@ const tabs: [AITab, string, typeof MessageSquare][] = [
 type Msg = { role: "user" | "assistant"; content: string; citations: Citation[] };
 
 /**
- * The AI section: questions about norms, drafting a document and history.
+ * The AI section: picking a document for a task, drafting a document and history.
  * Panels stay mounted (hidden) so switching tabs keeps the chat. The tab and
  * the open dialog live in the URL (?tab=…, ?c=…), so a reload returns to them.
  */
