@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Menu, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type FocusEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
@@ -24,14 +24,19 @@ function MoreMenu({ items, path }: { items: Section[]; path: string }) {
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, box, close, button);
   useEffect(close, [path, close]);
+  const menuId = useId();
   const active = items.some((n) => isActiveSection(n.href, path));
+  // Tab past the last item (or Shift+Tab past the button) leaves the menu: close it.
+  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (!box.current?.contains(e.relatedTarget as Node | null)) close();
+  };
   return (
-    <div ref={box} className="relative">
-      <button ref={button} type="button" className={cn(linkClass, "inline-flex items-center gap-1", active && "text-accent-text")} aria-expanded={open} data-active={active} onClick={() => setOpen(!open)}>
+    <div ref={box} className="relative" onBlur={onBlur}>
+      <button ref={button} type="button" className={cn(linkClass, "inline-flex items-center gap-1", active && "text-accent-text")} aria-expanded={open} aria-controls={open ? menuId : undefined} data-active={active} onClick={() => setOpen(!open)}>
         Ещё<ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 flex min-w-44 flex-col rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
+        <div id={menuId} className="absolute right-0 top-full mt-2 flex min-w-44 flex-col rounded-2xl border border-line bg-surface p-1.5 shadow-lg">
           {items.map((n) => (
             <Link key={n.href} href={n.href} onClick={close} className={cn("rounded-xl px-3 py-2 text-ui font-medium text-text-2 hover:bg-surface-2 hover:text-text", isActiveSection(n.href, path) && "text-accent-text")}>
               {n.label}

@@ -180,6 +180,29 @@ test("header: «Ещё» opens and closes", async ({ page }) => {
   await expect(more).toHaveAttribute("data-active", "true");
 });
 
+// Keyboard: Tab moves through the menu and closes it once focus leaves it.
+test("header: «Ещё» closes when Tab leaves it", async ({ page }) => {
+  test.skip(articlesOff, "articles are turned off");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  const more = nav.getByRole("button", { name: "Ещё" });
+  await more.click();
+  const menuId = await more.getAttribute("aria-controls");
+  expect(menuId).toBeTruthy();
+  const menu = page.locator(`[id="${menuId}"]`);
+  await expect(menu).toBeVisible();
+  const count = await menu.getByRole("link").count();
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press("Tab");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("link").nth(i)).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
 // Body text is set in the brand font (Inter), headings in Manrope, the
 // document sheet in PT Serif. Guards the theme variables actually reaching
 // plain CSS: a bare var(--font-sans) once fell back to the system font.

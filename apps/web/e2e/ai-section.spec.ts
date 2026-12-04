@@ -100,3 +100,21 @@ test("AI chat: the state duty from the calculator, with a card", async ({ page }
   await expect(page.getByLabel("Цена иска, ₽")).toHaveValue("500 000");
 });
 
+
+// The duty card is not stored: a saved chat shows it again after a reload.
+test("AI chat: the duty card stays after a reload", async ({ page }) => {
+  await page.goto("/register");
+  await signUp(page, `e2e-duty-${Date.now()}@example.test`, "e2e-duty-password");
+  await expect(page).toHaveURL(/\/account/);
+  await page.goto("/ai");
+  await page.getByLabel("Вопрос ИИ-помощнику").fill("Какая госпошлина за иск на 500 000 рублей?");
+  await page.getByRole("button", { name: "Отправить" }).click();
+  await expect(page.getByTestId("ai-duty")).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/ai\?c=[0-9a-f-]{36}$/);
+  await page.reload();
+  const card = page.getByTestId("ai-duty");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card).toContainText("15 000 ₽");
+  await expect(card).toContainText("30 000 ₽");
+  await expect(page.getByTestId("ai-duty")).toHaveCount(1);
+});

@@ -15,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 /** Client, 04.12: two ways to check — the AI (upload on the right) and, once
- *  the lawyer's link is set, a lawyer. */
+ *  the lawyer's link is set, a lawyer. The AI checks contracts, the lawyer
+ *  any document: hence «документ» in the title and «договор» in the AI part. */
 export default function CheckPage() {
   const lawyer = siteLawyer();
   return (
@@ -24,7 +25,7 @@ export default function CheckPage() {
         <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-caption font-medium text-ai-strong"><FileSearch className="size-4" />Проверка документов</span>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">Проверьте документ до подписания</h1>
         <h2 className="font-display text-xl font-bold">Проверка ИИ</h2>
-        <p className="text-lg text-text-2">ИИ найдёт рискованные условия со ссылками на нормы ГК РФ и ТК РФ и предложит, как их исправить.</p>
+        <p className="text-lg text-text-2">ИИ проверит договор: найдёт рискованные условия со ссылками на нормы ГК РФ и ТК РФ и предложит, как их исправить.</p>
         <ul className="flex flex-col gap-3 text-text-2">
           <li className="flex gap-3"><ListChecks className="mt-0.5 size-5 shrink-0 text-ai-strong" />Правки прямо в договоре: примите или отклоните каждую и скачайте исправленный DOCX</li>
           <li className="flex gap-3"><Table2 className="mt-0.5 size-5 shrink-0 text-ai-strong" />Или таблица рисков: пункт, риск, серьёзность, предложение и норма</li>

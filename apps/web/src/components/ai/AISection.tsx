@@ -8,7 +8,7 @@ import { PublicChat } from "./PublicChat";
 import type { ThreadItem } from "./ChatThread";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
-import type { Citation } from "@/lib/ai";
+import type { Citation, DutyCard } from "@/lib/ai";
 import { takeQuestion } from "@/lib/aiQuestion";
 import { tabQuery, type AITab } from "@/lib/aiSection";
 import { cn } from "@/lib/cn";
@@ -20,7 +20,7 @@ const tabs: [AITab, string, typeof MessageSquare][] = [
   ["history", "История", History],
 ];
 
-type Msg = { role: "user" | "assistant"; content: string; citations: Citation[] };
+type Msg = { role: "user" | "assistant"; content: string; citations: Citation[]; duty?: DutyCard };
 
 /**
  * The AI section: picking a document for a task, drafting a document and history.
@@ -58,7 +58,7 @@ export function AISection({ initialTab, q, initialConversation }: { initialTab: 
   const openChat = async (id: string) => {
     try {
       const r = await api<{ messages: Msg[] }>(`/ai/conversations/${id}`);
-      setConv({ id, items: r.messages.map((m) => ({ role: m.role, content: m.content, citations: m.citations })) });
+      setConv({ id, items: r.messages.map((m) => ({ role: m.role, content: m.content, citations: m.citations, duty: m.duty })) });
       setActiveId(id);
       setChatKey((k) => k + 1);
       setTab("ask");

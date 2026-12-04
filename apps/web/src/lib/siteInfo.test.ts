@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { articlesEnabled, contactsFrom, lawyerFrom, legalRows } from "./siteInfo";
+import { articlesEnabled, contactsFrom, lawyerFrom, legalRows, telegramName } from "./siteInfo";
 
 describe("site info from the environment", () => {
   it("shows no contacts until at least one is set", () => {
@@ -50,5 +50,14 @@ describe("site info from the environment", () => {
   it("keeps the lawyer out of the site's contacts (the lawyer alone makes no contacts page)", () => {
     expect(contactsFrom({ LAWYER_TELEGRAM: "@lawyer_one" })).toEqual([]);
     expect(contactsFrom({ CONTACT_PHONE: "+7 900 000-00-00", LAWYER_TELEGRAM: "@lawyer_one" }).map((c) => c.label)).toEqual(["Телефон"]);
+  });
+});
+
+describe("telegramName: the link forms people paste", () => {
+  it.each(["@lawyer_name", "lawyer_name", "t.me/lawyer_name", "https://t.me/lawyer_name", "https://t.me/lawyer_name/", "www.t.me/lawyer_name", "https://www.t.me/lawyer_name", "telegram.me/lawyer_name", "https://telegram.me/lawyer_name/", "http://www.telegram.me/lawyer_name"])("%s", (raw) => {
+    expect(telegramName(raw)).toBe("lawyer_name");
+  });
+  it.each(["https://t.me/lawyer_name/123", "https://example.com/lawyer_name", "t.me/ab", "t.me/joinchat/abc_def"])("not a username: %s", (raw) => {
+    expect(telegramName(raw)).toBeNull();
   });
 });
