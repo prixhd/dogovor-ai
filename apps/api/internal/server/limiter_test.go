@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,5 +89,55 @@ func TestLimiterDefaultsToStore(t *testing.T) {
 	st := &store.Store{}
 	if got := (&Server{Store: st}).limiter(); got != Limiter(st) {
 		t.Fatalf("limiter() = %v, want the store", got)
+	}
+}
+
+// Two servers in one group share the right to post a notice; another group
+// (another test server, or another site on the same database) does not.
+func TestClaimNoticeSharedBetweenInstances(t *testing.T) {
+	_, first := newTestServer(t)
+	second := &Server{Cfg: first.Cfg, DB: first.DB, Store: first.Store, Log: first.Log}
+	second.useMailQueue(first.mailQueue)
+	if !first.claimNotice("notice:x", 1, time.Hour) {
+		t.Fatal("first server: refused")
+	}
+	if second.claimNotice("notice:x", 1, time.Hour) {
+		t.Fatal("second server of the same group: allowed")
+	}
+	_, other := newTestServer(t)
+	if !other.claimNotice("notice:x", 1, time.Hour) {
+		t.Fatal("server of another group: refused")
+	}
+}
+
+type failingLimiter struct{}
+
+func (failingLimiter) Hit(context.Context, string, int, time.Duration) (bool, error) {
+	return false, errors.New("database is down")
+}
+
+type hangingLimiter struct{}
+
+func (hangingLimiter) Hit(ctx context.Context, _ string, _ int, _ time.Duration) (bool, error) {
+	<-ctx.Done()
+	return false, ctx.Err()
+}
+
+// A broken or hung database must not silence error notices: they are how
+// the owner learns that something is wrong.
+func TestClaimNoticeFailsOpen(t *testing.T) {
+	old := claimTimeout
+	claimTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { claimTimeout = old })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if !(&Server{Limits: failingLimiter{}, Log: log}).claimNotice("notice:x", 1, time.Hour) {
+		t.Fatal("database error: notice refused")
+	}
+	start := time.Now()
+	if !(&Server{Limits: hangingLimiter{}, Log: log}).claimNotice("notice:x", 1, time.Hour) {
+		t.Fatal("hung database: notice refused")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("hung database: waited %v", d)
 	}
 }

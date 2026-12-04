@@ -241,16 +241,22 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
 	// Error collection is optional: a wrong SENTRY_DSN must not stop the
 	// site, so the API starts without it and says so in the log.
+	// The server is built after the tracker; the shared notice check reaches
+	// it through s, set below.
+	var s *Server
 	tracker, err := errtrack.New(errtrack.Options{
 		DSN:         cfg.SentryDSN,
 		Environment: cfg.SentryEnvironment,
 		Notify:      errtrack.Telegram(cfg.TelegramBotToken, cfg.TelegramChatID, "", log),
+		Claim: func(key string, limit int, window time.Duration) bool {
+			return s == nil || s.claimNotice(key, limit, window) // nil: not built yet, post
+		},
 	})
 	if err != nil {
 		log.Error("error collection is off: SENTRY_DSN is not a valid DSN")
 		tracker = nil
 	}
-	s := &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
+	s = &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	s.useMailQueue(defaultMailQueue)
 	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("article pictures storage: %w", err)

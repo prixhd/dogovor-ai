@@ -22,3 +22,23 @@ func (s *Server) limiter() Limiter {
 	}
 	return s.Store
 }
+
+// claimTimeout bounds the shared notice check, so a slow database delays a
+// notice by at most this much.
+var claimTimeout = 2 * time.Second
+
+// claimNotice is errtrack's shared check: through the Limiter, one server of
+// the group takes each notice, so the alert group gets it once, not once per
+// server. The group is the email queue name ("main" in production; test
+// servers have their own, so their counts do not mix). A broken or hung
+// database lets the notice go: it is how the owner learns about trouble.
+func (s *Server) claimNotice(key string, limit int, window time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), claimTimeout)
+	defer cancel()
+	ok, err := s.limiter().Hit(ctx, "errtrack:"+s.mailQueue+":"+key, limit, window)
+	if err != nil {
+		s.Log.Warn("notice claim failed; posting anyway", "err", err)
+		return true
+	}
+	return ok
+}
