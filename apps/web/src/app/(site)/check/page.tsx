@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FileSearch, ListChecks, ShieldCheck, Table2 } from "lucide-react";
+import { AICheckWarning } from "@/components/check/AICheckWarning";
 import { CheckUpload } from "@/components/check/CheckUpload";
 
 // Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
@@ -23,7 +24,7 @@ export default function CheckPage() {
           <li className="flex gap-3"><Table2 className="mt-0.5 size-5 shrink-0 text-ai-strong" />Или таблица рисков: пункт, риск, серьёзность, предложение и норма</li>
           <li className="flex gap-3"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" />Проверки сохраняются в кабинете и в истории ИИ-помощника</li>
         </ul>
-        <p className="text-sm text-text-2">ИИ помогает найти риски, но не заменяет консультацию юриста.</p>
+        <AICheckWarning />
       </div>
       <CheckUpload />
     </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, Table2 } from "lucide-react";
+import { AICheckWarning } from "./AICheckWarning";
 import { CheckEdits } from "./CheckEdits";
 import { RiskTable } from "./RiskTable";
 import { Button, LinkButton } from "@/components/ui/Button";
@@ -171,6 +172,7 @@ export function CheckResult({ id }: { id: string }) {
           <Tag tone="amber">Средний: {counts.medium}</Tag>
           <Tag tone="gray">Низкий: {counts.low}</Tag>
         </div>
+        <AICheckWarning className="self-start" />
         {saveFailed && (
           <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">
             Последние решения не сохранились.

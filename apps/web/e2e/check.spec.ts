@@ -12,6 +12,8 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
 
   // Wrong files get a clear message: by extension in the browser, by content on the server.
   await page.goto("/check");
+  // Client, 04.12: the AI check says plainly that it may miss risks.
+  await expect(page.getByText("ИИ может ошибаться и пропустить риски. Для надёжной проверки обратитесь к юристу.")).toBeVisible();
   const file = page.locator("#check-file");
   await file.setInputFiles({ name: "фото.png", mimeType: "image/png", buffer: Buffer.from("\x89PNG\r\n\x1a\n") });
   await expect(page.locator(`p[role="alert"]`)).toContainText("Поддерживаются DOCX, PDF и TXT");
@@ -26,6 +28,7 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
   await expect(page).toHaveURL(/\/check\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   const url = page.url();
   await expect(page.getByTestId("check-summary")).toContainText("Найдено рисков");
+  await expect(page.getByText("ИИ может ошибаться и пропустить риски. Для надёжной проверки обратитесь к юристу.")).toBeVisible();
   await expect(page.getByText("Проверено ИИ, юристом не проверено")).toBeVisible();
   const table = page.getByRole("table", { name: "Таблица рисков" });
   await expect(table).toContainText("неустойку");
