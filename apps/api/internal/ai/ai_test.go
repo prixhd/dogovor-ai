@@ -280,3 +280,19 @@ func TestSearchIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// The demo editor must not rewrite the «no probation» clause into a probation
+// clause: the form's switch then shows the opposite of the text (client's
+// edits, 05.12). It points to the switch instead.
+func TestStubEditLeavesProbationToTheSwitch(t *testing.T) {
+	raw := stubEdit(map[string]string{
+		"instruction": "усилить позицию работодателя",
+		"doc":         "[duties-employer] Работодатель обязуется.\n[term-no-probation] Испытание при приёме на работу не устанавливается.\n",
+	})
+	if strings.Contains(raw, `"id":"term-no-probation"`) {
+		t.Fatalf("stub edits the probation clause: %s", raw)
+	}
+	if !strings.Contains(raw, "«Испытательный срок»") {
+		t.Errorf("stub summary should point to the «Испытательный срок» switch: %s", raw)
+	}
+}

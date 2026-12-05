@@ -36,6 +36,10 @@ test("constructor: your conditions go in as a clause without the AI", async ({ p
   await card.getByRole("button", { name: "Вписать в договор" }).click();
   await expect(page.locator("#blk-user-conditions")).toContainText("предоплата 50%.");
   await expect(page.locator("#blk-user-conditions")).toHaveCount(1);
+  // An added clause can be taken out again (client's edits of 05.12).
+  await page.locator("#blk-user-conditions").getByRole("button", { name: "Убрать пункт" }).click();
+  await expect(page.locator("#blk-user-conditions")).toHaveCount(0);
+  await expect(page.getByRole("article", { name: "Предпросмотр документа" })).not.toContainText("предоплата 50%");
 });
 
 // While the AI is answering, «Учесть с ИИ» waits: a second request would wipe

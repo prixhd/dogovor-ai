@@ -27,3 +27,16 @@ export function applyOp(e: Edits, op: EditOp): Edits {
   }
   return { replaced, inserted, deleted };
 }
+
+/**
+ * Undoes the person's change to one clause (pure): an added clause is
+ * removed, and clauses added after it move up to its place; a changed clause
+ * gets its template text back.
+ */
+export function undoBlock(e: Edits, id: string): Edits {
+  const gone = (e.inserted ?? []).find((b) => b.id === id);
+  const inserted = (e.inserted ?? []).filter((b) => b.id !== id).map((b) => (gone && b.after === id ? { ...b, after: gone.after } : b));
+  const replaced = { ...(e.replaced ?? {}) };
+  delete replaced[id];
+  return { replaced, inserted, deleted: [...(e.deleted ?? [])] };
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/dogovor-ai/api/internal/ai"
+	"github.com/dogovor-ai/api/internal/tmpl"
 )
 
 // capture records the last request and optionally fails.
@@ -176,5 +177,45 @@ func TestAILimitsArePublic(t *testing.T) {
 	}
 	if cc := r.Header.Get("Cache-Control"); cc != "public, max-age=300" || r.Header.Get("Set-Cookie") != "" {
 		t.Fatalf("must be cacheable and set no cookie: %q %q", cc, r.Header.Get("Set-Cookie"))
+	}
+}
+
+// An AI edit of a clause that a form switch shows or hides is dropped: the
+// switch would then contradict the text (the probation switch «jumped the
+// other way», client's edits 05.12). The summary names the switch instead.
+func TestEditsSkipSwitchDrivenClauses(t *testing.T) {
+	tp := &tmpl.Template{
+		Steps: []tmpl.Step{{Fields: []tmpl.Field{
+			{ID: "probation", Label: "Испытательный срок", Type: tmpl.TypeToggle},
+			{ID: "format", Label: "Формат", Type: tmpl.TypeSelect},
+		}}},
+		Body: []tmpl.Block{
+			{ID: "term-probation", If: "probation"},
+			{ID: "term-no-probation", If: "!probation"},
+			{ID: "subject-work", If: "format == work"},
+			{ID: "pay-1"},
+		},
+	}
+	ops := []ai.EditOp{
+		{Op: "replace", ID: "term-no-probation", Text: "Испытание 3 месяца."},
+		{Op: "delete", ID: "term-probation"},
+		{Op: "replace", ID: "subject-work", Text: "Работа по заявке."},
+		{Op: "replace", ID: "pay-1", Text: "Оклад."},
+		{Op: "insert", After: "term-no-probation", Text: "Новый пункт."},
+	}
+	kept, note := skipSwitchDriven(tp, ops)
+	var got []string
+	for _, o := range kept {
+		got = append(got, o.Op+":"+o.ID+o.After)
+	}
+	want := "replace:subject-work,replace:pay-1,insert:term-no-probation"
+	if strings.Join(got, ",") != want {
+		t.Errorf("kept %v, want %s", got, want)
+	}
+	if !strings.Contains(note, "«Испытательный срок»") {
+		t.Errorf("note should name the switch: %q", note)
+	}
+	if _, n := skipSwitchDriven(tp, ops[3:4]); n != "" {
+		t.Errorf("no note when nothing is dropped, got %q", n)
 	}
 }

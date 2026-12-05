@@ -631,16 +631,66 @@ id пункта — значение в квадратных скобках в �
 		httpx.Error(w, http.StatusBadGateway, "ai_bad_output", "ИИ вернул ответ в неверном формате. Попробуйте переформулировать")
 		return
 	}
+	var note string
+	res.Ops, note = skipSwitchDriven(t, res.Ops)
 	if len(res.Ops) == 0 { // nothing applicable survived validation
 		refund()
-		httpx.Error(w, http.StatusUnprocessableEntity, "no_edits", "ИИ не смог предложить правки к этому документу. Попробуйте сформулировать просьбу иначе")
+		msg := "ИИ не смог предложить правки к этому документу. Попробуйте сформулировать просьбу иначе"
+		if note != "" {
+			msg = note
+		}
+		httpx.Error(w, http.StatusUnprocessableEntity, "no_edits", msg)
 		return
+	}
+	if note != "" {
+		res.Summary = strings.TrimSpace(res.Summary + " " + note)
 	}
 	var reasons strings.Builder
 	for _, op := range res.Ops {
 		reasons.WriteString(op.Reason + " ")
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"summary": res.Summary, "ops": res.Ops, "citations": s.AI.Knowledge.Citations(reasons.String() + res.Summary), "remaining": s.remaining(r.Context(), q), "limit": q.limit})
+}
+
+// skipSwitchDriven drops AI edits of clauses that a form switch shows or
+// hides (a block whose condition reads a toggle): rewriting such a clause
+// makes the switch contradict the text, e.g. the «no probation» variant
+// turned into a probation clause. The note names the switches to use.
+func skipSwitchDriven(t *tmpl.Template, ops []ai.EditOp) ([]ai.EditOp, string) {
+	toggles := map[string]string{}
+	for _, st := range t.Steps {
+		for _, f := range st.Fields {
+			if f.Type == tmpl.TypeToggle {
+				toggles[f.ID] = f.Label
+			}
+		}
+	}
+	switchOf := map[string]string{} // block id → toggle label
+	for _, b := range t.Body {
+		for _, f := range tmpl.CondFields(b.If) {
+			if l, ok := toggles[f]; ok {
+				switchOf[b.ID] = l
+				break
+			}
+		}
+	}
+	var kept []ai.EditOp
+	var labels []string
+	seen := map[string]bool{}
+	for _, op := range ops {
+		if l, ok := switchOf[op.ID]; ok && op.Op != "insert" {
+			if !seen[l] {
+				seen[l] = true
+				labels = append(labels, "«"+l+"»")
+			}
+			continue
+		}
+		kept = append(kept, op)
+	}
+	if len(labels) == 0 {
+		return kept, ""
+	}
+	return kept, "Часть условий зависит от переключателей в анкете: " + strings.Join(labels, ", ") + ". Поменяйте их там, текст обновится сам."
 }
 
 // ---------- extract requisites ----------

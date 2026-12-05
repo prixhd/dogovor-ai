@@ -11,6 +11,22 @@ import (
 
 var condTermRe = regexp.MustCompile(`^(!?)\s*([A-Za-z0-9_.]+)\s*(?:(==|!=)\s*'?([^']*?)'?)?$`)
 
+// CondFields lists the fields a condition depends on, in order, without
+// repeats.
+func CondFields(expr string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, or := range strings.Split(expr, "||") {
+		for _, term := range strings.Split(or, "&&") {
+			if m := condTermRe.FindStringSubmatch(strings.TrimSpace(term)); m != nil && !seen[m[2]] {
+				seen[m[2]] = true
+				out = append(out, m[2])
+			}
+		}
+	}
+	return out
+}
+
 // evalCond evaluates a condition against data. Empty condition is true.
 func evalCond(expr string, d Data) bool {
 	expr = strings.TrimSpace(expr)
