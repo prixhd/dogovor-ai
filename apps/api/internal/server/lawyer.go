@@ -268,7 +268,7 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := sessionFrom(r).User.ID
-	owned, _, err := s.Store.GetLawyerRequest(ctx, user, id)
+	topic, err := s.Store.OwnLawyerRequestTopic(ctx, user, id)
 	if s.storeErr(w, err, "Обращение не найдено") {
 		return
 	}
@@ -299,7 +299,7 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if prev != store.LawyerNew {
-		s.notifyStaff(owned.Topic, id, false)
+		s.notifyStaff(topic, id, false)
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "user", Text: text, CreatedAt: time.Now()}})
 }

@@ -136,7 +136,10 @@ func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	// ServeContent handles HEAD and range requests.
+	if e, ok := f.(interface{ ETag() string }); ok && e.ETag() != "" {
+		w.Header().Set("ETag", `"`+strings.Trim(e.ETag(), `"`)+`"`)
+	}
+	// ServeContent handles HEAD, range and If-None-Match requests.
 	http.ServeContent(w, r, "", time.Time{}, f)
 }
 

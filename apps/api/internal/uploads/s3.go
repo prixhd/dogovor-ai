@@ -98,15 +98,25 @@ func (s *S3) Open(ctx context.Context, name string) (io.ReadSeekCloser, string, 
 		return nil, "", err
 	}
 	// GetObject is lazy: Stat asks the bucket and tells "missing" apart.
-	if _, err := obj.Stat(); err != nil {
+	info, err := obj.Stat()
+	if err != nil {
 		_ = obj.Close()
 		if minio.ToErrorResponse(err).Code == minio.NoSuchKey {
 			return nil, "", s.missing(ctx)
 		}
 		return nil, "", err
 	}
-	return obj, ctypes[filepath.Ext(name)], nil
+	return s3File{obj, info.ETag}, ctypes[filepath.Ext(name)], nil
 }
+
+// s3File is a stored object with the ETag its HEAD answer carried: a
+// browser revalidating a picture gets 304 without the object being read.
+type s3File struct {
+	*minio.Object
+	etag string
+}
+
+func (f s3File) ETag() string { return f.etag }
 
 // s3ResponseTimeout bounds the wait for each answer from the storage.
 var s3ResponseTimeout = 10 * time.Second

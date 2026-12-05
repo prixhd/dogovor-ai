@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"gopkg.in/yaml.v3"
@@ -59,12 +60,40 @@ func (s *Server) citationWarnings(source string, t *tmpl.Template) []tmpl.Diagno
 }
 
 func lineContaining(src, needle string) int {
-	for i, l := range strings.Split(src, "\n") {
+	lines := strings.Split(src, "\n")
+	for i, l := range lines {
 		if strings.Contains(l, needle) {
 			return i + 1
 		}
 	}
+	// A reference written out in full («статья 9 Федерального закона
+	// № 152-ФЗ»): the line that has every word of the short one.
+	want := citeWords(needle)
+	for i, l := range lines {
+		have := map[string]bool{}
+		for _, w := range citeWords(l) {
+			have[w] = true
+		}
+		all := len(want) > 0
+		for _, w := range want {
+			all = all && have[w]
+		}
+		if all {
+			return i + 1
+		}
+	}
 	return 0
+}
+
+// citeWords splits text into words, keeping «152-ФЗ» and «9.1» whole.
+func citeWords(s string) []string {
+	words := strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '.'
+	})
+	for i, w := range words {
+		words[i] = strings.Trim(w, ".") // the full stop ending a sentence
+	}
+	return words
 }
 
 type sourceReq struct {

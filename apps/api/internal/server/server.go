@@ -86,6 +86,7 @@ func (s *Server) Router() http.Handler {
 	// Public and the same for everyone: no session lookup.
 	r.Get("/ai/limits", s.aiLimits)
 	r.Get("/calc/rates", s.calcRates)
+	r.Get("/duty/requisites", s.dutyRequisites)
 	r.Get("/articles", s.listArticles)
 	r.Get("/articles/{slug}", s.getArticle)
 	r.Get("/uploads/{name}", s.serveUpload)
@@ -115,7 +116,6 @@ func (s *Server) Router() http.Handler {
 		})
 
 		r.Get("/support/config", s.supportConfig)
-		r.Get("/duty/requisites", s.dutyRequisites)
 		r.Post("/support/requests", s.supportCreate)
 		r.Get("/ai/quota", s.aiQuota)
 		r.Post("/calc/395", s.calc395)

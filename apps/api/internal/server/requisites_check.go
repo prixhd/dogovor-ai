@@ -34,7 +34,6 @@ const (
 	requisitesFirstCheck = time.Minute
 	requisitesEvery      = 24 * time.Hour
 	requisitesWake       = time.Hour
-	requisitesMaxFails   = 3
 )
 
 var requisitesClient = &http.Client{Timeout: requisitesTimeout}
@@ -67,7 +66,7 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 			next.FailCount = cur.FailCount + 1
 		}
 		next.Status = store.RequisitesCheckFailed
-		if next.FailCount == requisitesMaxFails {
+		if next.FailCount == store.RequisitesMaxFails {
 			return next, "Проверка реквизитов госпошлины на " + site + " не работает — квитанция отключена"
 		}
 		return next, ""

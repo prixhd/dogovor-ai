@@ -1,10 +1,13 @@
 package server
 
 import (
+	"net/http"
+
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/go-chi/chi/v5"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
@@ -104,5 +107,37 @@ func TestReplyMailForDeletedRequest(t *testing.T) {
 	gone := uuid.New()
 	if _, ok, err := s.buildMail(context.Background(), store.MailJob{Kind: store.MailLawyerReply, UserID: &u.ID, RequestID: &gone}); ok || err != nil {
 		t.Fatalf("deleted request: ok=%v err=%v", ok, err)
+	}
+}
+
+// The slip requisites are public and the same for everyone: like the other
+// public lists they skip the session lookup (a database query per request).
+func TestDutyRequisitesSkipsSession(t *testing.T) {
+	mws := map[string]int{}
+	err := chi.Walk((&Server{}).Router().(chi.Routes), func(method, route string, _ http.Handler, m ...func(http.Handler) http.Handler) error {
+		mws[method+" "+route] = len(m)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mws["GET /duty/requisites"] != mws["GET /calc/rates"] {
+		t.Fatalf("duty requisites go through %d middlewares, public lists %d", mws["GET /duty/requisites"], mws["GET /calc/rates"])
+	}
+}
+
+// The citation warning points at the line: a 152-ФЗ article is written out
+// in full in the policy («статья 9 Федерального закона № 152-ФЗ»), not as
+// the short reference the warning is built from.
+func TestLineContainingLongCitation(t *testing.T) {
+	src := "slug: x\nbody:\n  - text: Согласие даётся по статье 9 Федерального закона № 152-ФЗ.\n"
+	if got := lineContaining(src, "9 152-ФЗ"); got != 3 {
+		t.Fatalf("line %d, want 3", got)
+	}
+	if got := lineContaining("a: статья 19 закона № 152-ФЗ\n", "9 152-ФЗ"); got != 0 {
+		t.Fatalf("article 19 matched article 9: line %d", got)
+	}
+	if got := lineContaining("a\nb: ст. 999 ГК РФ\n", "999 ГК"); got != 2 {
+		t.Fatalf("short form: line %d, want 2", got)
 	}
 }

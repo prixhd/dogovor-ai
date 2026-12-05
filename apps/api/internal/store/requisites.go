@@ -16,9 +16,9 @@ const (
 	RequisitesCheckFailed = "check_failed"
 )
 
-// requisitesMaxFails: after this many failed checks in a row the slip is
+// RequisitesMaxFails: after this many failed checks in a row the slip is
 // off, as after a mismatch.
-const requisitesMaxFails = 3
+const RequisitesMaxFails = 3
 
 // ErrNothingSeen: there is nothing read from the court to confirm.
 var ErrNothingSeen = errors.New("nothing read from the court")
@@ -61,7 +61,7 @@ type RequisitesState struct {
 // Available tells whether our slip may be given out: the requisites
 // matched, or the court's page could not be read fewer than 3 times in a row.
 func (s RequisitesState) Available() bool {
-	return s.Status == RequisitesOK || s.Status == RequisitesCheckFailed && s.FailCount < requisitesMaxFails
+	return s.Status == RequisitesOK || s.Status == RequisitesCheckFailed && s.FailCount < RequisitesMaxFails
 }
 
 const requisitesCols = `court, ours, seen, status, fail_count, checked_at, matched_at, confirmed_at`

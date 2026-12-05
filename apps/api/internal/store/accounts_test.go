@@ -142,3 +142,24 @@ func TestCleanup(t *testing.T) {
 		t.Fatal("live session removed")
 	}
 }
+
+// A mail job for the user (a foreign key to users, so a KEY SHARE lock on the
+// row) must not wait for a link being issued, nor the other way round.
+func TestIssueEmailTokenDoesNotWaitForKeyShare(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if _, err := s.IssueEmailToken(short, u.ID, TokenVerify, time.Hour); err != nil {
+		t.Fatalf("issuing a link waited for a key share lock: %v", err)
+	}
+}

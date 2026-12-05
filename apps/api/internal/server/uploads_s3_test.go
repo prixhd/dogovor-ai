@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -72,6 +73,22 @@ func TestUploadsThroughS3(t *testing.T) {
 	if served.Header.Get("Content-Type") != "image/png" || !strings.Contains(served.Header.Get("Cache-Control"), "immutable") ||
 		!strings.Contains(served.Header.Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("headers: %v", served.Header)
+	}
+	// A browser that has the picture asks with its ETag and gets 304: the
+	// bucket is asked once (HEAD), the picture itself is not downloaded.
+	etag := served.Header.Get("ETag")
+	if etag == "" {
+		t.Fatal("no ETag on a picture from the bucket")
+	}
+	req, _ := http.NewRequest("GET", ts.URL+strings.TrimPrefix(u.URL, "/api"), nil)
+	req.Header.Set("If-None-Match", etag)
+	again, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = again.Body.Close()
+	if again.StatusCode != http.StatusNotModified {
+		t.Fatalf("conditional request: %d, want 304", again.StatusCode)
 	}
 }
 

@@ -326,3 +326,21 @@ func TestStaffMessageByID(t *testing.T) {
 	}
 	_ = s.FinishMail(ctx, j.ID)
 }
+
+// Sending a message only needs to know the request is the user's and its
+// topic: no decrypting the document to find out.
+func TestOwnLawyerRequestTopic(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u, other := newUser(t, s), newUser(t, s)
+	r, err := s.CreateLawyerRequest(ctx, u.ID, nil, "x", 1, "Д", nil, nil, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if topic, err := s.OwnLawyerRequestTopic(ctx, u.ID, r.ID); err != nil || topic != TopicLawyer {
+		t.Fatalf("owner: %q %v", topic, err)
+	}
+	if _, err := s.OwnLawyerRequestTopic(ctx, other.ID, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other user: %v", err)
+	}
+}

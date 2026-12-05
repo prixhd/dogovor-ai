@@ -22,8 +22,10 @@ const (
 func (s *Store) IssueEmailToken(ctx context.Context, userID uuid.UUID, kind string, ttl time.Duration) (string, error) {
 	token := auth.NewToken()
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		// The user row lock serialises concurrent requests: one valid link at a time.
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID); err != nil {
+		// The user row lock serialises concurrent requests: one valid link at a
+		// time. NO KEY UPDATE still excludes itself but not the KEY SHARE lock
+		// a foreign key check takes (a mail job queued for this user).
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND kind = $2 AND used_at IS NULL`, userID, kind); err != nil {
