@@ -187,6 +187,28 @@ func TestTaxCodeCitations(t *testing.T) {
 	}
 }
 
+// The offer and public contract articles back the website documents (an
+// offer for services, a user agreement): they must be in the base.
+func TestOfferCitations(t *testing.T) {
+	k := kb(t)
+	byRef := map[string]bool{}
+	for _, c := range k.Citations("ст. 426 ГК РФ, ст. 428 ГК РФ, ст. 435 ГК РФ, ст. 437 ГК РФ, ст. 438 ГК РФ") {
+		byRef[c.Ref] = c.Verified
+	}
+	for _, ref := range []string{"ст. 426 ГК РФ", "ст. 428 ГК РФ", "ст. 435 ГК РФ", "ст. 437 ГК РФ", "ст. 438 ГК РФ"} {
+		if !byRef[ref] {
+			t.Errorf("%s is not in knowledge/", ref)
+		}
+	}
+	found := false
+	for _, n := range k.Search("публичная оферта на сайте", 4) {
+		found = found || n.Ref == "ст. 437 ГК РФ"
+	}
+	if !found {
+		t.Error("norms search misses ст. 437 ГК РФ for a question about a public offer")
+	}
+}
+
 // Equal scores must not depend on the map order the query words are summed
 // in: the same question always gets the same norms (the stub cites the first).
 func TestSearchIsDeterministic(t *testing.T) {

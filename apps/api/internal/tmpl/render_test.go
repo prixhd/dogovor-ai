@@ -174,3 +174,32 @@ func TestVisibleDataChains(t *testing.T) {
 		t.Fatal("c is hidden by b, which is hidden")
 	}
 }
+
+// Website documents (client's edits, п. 4): drafts in their own category that
+// render without signatures and without broken text when the form is empty.
+func TestSiteTemplates(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"oferta-uslugi", "polzovatelskoe-soglashenie"} {
+		tp, ok := reg.Get(slug)
+		if !ok {
+			t.Errorf("template %s is missing", slug)
+			continue
+		}
+		if tp.Category != "sites" || tp.Status != "draft" {
+			t.Errorf("%s: category %q status %q, want sites/draft", slug, tp.Category, tp.Status)
+		}
+		if len(tp.Roles) != 1 || tp.Roles[0].ID != "owner" {
+			t.Errorf("%s: want the single role owner, got %+v", slug, tp.Roles)
+		}
+		got := Render(tp, Data{}, Edits{}).Text()
+		if strings.Contains(got, "{{") {
+			t.Errorf("%s: unrendered placeholder in an empty form", slug)
+		}
+		if strings.Contains(got, "_____________ /") {
+			t.Errorf("%s: a website document has no signature lines", slug)
+		}
+	}
+}
