@@ -172,10 +172,6 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/key-rates/{date}", s.adminDeleteKeyRate)
 				r.Post("/templates/{slug}/publish", s.adminTemplatePublish)
 				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
-				r.Get("/lawyer-requests", s.adminLawyerList)
-				r.Get("/lawyer-requests/{id}", s.adminLawyerGet)
-				r.Post("/lawyer-requests/{id}/messages", s.adminLawyerReply)
-				r.Patch("/lawyer-requests/{id}", s.adminLawyerStatus)
 				r.Get("/duty-requisites", s.adminRequisitesList)
 				r.Post("/duty-requisites/{court}/confirm", s.adminRequisitesConfirm)
 			})
@@ -193,6 +189,11 @@ func (s *Server) Router() http.Handler {
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(requireRole(store.RoleLawyer, store.RoleAdmin))
+				// Requests: a lawyer sees only those to the lawyer (requestScope).
+				r.Get("/lawyer-requests", s.adminLawyerList)
+				r.Get("/lawyer-requests/{id}", s.adminLawyerGet)
+				r.Post("/lawyer-requests/{id}/messages", s.adminLawyerReply)
+				r.Patch("/lawyer-requests/{id}", s.adminLawyerStatus)
 				r.Get("/templates", s.adminTemplateList)
 				r.Post("/templates", s.adminTemplateCreate)
 				r.Post("/templates/check", s.adminTemplateCheck)

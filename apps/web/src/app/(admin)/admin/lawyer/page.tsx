@@ -6,8 +6,10 @@ import { AdminPageHead } from "@/components/admin/AdminPageHead";
 import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { adminList, statusLabel, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
+import { seesAllTopics } from "@/lib/roles";
 import { categoryLabel } from "@/lib/support";
 
 const filters: [LawyerStatus | "", string][] = [["new", "Новые"], ["answered", "Отвечены"], ["closed", "Закрытые"], ["", "Все"]];
@@ -26,6 +28,8 @@ export default function AdminLawyerPage() {
 /** Requests to the lawyer, newest activity first, filtered by status. */
 function Requests() {
   const toast = useToast();
+  // A lawyer sees only requests to the lawyer (the server limits the list).
+  const allTopics = seesAllTopics(useAuth().user?.role);
   const [status, setStatus] = useState<LawyerStatus | "">("new");
   const [topic, setTopic] = useState<"lawyer" | "support" | "">("");
   const [list, setList] = useState<LawyerRequest[] | null>(null);
@@ -49,13 +53,15 @@ function Requests() {
     <>
       <AdminPageHead title="Обращения" crumb="Обращения" />
       <div className="flex flex-col gap-4 p-5 sm:p-8">
-        <div role="group" aria-label="Тема" className="flex flex-wrap gap-2">
-          {topics.map(([v, l]) => (
-            <button key={l} type="button" aria-pressed={topic === v} onClick={() => setTopic(v)} className={cn("h-9 rounded-full border border-line px-4 text-sm", topic === v ? "bg-text text-bg" : "bg-surface hover:bg-surface-2")}>
-              {l}
-            </button>
-          ))}
-        </div>
+        {allTopics && (
+          <div role="group" aria-label="Тема" className="flex flex-wrap gap-2">
+            {topics.map(([v, l]) => (
+              <button key={l} type="button" aria-pressed={topic === v} onClick={() => setTopic(v)} className={cn("h-9 rounded-full border border-line px-4 text-sm", topic === v ? "bg-text text-bg" : "bg-surface hover:bg-surface-2")}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="group" aria-label="Статус" className="flex flex-wrap gap-2">
           {filters.map(([v, l]) => (
             <button key={l} type="button" aria-pressed={status === v} onClick={() => setStatus(v)} className={cn("h-9 rounded-full border border-line px-4 text-sm", status === v ? "bg-text text-bg" : "bg-surface hover:bg-surface-2")}>

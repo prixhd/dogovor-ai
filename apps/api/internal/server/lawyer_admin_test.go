@@ -29,7 +29,7 @@ func TestAdminLawyerForbiddenForOthers(t *testing.T) {
 	owner := newClient(t, ts)
 	owner.register()
 	id := lawyerSent(t, owner, lawyerSlug, nil)
-	for _, role := range []store.Role{store.RoleUser, store.RoleEditor, store.RoleLawyer} {
+	for _, role := range []store.Role{store.RoleUser, store.RoleEditor} {
 		c := newClient(t, ts)
 		asRole(t, s, c, role)
 		for _, r := range []resp{
@@ -166,4 +166,74 @@ func waitMailSubject(t *testing.T, c *client, to, subject string) mail.Message {
 	}
 	t.Fatalf("no email %q to %s", subject, to)
 	return mail.Message{}
+}
+
+// Owner decision 06.12: the lawyer answers requests to the lawyer under the
+// «Юрист» role, and sees nothing of the support topic.
+func TestLawyerRoleAnswersLawyerRequestsOnly(t *testing.T) {
+	user, s, _, ts := lawyerServerTS(t)
+	toLawyer := lawyerSent(t, user, lawyerSlug, map[string]any{"employer.name": "ООО Ромашка"})
+	var sup struct {
+		Request struct{ ID string } `json:"request"`
+	}
+	r := user.do("POST", "/support/requests", map[string]any{"topic": "support", "category": "login", "message": "Не приходит письмо для входа"})
+	r.JSON(t, &sup)
+	if r.Code != 201 || sup.Request.ID == "" {
+		t.Fatalf("support request: %d %s", r.Code, r.Body)
+	}
+	lawyer := newClient(t, ts)
+	asRole(t, s, lawyer, store.RoleLawyer)
+
+	for _, q := range []string{"", "?topic=support", "?topic=lawyer"} {
+		var list struct {
+			Requests []struct {
+				ID    string `json:"id"`
+				Topic string `json:"topic"`
+			} `json:"requests"`
+		}
+		r := lawyer.do("GET", "/admin/lawyer-requests"+q, nil)
+		r.JSON(t, &list)
+		if r.Code != 200 {
+			t.Fatalf("list%s: %d %s", q, r.Code, r.Body)
+		}
+		found := false
+		for _, x := range list.Requests {
+			if x.Topic != store.TopicLawyer || x.ID == sup.Request.ID {
+				t.Fatalf("list%s shows a support request: %+v", q, x)
+			}
+			found = found || x.ID == toLawyer
+		}
+		if !found {
+			t.Fatalf("list%s misses the request to the lawyer", q)
+		}
+	}
+	if r := lawyer.do("GET", "/admin/lawyer-requests/"+toLawyer, nil); r.Code != 200 || !strings.Contains(r.Body, "ООО Ромашка") {
+		t.Fatalf("open: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("POST", "/admin/lawyer-requests/"+toLawyer+"/messages", map[string]any{"text": "Пункт 3 стоит уточнить"}); r.Code != 201 {
+		t.Fatalf("reply: %d %s", r.Code, r.Body)
+	}
+	if r := lawyer.do("PATCH", "/admin/lawyer-requests/"+toLawyer, map[string]any{"status": "closed"}); r.Code != 200 {
+		t.Fatalf("close: %d %s", r.Code, r.Body)
+	}
+	for _, r := range []resp{
+		lawyer.do("GET", "/admin/lawyer-requests/"+sup.Request.ID, nil),
+		lawyer.do("POST", "/admin/lawyer-requests/"+sup.Request.ID+"/messages", map[string]any{"text": "x"}),
+		lawyer.do("PATCH", "/admin/lawyer-requests/"+sup.Request.ID, map[string]any{"status": "closed"}),
+	} {
+		if r.Code != 404 {
+			t.Fatalf("support request for the lawyer: %d %s", r.Code, r.Body)
+		}
+	}
+	// Still nothing else of the admin area.
+	for _, p := range []string{"/admin/users", "/admin/audit", "/admin/duty-requisites"} {
+		if r := lawyer.do("GET", p, nil); r.Code != 403 && r.Code != 404 {
+			t.Fatalf("%s for the lawyer: %d", p, r.Code)
+		}
+	}
+	// The support request is untouched: no staff message, still new.
+	full, msgs, err := s.Store.AdminGetLawyerRequest(context.Background(), mustUUID(t, sup.Request.ID))
+	if err != nil || full.Status != store.LawyerNew || len(msgs) != 1 {
+		t.Fatalf("support request changed: %v %s %d", err, full.Status, len(msgs))
+	}
 }

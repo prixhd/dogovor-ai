@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { adminHome, canSee, isStaff, type AdminSection, type Role } from "./roles";
+import { adminHome, canSee, isStaff, seesAllTopics, type AdminSection, type Role } from "./roles";
 
 const sections: AdminSection[] = ["overview", "users", "audit", "templates", "articles", "requests", "requisites"];
 const expected: Record<Role, AdminSection[]> = {
   admin: sections,
-  lawyer: ["templates"],
+  // Owner decision 06.12: the lawyer answers requests to the lawyer.
+  lawyer: ["templates", "requests"],
   editor: ["articles"],
   user: [],
 };
@@ -36,5 +37,15 @@ describe("adminHome", () => {
   it("hides the admin entry for users", () => {
     expect(adminHome("user")).toBeNull();
     expect(adminHome(undefined)).toBeNull();
+  });
+});
+
+// The lawyer sees only requests to the lawyer (the server enforces it), so the
+// topic filter is for admins.
+describe("seesAllTopics", () => {
+  it("is true for admins only", () => {
+    expect(seesAllTopics("admin")).toBe(true);
+    expect(seesAllTopics("lawyer")).toBe(false);
+    expect(seesAllTopics(undefined)).toBe(false);
   });
 });

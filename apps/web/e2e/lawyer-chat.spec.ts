@@ -131,6 +131,42 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
   await expect(admin.getByText("Закрыто")).toBeVisible();
 });
 
+// Owner decision 06.12: the lawyer answers under the «Юрист» role and sees
+// only requests to the lawyer (no topic filter, no other admin sections).
+test("lawyer chat: the lawyer role answers in the admin area", async ({ browser, page }) => {
+  test.skip(!(await lawyerSet(page)), "no lawyer on this server");
+  const stamp = Date.now();
+  await page.goto("/register");
+  await signUp(page, `e2e-lawyer-r-${stamp}@example.test`, "e2e-lawyer-password");
+  await expect(page).toHaveURL(/\/account/);
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const created = await page.request.post("/api/lawyer/requests", {
+    data: { templateSlug: slug, data: { "employer.name": "ООО «Юрист»" }, edits: {}, message: "Нужен ли испытательный срок?", partial: true },
+    headers: { "X-CSRF-Token": csrf },
+  });
+  expect(created.status()).toBe(201);
+
+  const lawyer = await newReadyPage(browser);
+  const lawyerEmail = `e2e-lawyer-l-${stamp}@example.test`;
+  await lawyer.goto("/register");
+  await signUp(lawyer, lawyerEmail, "e2e-lawyer-password");
+  await expect(lawyer).toHaveURL(/\/account/);
+  execFileSync("go", ["run", "./cmd/admin", "-email", lawyerEmail, "-role", "lawyer"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await lawyer.goto("/admin");
+  await enrollMfa(lawyer);
+
+  await lawyer.goto("/admin/lawyer");
+  await expect(lawyer.getByRole("heading", { name: "Обращения" })).toBeVisible();
+  await expect(lawyer.getByRole("group", { name: "Тема" })).toHaveCount(0);
+  await expect(lawyer.getByRole("link", { name: "Пользователи" })).toHaveCount(0);
+  await lawyer.getByRole("button", { name: "Новые" }).click();
+  await lawyer.getByRole("link", { name: /Трудовой договор/ }).first().click();
+  await expect(lawyer.getByRole("article", { name: "Предпросмотр документа" })).toContainText("ООО «Юрист»");
+  await lawyer.getByLabel("Ответ юриста").fill("Испытание необязательно (ст. 70 ТК РФ).");
+  await lawyer.getByRole("button", { name: "Ответить" }).click();
+  await expect(lawyer.getByText("Юрист ответил")).toBeVisible();
+});
+
 test("help requests: an admin filters site requests and answers a guest", async ({ browser, page }) => {
   test.skip(!(await lawyerSet(page)), "no help requests on this server");
   const stamp = Date.now();

@@ -13,13 +13,19 @@ export const roleLabels: Record<Role, string> = {
 
 const access: Record<Role, AdminSection[]> = {
   admin: ["overview", "users", "audit", "templates", "rates", "articles", "requests", "requisites"],
-  lawyer: ["templates"],
+  lawyer: ["templates", "requests"],
   editor: ["articles"],
   user: [],
 };
 
 export function isStaff(role?: Role): boolean {
   return role === "editor" || role === "lawyer" || role === "admin";
+}
+
+/** Requests of every topic (with the topic filter): admins. A lawyer sees
+ *  only requests to the lawyer; the server limits the list the same way. */
+export function seesAllTopics(role?: Role): boolean {
+  return role === "admin";
 }
 
 export function canSee(role: Role, section: AdminSection): boolean {

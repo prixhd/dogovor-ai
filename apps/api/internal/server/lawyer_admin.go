@@ -21,6 +21,26 @@ func (s *Server) lawyerAudit(r *http.Request, action, target string, details map
 	}
 }
 
+// requestScope is the topic of requests this staff member may see and
+// answer: all for admins (""), only requests to the lawyer for anyone else
+// who reaches these routes (the lawyer role).
+func requestScope(r *http.Request) string {
+	if sess := sessionFrom(r); sess != nil && sess.User.Role == store.RoleAdmin {
+		return ""
+	}
+	return store.TopicLawyer
+}
+
+// outOfScope answers 404 for a request this staff member may not see, the
+// same as for a request that does not exist.
+func outOfScope(w http.ResponseWriter, r *http.Request, topic string) bool {
+	if sc := requestScope(r); sc != "" && topic != sc {
+		httpx.Error(w, http.StatusNotFound, "not_found", "Обращение не найдено")
+		return true
+	}
+	return false
+}
+
 func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 	if status != "" && status != store.LawyerNew && status != store.LawyerAnswered && status != store.LawyerClosed {
@@ -31,6 +51,9 @@ func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
 	if topic != "" && topic != store.TopicLawyer && topic != store.TopicSupport {
 		httpx.Error(w, http.StatusBadRequest, "bad_topic", "Неизвестная тема")
 		return
+	}
+	if sc := requestScope(r); sc != "" {
+		topic = sc
 	}
 	list, err := s.Store.AdminListLawyerRequests(r.Context(), status, topic)
 	if err != nil {
@@ -48,7 +71,7 @@ func (s *Server) adminLawyerGet(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	req, msgs, err := s.Store.AdminGetLawyerRequest(ctx, id)
-	if s.storeErr(w, err, "Обращение не найдено") {
+	if s.storeErr(w, err, "Обращение не найдено") || outOfScope(w, r, req.Topic) {
 		return
 	}
 	out := map[string]any{"messages": msgs}
@@ -88,7 +111,7 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
-	if s.storeErr(w, err, "Обращение удалено") {
+	if s.storeErr(w, err, "Обращение удалено") || outOfScope(w, r, req.Topic) {
 		return
 	}
 	staff := sessionFrom(r).User.ID
@@ -121,6 +144,10 @@ func (s *Server) adminLawyerStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := httpx.Decode(w, r, &body); err != nil || (body.Status != store.LawyerClosed && body.Status != store.LawyerNew) {
 		httpx.Error(w, http.StatusBadRequest, "bad_status", "Можно закрыть обращение или вернуть его в новые")
+		return
+	}
+	topic, err := s.Store.LawyerRequestTopic(r.Context(), id)
+	if s.storeErr(w, err, "Обращение удалено") || outOfScope(w, r, topic) {
 		return
 	}
 	if s.storeErr(w, s.Store.SetLawyerStatus(r.Context(), id, body.Status), "Обращение удалено") {
