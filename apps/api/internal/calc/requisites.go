@@ -19,6 +19,9 @@ import (
 // store.Requisites; calc does not import store).
 type Requisites struct {
 	Payee, INN, KPP, Account, Bank, BIK, CorrAccount, OKTMO, KBK, Purpose string
+	// KBKs: every KBK on the court's page, the default first. Only the
+	// check uses it; it is not stored.
+	KBKs []string `json:"-"`
 }
 
 var (
@@ -43,6 +46,11 @@ func ParseInvoice(page []byte) (Requisites, error) {
 		Payee: a["recipient"], INN: a["inn"], KPP: a["kpp"], Account: a["account"], Bank: a["bank"],
 		BIK: a["bik"], CorrAccount: a["treasury"], OKTMO: a["okato"], KBK: kbk,
 	})
+	for _, k := range strings.Split(a["kbk"], ",") {
+		if k = NormalizeRequisites(Requisites{KBK: k}).KBK; k != "" {
+			r.KBKs = append(r.KBKs, k)
+		}
+	}
 	if a["court"] != "" && a["documents"] != "" {
 		r.Purpose = NormalizeRequisites(Requisites{Purpose: "Государственная пошлина за рассмотрение " + a["documents"] + " в " + a["court"]}).Purpose
 	}

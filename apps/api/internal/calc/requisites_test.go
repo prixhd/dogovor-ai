@@ -2,6 +2,7 @@ package calc
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -26,8 +27,8 @@ func TestParseInvoiceMsk(t *testing.T) {
 	want := Requisites{Payee: "Казначейство России (ФНС России)", INN: "7727406020", KPP: "770701001", Account: "03100643000000018500",
 		BIK: "017003983", CorrAccount: "40102810445370000059", OKTMO: "45914000", KBK: "18210801000011050110",
 		Purpose: "Государственная пошлина за рассмотрение иска в Арбитражном суде города Москвы"}
-	want.Bank = r.Bank
-	if r != want || !strings.Contains(r.Bank, "Тульской области") {
+	want.Bank, want.KBKs = r.Bank, r.KBKs
+	if !reflect.DeepEqual(r, want) || !strings.Contains(r.Bank, "Тульской области") {
 		t.Fatalf("got  %+v\nwant %+v", r, want)
 	}
 }
@@ -70,5 +71,17 @@ func TestSameRequisitesIgnoresSpacesAndCase(t *testing.T) {
 	}
 	if n := NormalizeRequisites(Requisites{KBK: " 182 1 08 ", Purpose: "  a \n b "}); n.KBK != "182108" || n.Purpose != "a b" {
 		t.Fatalf("normalize: %+v", n)
+	}
+}
+
+// Every KBK on the court's page is kept; the first is the default.
+func TestParseInvoiceKeepsAllKBK(t *testing.T) {
+	page := []byte(`<invoice recipient="X" kbk="18210801000011060110, 18210801000011050110" inn="1" kpp="2" bik="3" account="4" treasury="5" okato="6" bank="B" court="суд" documents="иска"></invoice>`)
+	r, err := ParseInvoice(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.KBK != "18210801000011060110" || len(r.KBKs) != 2 || r.KBKs[1] != "18210801000011050110" {
+		t.Fatalf("%+v", r)
 	}
 }

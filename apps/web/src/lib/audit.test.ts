@@ -8,6 +8,7 @@ const serverActions = [
   "article.create", "article.save", "article.publish", "article.unpublish", "article.delete", "upload",
   "template.create", "template.duplicate", "template.save", "template.status", "template.publish", "template.unpublish",
   "mfa.enable", "mfa.verify", "mfa.fail", "mfa.backup_used", "mfa.backup_regenerate", "mfa.reset", "mfa.reset.cli",
+  "lawyer_request.view", "lawyer_request.reply", "lawyer_request.status", "lawyer_request.delete", "duty_requisites.confirm",
 ];
 
 const entry = (action: string, details: Record<string, unknown> = {}, target = "") => ({ action, details, target });

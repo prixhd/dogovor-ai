@@ -23,6 +23,14 @@ const requisitesMaxFails = 3
 // ErrNothingSeen: there is nothing read from the court to confirm.
 var ErrNothingSeen = errors.New("nothing read from the court")
 
+// ErrRequisitesStale: a newer check read the court after the one the admin
+// saw; they must look again before confirming.
+var ErrRequisitesStale = errors.New("a newer check read the court")
+
+// ErrRequisitesChanged: the requisites were confirmed while a check was
+// running; its outcome is dropped.
+var ErrRequisitesChanged = errors.New("requisites confirmed during the check")
+
 // Requisites is what a state duty payment slip prints.
 type Requisites struct {
 	Payee       string `json:"payee"`
@@ -92,25 +100,37 @@ func (s *Store) ListRequisites(ctx context.Context) ([]RequisitesState, error) {
 
 // SaveRequisitesCheck stores the outcome of a check (seen, status, fail
 // count, times); our requisites are changed only by ConfirmRequisites.
+// st.ConfirmedAt is what the check read: if an admin confirmed since, the
+// outcome is stale and ErrRequisitesChanged is returned.
 func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) error {
-	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5, matched_at = $6 WHERE court = $1`,
-		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt)
+	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5, matched_at = $6
+		WHERE court = $1 AND confirmed_at IS NOT DISTINCT FROM $7`,
+		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt, st.ConfirmedAt)
 	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
+		if _, err := s.GetRequisites(ctx, st.Court); err != nil {
+			return err
+		}
+		return ErrRequisitesChanged
 	}
 	return err
 }
 
-// ConfirmRequisites takes what was read from the court as ours: the slip
-// works again.
-func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID) (RequisitesState, error) {
+// ConfirmRequisites takes what the check of checkedAt read from the court
+// as ours: the slip works again. checkedAt is the check the admin saw; if a
+// newer one has run since, nothing changes and ErrRequisitesStale is
+// returned.
+func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID, checkedAt time.Time) (RequisitesState, error) {
 	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, matched_at = checked_at, confirmed_by = $2, confirmed_at = now()
-		WHERE court = $1 AND seen IS NOT NULL RETURNING `+requisitesCols, court, actor))
+		WHERE court = $1 AND seen IS NOT NULL AND checked_at = $3 RETURNING `+requisitesCols, court, actor, checkedAt))
 	if errors.Is(err, ErrNotFound) {
-		if _, err := s.GetRequisites(ctx, court); err != nil {
+		cur, err := s.GetRequisites(ctx, court)
+		if err != nil {
 			return st, err
 		}
-		return st, ErrNothingSeen
+		if cur.Seen == nil {
+			return st, ErrNothingSeen
+		}
+		return st, ErrRequisitesStale
 	}
 	return st, err
 }

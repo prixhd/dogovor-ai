@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -55,7 +56,7 @@ func TestConfirmRequisites(t *testing.T) {
 	restoreRequisites(t, s, "mo")
 	admin := newUser(t, s)
 	st, _ := s.GetRequisites(ctx, "mo")
-	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID); err == nil {
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, time.Now()); err == nil {
 		t.Fatal("confirmed with nothing read from the court")
 	}
 	seen := st.Ours
@@ -65,7 +66,7 @@ func TestConfirmRequisites(t *testing.T) {
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ConfirmRequisites(ctx, "mo", admin.ID)
+	got, err := s.ConfirmRequisites(ctx, "mo", admin.ID, read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,68 @@ func TestConfirmRequisites(t *testing.T) {
 	if again.Ours.OKTMO != "1" || again.Status != RequisitesOK {
 		t.Fatalf("not saved: %+v", again)
 	}
-	if _, err := s.ConfirmRequisites(ctx, "spb", uuid.New()); err == nil {
+	if _, err := s.ConfirmRequisites(ctx, "spb", uuid.New(), read); err == nil {
 		t.Fatal("unknown court: no error")
+	}
+}
+
+// The admin confirms the check they saw: a newer check makes the click stale.
+func TestConfirmRequisitesStale(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreRequisites(t, s, "mo")
+	admin := newUser(t, s)
+	st, _ := s.GetRequisites(ctx, "mo")
+	seen := st.Ours
+	seen.OKTMO = "1"
+	shown := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &shown
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	newer := shown.Add(24 * time.Hour)
+	seen2 := seen
+	seen2.OKTMO = "2"
+	st.Seen, st.CheckedAt = &seen2, &newer
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, shown); !errors.Is(err, ErrRequisitesStale) {
+		t.Fatalf("stale confirm: %v", err)
+	}
+	if got, _ := s.GetRequisites(ctx, "mo"); got.Ours.OKTMO == "2" || got.Status != RequisitesMismatch {
+		t.Fatalf("stale confirm changed ours: %+v", got)
+	}
+	if got, err := s.ConfirmRequisites(ctx, "mo", admin.ID, newer); err != nil || got.Ours.OKTMO != "2" {
+		t.Fatalf("fresh confirm: %v %+v", err, got)
+	}
+}
+
+// A check that read the court before the admin confirmed does not overwrite
+// the confirmation.
+func TestSaveCheckSkipsAfterConfirm(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreRequisites(t, s, "mo")
+	admin := newUser(t, s)
+	st, _ := s.GetRequisites(ctx, "mo")
+	seen := st.Ours
+	seen.OKTMO = "1"
+	at := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &at
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.GetRequisites(ctx, "mo") // a check starts: confirmed_at as read
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	later := at.Add(time.Hour)
+	before.Status, before.FailCount, before.CheckedAt = RequisitesCheckFailed, 3, &later
+	if err := s.SaveRequisitesCheck(ctx, before); !errors.Is(err, ErrRequisitesChanged) {
+		t.Fatalf("save over a confirmation: %v", err)
+	}
+	if got, _ := s.GetRequisites(ctx, "mo"); got.Status != RequisitesOK {
+		t.Fatalf("confirmation overwritten: %+v", got)
 	}
 }

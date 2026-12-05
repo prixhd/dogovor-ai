@@ -74,11 +74,28 @@ func (s *Server) adminRequisitesConfirm(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, http.StatusNotFound, "not_found", "Нет такого суда")
 		return
 	}
+	// The check the admin saw: confirming accepts exactly what was shown.
+	var body struct {
+		CheckedAt *time.Time `json:"checkedAt"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(w, r, &body); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
+			return
+		}
+	}
+	var shown time.Time
+	if body.CheckedAt != nil {
+		shown = *body.CheckedAt
+	}
 	actor := sessionFrom(r).User.ID
-	st, err := s.Store.ConfirmRequisites(r.Context(), court, actor)
+	st, err := s.Store.ConfirmRequisites(r.Context(), court, actor, shown)
 	switch {
 	case errors.Is(err, store.ErrNothingSeen):
 		httpx.Error(w, http.StatusConflict, "nothing_seen", "Проверка ещё ничего не прочитала на сайте суда")
+		return
+	case errors.Is(err, store.ErrRequisitesStale):
+		httpx.Error(w, http.StatusConflict, "requisites_stale", "Реквизиты на сайте суда обновились — посмотрите ещё раз")
 		return
 	case err != nil:
 		s.fail(w, err)

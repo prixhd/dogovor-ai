@@ -33,6 +33,11 @@ const labels: Record<string, string> = {
   "mfa.backup_regenerate": "Новые резервные коды",
   "mfa.reset": "Сброс 2FA",
   "mfa.reset.cli": "Сброс 2FA через консоль",
+  "lawyer_request.view": "Обращение открыто",
+  "lawyer_request.reply": "Ответ на обращение",
+  "lawyer_request.status": "Статус обращения",
+  "lawyer_request.delete": "Обращение удалено пользователем",
+  "duty_requisites.confirm": "Реквизиты пошлины приняты",
 };
 
 const tplStatus: Record<string, string> = { draft: "черновик", review: "на проверке", reviewed: "проверено юристом" };

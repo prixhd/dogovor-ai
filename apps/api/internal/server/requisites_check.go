@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/dogovor-ai/api/internal/calc"
@@ -70,6 +71,13 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 			return next, "Проверка реквизитов госпошлины на " + site + " не работает — квитанция отключена"
 		}
 		return next, ""
+	}
+	// The court swapped its KBKs, but ours is still on the page: the slip
+	// keeps ours, and nothing changed.
+	if slices.Contains(read.KBKs, cur.Ours.KBK) {
+		r := *read
+		r.KBK = cur.Ours.KBK
+		read = &r
 	}
 	seen := fromCalcRequisites(*read)
 	next.Seen, next.FailCount = &seen, 0
@@ -136,7 +144,11 @@ func (s *Server) checkRequisitesOnce(ctx context.Context) {
 		}
 		next, notice := nextState(cur, readPtr, readErr, time.Now())
 		if err := s.Store.SaveRequisitesCheck(ctx, next); err != nil {
-			s.Log.Error("requisites check: save", "court", court, "err", err)
+			if errors.Is(err, store.ErrRequisitesChanged) {
+				s.Log.Info("requisites check: confirmed meanwhile, outcome dropped", "court", court)
+			} else {
+				s.Log.Error("requisites check: save", "court", court, "err", err)
+			}
 			continue
 		}
 		if next.Status != cur.Status {

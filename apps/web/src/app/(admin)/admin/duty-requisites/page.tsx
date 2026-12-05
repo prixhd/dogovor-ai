@@ -77,12 +77,17 @@ function DutyRequisites() {
   const accept = async (c: CourtState) => {
     setBusy(true);
     try {
-      await api(`/admin/duty-requisites/${c.court}/confirm`, { method: "POST" });
+      // The check the admin saw: a newer one makes the click stale.
+      await api(`/admin/duty-requisites/${c.court}/confirm`, { method: "POST", json: { checkedAt: c.checkedAt } });
       setConfirm(null);
       toast("Реквизиты суда приняты: квитанция снова выдаётся", "success");
       await load();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Не удалось принять", "error");
+      if (e instanceof ApiError && e.code === "requisites_stale") {
+        setConfirm(null);
+        await load();
+      }
     } finally {
       setBusy(false);
     }

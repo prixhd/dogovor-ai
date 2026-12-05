@@ -177,3 +177,22 @@ func TestRequisitesCheckOncePerDay(t *testing.T) {
 		t.Fatalf("state %+v", st)
 	}
 }
+
+// The court swapped its two KBKs: ours is still on the page, so nothing
+// changed and the slip keeps our KBK.
+func TestNextStateKBKSwap(t *testing.T) {
+	now := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	ours := store.Requisites{Payee: "Казначейство России (ФНС России)", INN: "7727406020", KPP: "770701001", Account: "03100643000000018500",
+		Bank: "ОКЦ № 7", BIK: "017003983", CorrAccount: "40102810445370000059", OKTMO: "45914000", KBK: "18210801000011050110", Purpose: "Госпошлина"}
+	read := toCalcRequisites(ours)
+	read.KBK = "18210801000011060110"
+	read.KBKs = []string{"18210801000011060110", "18210801000011050110"}
+	next, notice := nextState(store.RequisitesState{Court: "msk", Ours: ours, Status: store.RequisitesOK}, &read, nil, now)
+	if next.Status != store.RequisitesOK || notice != "" || next.Seen == nil || next.Seen.KBK != ours.KBK {
+		t.Fatalf("%+v %q", next, notice)
+	}
+	read.KBKs = []string{"18210801000011060110"}
+	if next, _ := nextState(store.RequisitesState{Court: "msk", Ours: ours, Status: store.RequisitesOK}, &read, nil, now); next.Status != store.RequisitesMismatch {
+		t.Fatalf("our KBK gone: %+v", next)
+	}
+}
