@@ -4,7 +4,7 @@ import type { Mode } from "@/components/constructor/Constructor";
 import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
 import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml, siteUrl } from "@/lib/seo";
 import { fetchPublishedTemplate as fetchTemplate } from "@/lib/templateFetch";
-import { siteLawyer } from "@/lib/siteInfo";
+import { supportEnabled } from "@/lib/supportConfig";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ doc?: string; mode?: string }> };
 
@@ -37,7 +37,7 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
   // before this line runs, and an unknown template must answer a real 404.
   if (!t && !docId) notFound();
   const mode: Mode = sp.mode === "cards" || sp.mode === "ai" ? sp.mode : "form";
-  const loader = <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} lawyerChat={siteLawyer() !== null} />;
+  const loader = <ConstructorLoader key={docId ?? "new"} template={t} slug={slug} docId={docId} initialMode={mode} lawyerChat={await supportEnabled()} />;
   if (!t) return loader;
   // The trail the toolbar shows: the «back to catalog» link, then the template.
   const crumbs = breadcrumbJsonLd([{ name: "Каталог документов", path: "/catalog" }, { name: t.title, path: `/c/${t.slug}` }], siteUrl());

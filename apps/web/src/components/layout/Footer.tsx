@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
+import { CopyBlock } from "@/components/ui/CopyBlock";
 import { siteContacts, siteLegal } from "@/lib/siteInfo";
 
 /**
@@ -20,11 +21,9 @@ export function Footer() {
             Конструктор документов по российскому праву. Помогает составить документ, но не заменяет консультацию юриста.
           </p>
           {contacts.length > 0 && (
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {contacts.map((c) => (
-                <li key={c.label}><a href={c.href} className="text-text-2 hover:text-text">{c.value}</a></li>
-              ))}
-            </ul>
+            <div className="flex max-w-xs flex-col gap-2">
+              {contacts.map((c) => <CopyBlock key={c.label} label={c.label} value={c.value} compact />)}
+            </div>
           )}
         </div>
 

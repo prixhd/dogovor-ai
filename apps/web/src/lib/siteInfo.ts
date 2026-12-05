@@ -1,10 +1,11 @@
 // Site information that the owner fills in later through the environment:
-// contacts and the lawyer's link (shown only once set) and the company's requisites (a placeholder
-// table until the legal entity is chosen). Nothing here is hard-coded.
+// contacts and the company's requisites (a placeholder table until the legal
+// entity is chosen). Nothing here is hard-coded. Contacts are text people
+// copy, never links (owner, 05.12: nobody is sent off the site).
 
 type Env = Record<string, string | undefined>;
 
-export type Contact = { label: string; value: string; href: string };
+export type Contact = { label: string; value: string };
 
 const val = (env: Env, key: string) => (env[key] ?? "").trim();
 
@@ -19,25 +20,16 @@ export function telegramName(raw: string): string | null {
   return /^[A-Za-z0-9_]{4,32}$/.test(name) && !reservedTelegram.has(name.toLowerCase()) ? name : null;
 }
 
-const telegram = (label: string, name: string): Contact => ({ label, value: `@${name}`, href: `https://t.me/${name}` });
-
-/** The lawyer people write to (LAWYER_TELEGRAM); no lawyer, no lawyer sections. */
-export function lawyerFrom(env: Env): Contact | null {
-  const name = telegramName(val(env, "LAWYER_TELEGRAM"));
-  return name ? telegram("Юрист", name) : null;
-}
-
 /** The site's own contacts (CONTACT_*): they decide whether the contacts
- *  page exists. The lawyer is shown there as an extra row, not counted here. */
+ *  page lists anything. */
 export function contactsFrom(env: Env): Contact[] {
   const out: Contact[] = [];
   const email = val(env, "CONTACT_EMAIL");
   const phone = val(env, "CONTACT_PHONE");
   const tg = telegramName(val(env, "CONTACT_TELEGRAM"));
-  const tel = phone.replace(/[^\d+]/g, "");
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email, href: `mailto:${email}` });
-  if (/\d{5,}/.test(tel)) out.push({ label: "Телефон", value: phone, href: `tel:${tel}` });
-  if (tg) out.push(telegram("Telegram", tg));
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email });
+  if (/\d{5,}/.test(phone.replace(/[^\d+]/g, ""))) out.push({ label: "Телефон", value: phone });
+  if (tg) out.push({ label: "Telegram", value: `@${tg}` });
   return out;
 }
 
@@ -60,4 +52,3 @@ export function articlesEnabled(env: Env = { NEXT_PUBLIC_ARTICLES: process.env.N
 /** Contacts and requisites of this deployment (server side). */
 export const siteContacts = () => contactsFrom(process.env);
 export const siteLegal = () => legalRows(process.env);
-export const siteLawyer = () => lawyerFrom(process.env);

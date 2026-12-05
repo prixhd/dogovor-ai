@@ -1,0 +1,40 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { categories, createSupportRequest, messageError, widgetStep } from "./support";
+
+describe("widgetStep", () => {
+  const base = { topic: null, category: null, signedIn: false, requestId: null, sentTo: null } as Parameters<typeof widgetStep>[0];
+  it("starts with the topic", () => expect(widgetStep(base)).toBe("topic"));
+  it("shows the contacts", () => expect(widgetStep({ ...base, topic: "contacts" })).toBe("contacts"));
+  it("asks the category next", () => expect(widgetStep({ ...base, topic: "lawyer" })).toBe("category"));
+  it("asks a guest to sign in for the lawyer", () => expect(widgetStep({ ...base, topic: "lawyer", category: "draft" })).toBe("login"));
+  it("lets a guest write to support", () => expect(widgetStep({ ...base, topic: "support", category: "login" })).toBe("compose"));
+  it("lets a user write to the lawyer", () => expect(widgetStep({ ...base, topic: "lawyer", category: "court", signedIn: true })).toBe("compose"));
+  it("confirms a guest's request", () => expect(widgetStep({ ...base, topic: "support", category: "login", sentTo: "a@b.ru" })).toBe("sent"));
+  it("opens a user's thread", () => expect(widgetStep({ ...base, topic: "lawyer", category: "court", signedIn: true, requestId: "r1" })).toBe("thread"));
+});
+
+describe("messageError", () => {
+  it("wants at least 10 characters", () => expect(messageError("коротко")).toBe("Напишите хотя бы 10 символов"));
+  it("allows 2000 at most", () => expect(messageError("я".repeat(2001))).toBe("Не длиннее 2000 символов"));
+  it("accepts 10", () => expect(messageError("я".repeat(10))).toBeNull());
+  it("ignores surrounding spaces", () => expect(messageError("   коротко   ")).toBe("Напишите хотя бы 10 символов"));
+});
+
+describe("categories", () => {
+  it("match the server's lists", () => {
+    expect(categories.lawyer.map((c) => c.label)).toEqual(["Составить документ", "Проверить документ", "Судебные документы", "Другое"]);
+    expect(categories.support.map((c) => c.id)).toEqual(["login", "document", "billing", "other"]);
+  });
+});
+
+describe("createSupportRequest", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("posts the widget request", async () => {
+    const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ sent: true }), { status: 201, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", f);
+    const r = await createSupportRequest({ topic: "support", category: "login", message: "не могу войти", email: "a@b.ru", website: "" });
+    expect(r.sent).toBe(true);
+    expect(String(f.mock.calls[0][0])).toMatch(/\/support\/requests$/);
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ topic: "support", category: "login", message: "не могу войти", email: "a@b.ru", website: "" });
+  });
+});

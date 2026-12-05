@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardList, Download, FileText, IdCard, RotateCcw, Save, Sparkles } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -23,6 +23,7 @@ import { useDismiss } from "@/lib/useDismiss";
 import { undoBlock } from "@/lib/edits";
 import { Glider } from "@/components/ui/Glider";
 import { LawyerChat } from "@/components/lawyer/LawyerChat";
+import { useSupport } from "@/components/support/SupportProvider";
 
 export type Mode = "form" | "cards" | "ai";
 
@@ -49,6 +50,12 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const [busy, setBusy] = useState<"" | "save" | "docx" | "pdf">("");
   const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
   const [lawyerOpen, setLawyerOpen] = useState(false);
+  // One window in the corner at a time: «Наш юрист» hides the help button.
+  const { setHidden: hideHelp } = useSupport();
+  useEffect(() => {
+    hideHelp(lawyerOpen);
+    return () => hideHelp(false);
+  }, [lawyerOpen, hideHelp]);
 
   const cur = t.steps[step];
   const fields = cur.fields.filter((f) => evalCond(f.showIf, d.data));

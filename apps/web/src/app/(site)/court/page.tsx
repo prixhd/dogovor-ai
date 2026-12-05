@@ -1,21 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CourtIcon } from "@/components/lawyer/CourtIcon";
-import { LawyerButton } from "@/components/lawyer/LawyerButton";
-import { siteLawyer } from "@/lib/siteInfo";
+import { SupportButton } from "@/components/support/SupportButton";
+import { supportEnabled } from "@/lib/supportConfig";
 
 export const metadata: Metadata = {
   title: "Судебные документы",
-  description: "Исковые заявления, отзывы и ходатайства готовит юрист. Напишите в Telegram и опишите спор.",
+  description: "Исковые заявления, отзывы и ходатайства готовит юрист. Напишите юристу на сайте и опишите спор.",
   alternates: { canonical: "/court" },
 };
 // Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
 export const revalidate = 60;
 
 /** Client, 04.12: court documents apart from ordinary ones; for now they lead to the lawyer. */
-export default function CourtPage() {
-  const lawyer = siteLawyer();
-  if (!lawyer) notFound();
+export default async function CourtPage() {
+  if (!(await supportEnabled())) notFound();
   return (
     <div className="mx-auto grid max-w-[1040px] items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1fr_auto]">
       <div className="flex flex-col gap-5">
@@ -26,8 +25,8 @@ export default function CourtPage() {
           <li>отзыв на иск;</li>
           <li>ходатайство.</li>
         </ul>
-        <p className="text-text-2">Напишите юристу в Telegram: опишите спор и приложите документы.</p>
-        <LawyerButton lawyer={lawyer} className="self-start" />
+        <p className="text-text-2">Напишите юристу прямо на сайте и опишите спор.</p>
+        <SupportButton topic="lawyer" category="court" className="self-start">Написать юристу</SupportButton>
       </div>
       <CourtIcon className="mx-auto size-40 text-text md:size-56" />
     </div>

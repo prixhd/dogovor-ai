@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { enrollMfa, expect, newReadyPage, signUp, test, type Page } from "./fixtures";
 
-// Client, 05.12: «Наш юрист» in the constructor. The window exists only when
-// the site has a lawyer (LAWYER_TELEGRAM on the server).
+// Client, 05.12: «Наш юрист» in the constructor. The window exists only while
+// the API takes help requests (SUPPORT_NOTIFY_* on the server).
 const slug = "trudovoy-dogovor";
 
 async function lawyerSet(page: Page) {
-  return (await page.request.get("/lawyer")).status() === 200;
+  const r = await page.request.get("/api/support/config");
+  return r.ok() && (await r.json()).enabled === true;
 }
 
 function chat(page: Page) {

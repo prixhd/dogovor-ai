@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { FileSearch, ListChecks, ShieldCheck, Table2, UserRound } from "lucide-react";
 import { AICheckWarning } from "@/components/check/AICheckWarning";
 import { CheckUpload } from "@/components/check/CheckUpload";
-import { LawyerButton } from "@/components/lawyer/LawyerButton";
-import { siteLawyer } from "@/lib/siteInfo";
+import { SupportButton } from "@/components/support/SupportButton";
+import { supportEnabled } from "@/lib/supportConfig";
 
 // Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
 export const dynamic = "force-dynamic";
@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 /** Client, 04.12: two ways to check — the AI (upload on the right) and, once
  *  the lawyer's link is set, a lawyer. The AI checks contracts, the lawyer
  *  any document: hence «документ» in the title and «договор» in the AI part. */
-export default function CheckPage() {
-  const lawyer = siteLawyer();
+export default async function CheckPage() {
+  const lawyer = await supportEnabled();
   return (
     <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:py-14">
       <div className="flex flex-col gap-5">
@@ -36,7 +36,7 @@ export default function CheckPage() {
           <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 sm:p-6">
             <h2 className="flex items-center gap-2 font-display text-xl font-bold"><UserRound className="size-5 text-accent-text" aria-hidden />Проверка юристом</h2>
             <p className="text-text-2">Юрист прочитает документ сам и скажет, что в нём опасно и как это исправить. Стоимость он назовёт, когда увидит документ.</p>
-            <LawyerButton lawyer={lawyer} variant="secondary" className="self-start" />
+            <SupportButton topic="lawyer" category="review" variant="secondary" className="self-start">Написать юристу</SupportButton>
           </section>
         )}
       </div>

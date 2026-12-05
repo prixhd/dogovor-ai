@@ -1,0 +1,54 @@
+/** The help widget: steps, categories and the API client. */
+import { api } from "./api";
+import type { LawyerRequest } from "./lawyer";
+
+export type Topic = "lawyer" | "support";
+
+/** The widget's second question; the same lists as the server. */
+export const categories: Record<Topic, { id: string; label: string }[]> = {
+  lawyer: [
+    { id: "draft", label: "Составить документ" },
+    { id: "review", label: "Проверить документ" },
+    { id: "court", label: "Судебные документы" },
+    { id: "other", label: "Другое" },
+  ],
+  support: [
+    { id: "login", label: "Не могу войти" },
+    { id: "document", label: "Ошибка в документе" },
+    { id: "billing", label: "Оплата и тарифы" },
+    { id: "other", label: "Другое" },
+  ],
+};
+
+export const categoryLabel = (topic: string, id: string) =>
+  categories[topic as Topic]?.find((c) => c.id === id)?.label ?? (id === "document_chat" ? "По документу" : id);
+
+export type WidgetStep = "topic" | "category" | "login" | "compose" | "sent" | "thread" | "contacts";
+
+/** Which screen the widget shows. */
+export function widgetStep(s: { topic: Topic | "contacts" | null; category: string | null; signedIn: boolean; requestId: string | null; sentTo: string | null }): WidgetStep {
+  if (s.topic === null) return "topic";
+  if (s.topic === "contacts") return "contacts";
+  if (s.requestId) return "thread";
+  if (s.sentTo) return "sent";
+  if (!s.category) return "category";
+  if (s.topic === "lawyer" && !s.signedIn) return "login";
+  return "compose";
+}
+
+export const MESSAGE_MIN = 10;
+export const MESSAGE_MAX = 2000;
+
+/** What is wrong with a question, or null. */
+export function messageError(text: string): string | null {
+  const n = [...text.trim()].length;
+  if (n < MESSAGE_MIN) return "Напишите хотя бы 10 символов";
+  if (n > MESSAGE_MAX) return "Не длиннее 2000 символов";
+  return null;
+}
+
+export type SupportBody = { topic: Topic; category: string; message: string; email?: string; website?: string };
+
+export async function createSupportRequest(body: SupportBody): Promise<{ request?: LawyerRequest; sent?: true }> {
+  return api<{ request?: LawyerRequest; sent?: true }>("/support/requests", { method: "POST", json: body });
+}

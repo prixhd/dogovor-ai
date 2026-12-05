@@ -11,6 +11,9 @@ export type LawyerRequest = {
   title: string;
   complete: boolean;
   status: LawyerStatus;
+  topic: "lawyer" | "support";
+  category: string;
+  guestEmail?: string;
   unread: number;
   createdAt: string;
   updatedAt: string;
