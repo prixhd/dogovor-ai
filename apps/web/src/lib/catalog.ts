@@ -12,6 +12,7 @@ export const categories: Record<string, { label: string; tone: TagTone }> = {
   gift: { label: "Дарение", tone: "violet" },
   claims: { label: "Претензии", tone: "coral" },
   docs: { label: "Акты и соглашения", tone: "gray" },
+  sites: { label: "Для сайтов", tone: "blue" },
 };
 
 export type TemplateSummary = {

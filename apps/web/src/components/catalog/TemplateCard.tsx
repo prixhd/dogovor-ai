@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowUpRight, Briefcase, ClipboardCheck, FileSignature, Gift, Handshake, Home, KeyRound, Scale, Wallet, Clock, ListChecks } from "lucide-react";
+import { ArrowUpRight, Briefcase, ClipboardCheck, FileSignature, Gift, Globe, Handshake, Home, KeyRound, Scale, Wallet, Clock, ListChecks } from "lucide-react";
 import { Tag, tagTones } from "@/components/ui/Card";
 import { categories, type TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 
-const icons: Record<string, typeof Briefcase> = { labor: Briefcase, services: Handshake, realty: Home, sale: KeyRound, finance: Wallet, power: FileSignature, gift: Gift, claims: Scale, docs: ClipboardCheck };
+const icons: Record<string, typeof Briefcase> = { labor: Briefcase, services: Handshake, realty: Home, sale: KeyRound, finance: Wallet, power: FileSignature, gift: Gift, claims: Scale, docs: ClipboardCheck, sites: Globe };
 // Icon tiles take the category's tag tone (one palette with the tags).
 const tint = (category: string) => tagTones[categories[category]?.tone ?? "gray"];
 

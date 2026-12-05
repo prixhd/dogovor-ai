@@ -4,6 +4,7 @@ import { LayoutGrid, List, Search, SearchX } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { DraftWithAIBanner } from "@/components/catalog/DraftWithAIBanner";
+import { SitePack } from "@/components/catalog/SitePack";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import Link from "next/link";
 import { aiDraftHref } from "@/lib/sections";
@@ -84,6 +85,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
           <Chip key={k} active={cat === k} onClick={() => setCat(cat === k ? "" : k)} label={c.label} count={counts[k]} />
         ))}
       </div>
+      {cat === "sites" ? <SitePack templates={templates} /> : !cat && !q.trim() ? <SitePack templates={templates} compact onOpen={() => setCat("sites")} /> : null}
       <p className="text-sm text-text-2" aria-live="polite">Найдено: <b className="text-text">{list.length}</b></p>
       {list.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line bg-surface px-6 py-20 text-center">
