@@ -469,10 +469,14 @@ func Telegram(token, chatID, base string, log *slog.Logger) func(string) {
 	}
 }
 
+// telegramRetryDelays: the pauses before the second and third try of a
+// notice (a var for tests).
+var telegramRetryDelays = []time.Duration{5 * time.Second, 30 * time.Second}
+
 // TelegramThread is Telegram for a topic of a forum group: the notice goes to
-// threadID (empty: the group itself), and onFail runs once if it was not
-// delivered (request error or a non-200 answer), so the caller can use
-// another channel. Nil when the bot or the chat is not set.
+// threadID (empty: the group itself). A network error, 429 or 5xx is tried
+// twice more (telegramRetryDelays); onFail runs once if the notice was not
+// delivered in the end, so the caller can use another channel. Nil when the bot or the chat is not set.
 func TelegramThread(token, chatID, threadID, base string, log *slog.Logger) func(text string, onFail func()) {
 	if token == "" || chatID == "" {
 		return nil
@@ -488,17 +492,28 @@ func TelegramThread(token, chatID, threadID, base string, log *slog.Logger) func
 			if threadID != "" {
 				form.Set("message_thread_id", threadID)
 			}
-			resp, err := client.PostForm(endpoint, form)
-			if err == nil {
-				_ = resp.Body.Close()
-				if resp.StatusCode == http.StatusOK {
-					return
+			for try := 0; ; try++ {
+				retry := false
+				resp, err := client.PostForm(endpoint, form)
+				if err == nil {
+					_ = resp.Body.Close()
+					if resp.StatusCode == http.StatusOK {
+						return
+					}
+					retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+					if log != nil {
+						log.Warn("telegram notice not sent", "status", resp.StatusCode, "try", try+1)
+					}
+				} else {
+					retry = true
+					if log != nil {
+						log.Warn("telegram notice not sent: request failed", "try", try+1)
+					}
 				}
-				if log != nil {
-					log.Warn("telegram notice not sent", "status", resp.StatusCode)
+				if !retry || try >= len(telegramRetryDelays) {
+					break
 				}
-			} else if log != nil {
-				log.Warn("telegram notice not sent: request failed")
+				time.Sleep(telegramRetryDelays[try])
 			}
 			if onFail != nil {
 				onFail()

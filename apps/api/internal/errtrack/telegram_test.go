@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -65,7 +66,8 @@ func TestTelegramDisabledWithoutSettings(t *testing.T) {
 }
 
 func TestTelegramThreadSendsThreadAndReportsFailure(t *testing.T) {
-	got := make(chan url.Values, 1)
+	quickRetries(t)
+	got := make(chan url.Values, 3)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		v, _ := url.ParseQuery(string(body))
@@ -96,5 +98,45 @@ func TestTelegramThreadSendsThreadAndReportsFailure(t *testing.T) {
 	}
 	if TelegramThread("", "-1", "", "", nil) != nil || TelegramThread("x", "", "7", "", nil) != nil {
 		t.Fatal("want nil notifier when the bot or chat is not set")
+	}
+}
+
+// quickRetries makes the pauses between Telegram attempts short for a test.
+func quickRetries(t *testing.T) {
+	t.Helper()
+	old := telegramRetryDelays
+	telegramRetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { telegramRetryDelays = old })
+}
+
+// A notice that failed is tried twice more on a network error, 429 or 5xx;
+// onFail runs only after the last try, and a success stops the tries.
+func TestTelegramThreadRetries(t *testing.T) {
+	quickRetries(t)
+	var calls atomic.Int32
+	codes := []int{http.StatusBadGateway, http.StatusTooManyRequests, http.StatusOK}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		w.WriteHeader(codes[min(int(n), len(codes))-1])
+	}))
+	defer srv.Close()
+	failed := make(chan struct{}, 1)
+	TelegramThread("1:T", "-100", "", srv.URL, nil)("x", func() { failed <- struct{}{} })
+	time.Sleep(300 * time.Millisecond)
+	if calls.Load() != 3 || len(failed) != 0 {
+		t.Fatalf("calls %d failed %d", calls.Load(), len(failed))
+	}
+
+	// 400 is our mistake: trying again will not help.
+	calls.Store(0)
+	codes = []int{http.StatusBadRequest, http.StatusOK}
+	TelegramThread("1:T", "-100", "", srv.URL, nil)("x", func() { failed <- struct{}{} })
+	select {
+	case <-failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("onFail not called")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("400 retried: %d", calls.Load())
 	}
 }
