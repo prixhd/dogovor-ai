@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adminHome, canSee, isStaff, type AdminSection, type Role } from "./roles";
 
-const sections: AdminSection[] = ["overview", "users", "audit", "templates", "articles"];
+const sections: AdminSection[] = ["overview", "users", "audit", "templates", "articles", "requests"];
 const expected: Record<Role, AdminSection[]> = {
   admin: sections,
   lawyer: ["templates"],
