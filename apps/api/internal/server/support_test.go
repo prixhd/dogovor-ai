@@ -30,6 +30,9 @@ func countGuestRows(t *testing.T, s *Server) int {
 	return n
 }
 
+// uniq is a fresh guest address: daily counters outlive a test run.
+func uniq(name string) string { return name + "-" + uuid.NewString()[:8] + "@b.test" }
+
 func guestBody(email string) map[string]any {
 	return map[string]any{"topic": "support", "category": "login", "message": "не могу войти уже час", "email": email}
 }
@@ -48,7 +51,8 @@ func TestSupportConfig(t *testing.T) {
 func TestSupportGuestRequest(t *testing.T) {
 	ts, s, n := supportServer(t)
 	guest := newClient(t, ts)
-	r := guest.do("POST", "/support/requests", guestBody(" A@B.Test "))
+	email := uniq("Upper")
+	r := guest.do("POST", "/support/requests", guestBody(" "+strings.ToUpper(email)+" "))
 	if r.Code != 201 || !strings.Contains(r.Body, `"sent":true`) {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
@@ -56,7 +60,7 @@ func TestSupportGuestRequest(t *testing.T) {
 	var found bool
 	for _, x := range list {
 		full, _, _ := s.Store.AdminGetLawyerRequest(context.Background(), x.ID)
-		if full.GuestEmail == "a@b.test" && full.Category == "login" && full.Title == "Поддержка: Не могу войти" {
+		if full.GuestEmail == strings.ToLower(email) && full.Category == "login" && full.Title == "Поддержка: Не могу войти" {
 			found = true
 		}
 	}
@@ -88,7 +92,7 @@ func TestSupportGuestCannotAskLawyer(t *testing.T) {
 func TestSupportHoneypot(t *testing.T) {
 	ts, s, n := supportServer(t)
 	before := countGuestRows(t, s)
-	body := guestBody("bot@b.test")
+	body := guestBody(uniq("bot"))
 	body["website"] = "x"
 	if r := newClient(t, ts).do("POST", "/support/requests", body); r.Code != 201 || !strings.Contains(r.Body, `"sent":true`) {
 		t.Fatalf("%d %s", r.Code, r.Body)
@@ -108,7 +112,7 @@ func TestSupportGuestEmail(t *testing.T) {
 
 func TestSupportMessageRules(t *testing.T) {
 	ts, _, _ := supportServer(t)
-	body := guestBody("m@b.test")
+	body := guestBody(uniq("m"))
 	body["message"] = "коротко"
 	if r := newClient(t, ts).do("POST", "/support/requests", body); r.Code != 400 || !strings.Contains(r.Body, "bad_message") {
 		t.Fatalf("short: %d %s", r.Code, r.Body)
@@ -124,14 +128,14 @@ func TestSupportGuestLimits(t *testing.T) {
 	ts, _, _ := supportServer(t)
 	ip := newClient(t, ts)
 	for i := 0; i < 5; i++ {
-		if r := ip.do("POST", "/support/requests", guestBody(fmt.Sprintf("ip%d@b.test", i))); r.Code != 201 {
+		if r := ip.do("POST", "/support/requests", guestBody(uniq(fmt.Sprintf("ip%d", i)))); r.Code != 201 {
 			t.Fatalf("%d: %d %s", i, r.Code, r.Body)
 		}
 	}
-	if r := ip.do("POST", "/support/requests", guestBody("ip6@b.test")); r.Code != 429 {
+	if r := ip.do("POST", "/support/requests", guestBody(uniq("ip6"))); r.Code != 429 {
 		t.Fatalf("6th from one IP: %d", r.Code)
 	}
-	same := "same-" + uuid.NewString()[:8] + "@b.test" // daily counters outlive a test run
+	same := uniq("same")
 	for i := 0; i < 3; i++ {
 		if r := newClient(t, ts).do("POST", "/support/requests", guestBody(same)); r.Code != 201 {
 			t.Fatalf("email %d: %d %s", i, r.Code, r.Body)
@@ -168,13 +172,14 @@ func TestSupportDisabled(t *testing.T) {
 func TestAdminReplyToGuestMailsText(t *testing.T) {
 	ts, s, _ := supportServer(t)
 	guest := newClient(t, ts)
-	if r := guest.do("POST", "/support/requests", guestBody("reply-guest@b.test")); r.Code != 201 {
+	replyTo := uniq("reply")
+	if r := guest.do("POST", "/support/requests", guestBody(replyTo)); r.Code != 201 {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 	list, _ := s.Store.AdminListLawyerRequests(context.Background(), "", store.TopicSupport)
 	id := ""
 	for _, x := range list {
-		if full, _, _ := s.Store.AdminGetLawyerRequest(context.Background(), x.ID); full.GuestEmail == "reply-guest@b.test" {
+		if full, _, _ := s.Store.AdminGetLawyerRequest(context.Background(), x.ID); full.GuestEmail == replyTo {
 			id = x.ID.String()
 		}
 	}
@@ -183,7 +188,7 @@ func TestAdminReplyToGuestMailsText(t *testing.T) {
 	if r := admin.do("POST", "/admin/lawyer-requests/"+id+"/messages", map[string]any{"text": "Попробуйте сбросить пароль"}); r.Code != 201 {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
-	m := waitMailSubject(t, admin, "reply-guest@b.test", "Ответ на ваше обращение")
+	m := waitMailSubject(t, admin, replyTo, "Ответ на ваше обращение")
 	if !strings.Contains(m.Text, "Попробуйте сбросить пароль") || strings.Contains(m.Text, "/account/lawyer") {
 		t.Fatalf("email: %s", m.Text)
 	}
@@ -191,7 +196,7 @@ func TestAdminReplyToGuestMailsText(t *testing.T) {
 
 func TestAdminListTopicFilter(t *testing.T) {
 	ts, s, _ := supportServer(t)
-	if r := newClient(t, ts).do("POST", "/support/requests", guestBody("filter@b.test")); r.Code != 201 {
+	if r := newClient(t, ts).do("POST", "/support/requests", guestBody(uniq("filter"))); r.Code != 201 {
 		t.Fatal(r.Body)
 	}
 	admin := newClient(t, ts)
