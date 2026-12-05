@@ -1,17 +1,17 @@
 package server
 
 import (
-	"net/http"
-
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-chi/chi/v5"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
@@ -120,6 +120,9 @@ func TestDutyRequisitesSkipsSession(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if mws["GET /duty/requisites"] >= mws["GET /auth/me"] {
+		t.Fatalf("duty requisites go through the session middlewares (%d, /auth/me %d)", mws["GET /duty/requisites"], mws["GET /auth/me"])
 	}
 	if mws["GET /duty/requisites"] != mws["GET /calc/rates"] {
 		t.Fatalf("duty requisites go through %d middlewares, public lists %d", mws["GET /duty/requisites"], mws["GET /calc/rates"])

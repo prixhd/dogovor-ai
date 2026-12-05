@@ -144,7 +144,7 @@ func TestCleanup(t *testing.T) {
 }
 
 // A mail job for the user (a foreign key to users, so a KEY SHARE lock on the
-// row) must not wait for a link being issued, nor the other way round.
+// row) must not make issuing a link wait.
 func TestIssueEmailTokenDoesNotWaitForKeyShare(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
@@ -161,5 +161,25 @@ func TestIssueEmailTokenDoesNotWaitForKeyShare(t *testing.T) {
 	defer cancel()
 	if _, err := s.IssueEmailToken(short, u.ID, TokenVerify, time.Hour); err != nil {
 		t.Fatalf("issuing a link waited for a key share lock: %v", err)
+	}
+}
+
+// Two links issued at once still wait for each other: one valid link at a time.
+func TestIssueEmailTokenWaitsForAnotherIssue(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if _, err := s.IssueEmailToken(short, u.ID, TokenVerify, time.Hour); err == nil {
+		t.Fatal("a link was issued while another issue held the user row")
 	}
 }

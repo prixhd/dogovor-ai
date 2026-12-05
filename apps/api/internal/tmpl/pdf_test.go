@@ -86,7 +86,9 @@ func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "child.pid")
 	// A launcher that starts a hanging child holding stderr, like oosplash.
-	script := "#!/bin/sh\nsleep 60 &\necho $! > " + pidFile + "\nwait\n"
+	// The pid goes to a temporary file first: a timeout between creating the
+	// file and writing it must not leave an empty pid file behind.
+	script := "#!/bin/sh\nsleep 60 &\necho $! > " + pidFile + ".tmp && mv " + pidFile + ".tmp " + pidFile + "\nwait\n"
 	if err := os.WriteFile(filepath.Join(dir, "soffice"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +119,11 @@ func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		// Kill(0, …) would signal this test's own process group.
+		t.Fatalf("bad child pid %q", raw)
+	}
 	// The kill is asynchronous: give the child up to two seconds to go.
 	deadline := time.Now().Add(2 * time.Second)
 	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {

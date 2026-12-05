@@ -1,3 +1,5 @@
+import { get } from "node:http";
+
 // `next dev` compiles a page on its first request. Right after a restart the
 // admin pages took longer than a test's 10 s wait, so the first full run
 // failed in templates.spec and lawyer-chat.spec and the second passed. Open
@@ -21,13 +23,35 @@ const pages = [
   "/c/zaym",
 ];
 
+// node:http, not fetch: fetch always sends Sec-Fetch-Mode: cors, and the
+// middleware answers such a "router data request" 204 without compiling
+// the page (lib/csp.ts, isDataRequest).
+function load(path: string, timeout: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = get("http://localhost:3000" + path, { headers: { accept: "text/html" }, timeout }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode ?? 0));
+    });
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", reject);
+  });
+}
+
 export default async function globalSetup() {
   if (process.env.E2E_BASE_URL) return;
+  // One budget for all pages: a hung dev server must not stall the run.
+  const until = Date.now() + 180_000;
   for (const p of pages) {
+    const left = until - Date.now();
+    if (left <= 0) {
+      console.warn("e2e warm-up: out of time, the rest compile on first use");
+      return;
+    }
     try {
-      await fetch("http://localhost:3000" + p, { signal: AbortSignal.timeout(120_000) });
-    } catch {
-      // A page that fails to compile fails its own spec with a clearer error.
+      const status = await load(p, left);
+      if (status >= 400 && status !== 404) console.warn(`e2e warm-up: ${p} answered ${status}`);
+    } catch (e) {
+      console.warn(`e2e warm-up: ${p} failed: ${e instanceof Error ? e.message : e}`);
     }
   }
 }
