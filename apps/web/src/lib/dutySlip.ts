@@ -23,6 +23,13 @@ export function courtInvoiceUrl(court: SlipCourt, duty: number, amount: number |
 /** The court's sample payment order (organisations pay from their account). */
 export const paymentOrderUrl = (court: SlipCourt) => `https://${slipSites[court]}/process/duty/commission`;
 
+/** «1 000 000 руб. 50 коп.»: a claim price may have kopecks, a slip shows them. */
+export function slipMoney(n: number): string {
+  const cents = Math.round(n * 100);
+  const rub = Math.floor(cents / 100);
+  return `${rub.toLocaleString("ru-RU").replace(/\s/g, " ")} руб. ${String(cents % 100).padStart(2, "0")} коп.`;
+}
+
 export type PurposeParts = { defendant?: string; subject?: string; caseNo?: string };
 
 // «к (наименование ответчика…)», «о (предмет спора)», «по делу (№ дела …)».

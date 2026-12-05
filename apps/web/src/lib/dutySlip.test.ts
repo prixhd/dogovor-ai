@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courtInvoiceUrl, fillPurpose } from "./dutySlip";
+import { courtInvoiceUrl, fillPurpose, slipMoney } from "./dutySlip";
 
 // The courts' own purpose texts (seeded in 00020_duty_requisites.sql).
 const mo =
@@ -27,5 +27,14 @@ describe("fillPurpose", () => {
   });
   it("leaves a text without brackets as it is", () => {
     expect(fillPurpose(msk, { defendant: "ООО «Ромашка»" })).toBe(msk);
+  });
+});
+
+describe("slipMoney", () => {
+  it("prints rubles and kopecks as a payment slip does", () => {
+    expect(slipMoney(55000)).toBe("55 000 руб. 00 коп.");
+    expect(slipMoney(1000000.5)).toBe("1 000 000 руб. 50 коп.");
+    expect(slipMoney(0.07)).toBe("0 руб. 07 коп.");
+    expect(slipMoney(999.995)).toBe("1 000 руб. 00 коп.");
   });
 });

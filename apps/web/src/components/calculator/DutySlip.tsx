@@ -4,10 +4,8 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Printer } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CopyBlock } from "@/components/ui/CopyBlock";
-import { groupDigits, type Party } from "@/lib/duty";
-import { courtInvoiceUrl, fetchRequisites, fillPurpose, paymentOrderUrl, slipCourts, type RequisitesAnswer, type SlipCourt } from "@/lib/dutySlip";
-
-const money = (n: number) => `${groupDigits(n)} руб. 00 коп.`;
+import type { Party } from "@/lib/duty";
+import { courtInvoiceUrl, fetchRequisites, fillPurpose, paymentOrderUrl, slipCourts, slipMoney as money, type RequisitesAnswer, type SlipCourt } from "@/lib/dutySlip";
 const day = (iso: string) => new Date(iso).toLocaleDateString("ru-RU");
 
 const field = "h-11 rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10";

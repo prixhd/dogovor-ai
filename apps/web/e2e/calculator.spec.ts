@@ -149,3 +149,14 @@ test("calculator: another court gets only a hint", async ({ page }) => {
   await expect(page.getByText("Реквизиты возьмите на сайте своего суда")).toBeVisible();
   await expect(page.getByRole("button", { name: "Квитанция для оплаты" })).toHaveCount(0);
 });
+
+test("calculator: a claim price with kopecks is printed with them on the slip", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByLabel("Цена иска, ₽").fill("1 000 000,50");
+  await page.getByRole("radio", { name: "Арбитражный суд г. Москвы" }).check();
+  await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
+  const slip = page.getByTestId("duty-slip");
+  await expect(slip).toContainText("1 000 000 руб. 50 коп.");
+  await expect(slip).toContainText("55 000 руб. 00 коп.");
+});
