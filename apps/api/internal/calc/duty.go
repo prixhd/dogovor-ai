@@ -22,9 +22,9 @@ import (
 type dutyBand struct{ upTo, base, over, rate float64 }
 
 type dutyScale struct {
-	bands          []dutyBand
+	bands           []dutyBand
 	cap, orderFloor float64
-	article, label string
+	article, label  string
 }
 
 var dutyScales = map[string]dutyScale{

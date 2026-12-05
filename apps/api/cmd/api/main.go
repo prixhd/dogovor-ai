@@ -41,6 +41,7 @@ func run(log *slog.Logger) error {
 	}
 	go srv.RunCleanup(ctx)
 	go srv.RunTemplateRefresh(ctx)
+	go srv.RunRequisitesCheck(ctx)
 	mailDone := make(chan struct{})
 	go func() { srv.RunMail(ctx); close(mailDone) }()
 	httpSrv := newHTTPServer(cfg.Addr, srv.Router())

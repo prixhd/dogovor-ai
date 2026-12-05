@@ -15,8 +15,8 @@ func TestStateDutySharedCases(t *testing.T) {
 	}
 	var cases []struct {
 		Court, Kind, Party, Article, Formula string
-		Amount                        float64
-		Duty                          int64
+		Amount                               float64
+		Duty                                 int64
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
