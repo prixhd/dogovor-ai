@@ -11,13 +11,13 @@ import { needsVersion, type Template } from "@/lib/template";
 import { Constructor, type Mode } from "./Constructor";
 
 /** `template` is the published version, or null when the template is unpublished. */
-type Props = { template: Template | null; slug: string; docId: string | null; initialMode?: Mode };
+type Props = { template: Template | null; slug: string; docId: string | null; initialMode?: Mode; lawyerChat?: boolean };
 
 /**
  * Opens a saved document in the template version it was created with; new
  * documents use the published version passed from the server.
  */
-export function ConstructorLoader({ template, slug, docId, initialMode }: Props) {
+export function ConstructorLoader({ template, slug, docId, initialMode, lawyerChat }: Props) {
   const [tpl, setTpl] = useState<Template | null>(docId ? null : template);
   const [error, setError] = useState("");
   const router = useRouter();
@@ -76,5 +76,5 @@ export function ConstructorLoader({ template, slug, docId, initialMode }: Props)
       </div>
     );
   }
-  return <Constructor template={tpl} publishedVersion={template?.version} docId={docId} initialMode={initialMode} />;
+  return <Constructor template={tpl} publishedVersion={template?.version} docId={docId} initialMode={initialMode} lawyerChat={lawyerChat} />;
 }

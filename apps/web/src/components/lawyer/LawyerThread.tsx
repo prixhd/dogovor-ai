@@ -1,0 +1,91 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import { getRequest, LAWYER_POLL_MS, sendMessage, statusLabels, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
+
+const time = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The conversation of one request: messages and a reply box. Polls while
+ *  mounted and the tab is visible. */
+export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className }: { requestId: string; pollMs?: number; className?: string }) {
+  const [req, setReq] = useState<LawyerRequest | null>(null);
+  const [msgs, setMsgs] = useState<LawyerMessage[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await getRequest(requestId);
+      setReq(r.request);
+      setMsgs(r.messages);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось загрузить переписку");
+    }
+  }, [requestId]);
+
+  useEffect(() => {
+    void load();
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, pollMs);
+    return () => window.clearInterval(t);
+  }, [load, pollMs]);
+
+  // Braces matter: Chrome's scrollIntoView returns a promise, and an effect
+  // may only return a clean-up function.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [msgs.length]);
+
+  const send = async () => {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      await sendMessage(requestId, text);
+      setText("");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось отправить");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={cn("flex min-h-0 flex-col gap-3", className)} data-testid="lawyer-thread">
+      {req && <p className="text-caption text-text-2">{statusLabels[req.status]}</p>}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
+        {msgs.length === 0 && <p className="text-caption text-text-2">Сообщений пока нет. Юрист видит документ и ответит здесь.</p>}
+        {msgs.map((m, i) => (
+          <div key={m.id ?? i} className={cn("max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm", m.author === "user" ? "self-end bg-accent/10" : "self-start bg-surface-2")}>
+            <span className="sr-only">{m.author === "user" ? "Вы:" : "Юрист:"}</span>
+            {m.text}
+            <span className="mt-1 block text-[11px] text-text-2">{m.author === "staff" ? "Юрист · " : ""}{time(m.createdAt)}</span>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      {error && <p role="alert" className="text-caption text-danger">{error}</p>}
+      <div className="flex items-end gap-2">
+        <label className="sr-only" htmlFor={`reply-${requestId}`}>Сообщение юристу</label>
+        <textarea
+          id={`reply-${requestId}`}
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 2000))}
+          rows={2}
+          placeholder="Напишите юристу"
+          className="min-h-11 flex-1 resize-none rounded-xl border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
+        />
+        <Button onClick={send} disabled={busy || !text.trim()} aria-label="Отправить сообщение">
+          <Send className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}

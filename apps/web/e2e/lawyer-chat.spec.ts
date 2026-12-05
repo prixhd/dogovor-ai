@@ -1,0 +1,60 @@
+import { expect, signUp, test, type Page } from "./fixtures";
+
+// Client, 05.12: «Наш юрист» in the constructor. The window exists only when
+// the site has a lawyer (LAWYER_TELEGRAM on the server).
+const slug = "trudovoy-dogovor";
+
+async function lawyerSet(page: Page) {
+  return (await page.request.get("/lawyer")).status() === 200;
+}
+
+function chat(page: Page) {
+  return page.getByRole("dialog", { name: "Наш юрист" });
+}
+
+test("lawyer chat: a guest is asked to sign in", async ({ page }) => {
+  test.skip(!(await lawyerSet(page)), "no lawyer on this server");
+  await page.goto(`/c/${slug}`);
+  await page.getByRole("button", { name: "Наш юрист" }).click();
+  await expect(chat(page)).toContainText("Нужна консультация юриста по документу «Трудовой договор»?");
+  await chat(page).getByRole("button", { name: "Да" }).click();
+  await expect(chat(page)).toContainText("Войдите, чтобы написать юристу");
+  await expect(chat(page).getByRole("link", { name: "Войти" })).toHaveAttribute("href", /\/login\?next=/);
+  await chat(page).getByRole("button", { name: "Закрыть окно юриста" }).click();
+  await expect(chat(page)).toHaveCount(0);
+});
+
+test("lawyer chat: an incomplete document, sending as is, and the thread after a reload", async ({ page }) => {
+  test.skip(!(await lawyerSet(page)), "no lawyer on this server");
+  await page.goto("/register");
+  await signUp(page, `e2e-lawyer-${Date.now()}@example.test`, "e2e-lawyer-password");
+  await expect(page).toHaveURL(/\/account/);
+
+  await page.goto(`/c/${slug}`);
+  await page.getByRole("button", { name: "Наш юрист" }).click();
+  await chat(page).getByRole("button", { name: "Да" }).click();
+  const modal = page.getByRole("dialog", { name: "Документ заполнен не полностью" });
+  await expect(modal).toBeVisible();
+  await modal.getByRole("button", { name: "Заполнить до конца" }).click();
+  await expect(chat(page)).toHaveCount(0);
+  await expect(page.locator("[data-field]:focus")).toHaveCount(1);
+
+  // Save the document first, so the request is tied to it.
+  await page.getByRole("button", { name: "Сохранить" }).first().click();
+  await expect(page).toHaveURL(/\?doc=/);
+
+  await page.getByRole("button", { name: "Наш юрист" }).click();
+  await chat(page).getByRole("button", { name: "Да" }).click();
+  await modal.getByRole("button", { name: "Отправить как есть" }).click();
+  await expect(chat(page)).toContainText("Юрист увидит документ со всеми данными, которые вы ввели");
+  await chat(page).getByLabel("Что хотите спросить? (необязательно)").fill("Подходит ли договор для удалённой работы?");
+  await chat(page).getByRole("button", { name: "Отправить юристу" }).click();
+  await expect(chat(page)).toContainText("Отправлено. Юрист ответит здесь и пришлёт письмо на почту.");
+  await expect(chat(page).getByTestId("lawyer-thread")).toContainText("Подходит ли договор для удалённой работы?");
+
+  // Back to the saved document: the window opens on the conversation.
+  await page.reload();
+  await page.getByRole("button", { name: "Наш юрист" }).click();
+  await expect(chat(page).getByTestId("lawyer-thread")).toContainText("Подходит ли договор для удалённой работы?");
+  await expect(chat(page)).not.toContainText("Нужна консультация");
+});

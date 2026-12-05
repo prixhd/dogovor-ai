@@ -22,6 +22,7 @@ import { useDocument } from "./useDocument";
 import { useDismiss } from "@/lib/useDismiss";
 import { undoBlock } from "@/lib/edits";
 import { Glider } from "@/components/ui/Glider";
+import { LawyerChat } from "@/components/lawyer/LawyerChat";
 
 export type Mode = "form" | "cards" | "ai";
 
@@ -31,7 +32,7 @@ const modes: { id: Mode; label: string; short: string; icon: typeof ClipboardLis
   { id: "ai", label: "С ИИ", short: "ИИ", icon: Sparkles },
 ];
 
-export function Constructor({ template: t, docId, initialMode = "form", publishedVersion }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number }) {
+export function Constructor({ template: t, docId, initialMode = "form", publishedVersion, lawyerChat = false }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number; lawyerChat?: boolean }) {
   const d = useDocument(t, docId);
   const { user } = useAuth();
   const toast = useToast();
@@ -47,6 +48,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const [authModal, setAuthModal] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "docx" | "pdf">("");
   const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
+  const [lawyerOpen, setLawyerOpen] = useState(false);
 
   const cur = t.steps[step];
   const fields = cur.fields.filter((f) => evalCond(f.showIf, d.data));
@@ -266,7 +268,15 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         <section aria-label="Документ" className={cn("flex min-w-0 flex-col gap-4", mobileTab !== "doc" && "hidden lg:flex")}>
           <div className="flex items-start gap-3 rounded-2xl border border-tag-amber-fg/30 bg-tag-amber/50 px-4 py-3 text-caption leading-relaxed">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-tag-amber-fg" />
-            <p>Документ составлен по тексту закона. Сервис помогает составить документ и не заменяет консультацию юриста: для важных сделок покажите его специалисту.</p>
+            <p>
+              Документ составлен по тексту закона. Сервис помогает составить документ и не заменяет консультацию юриста: для важных сделок покажите его специалисту.
+              {lawyerChat && (
+                <>
+                  {" "}
+                  <button type="button" onClick={() => setLawyerOpen(true)} className="font-semibold text-accent-text underline underline-offset-4 print:hidden">Наш юрист</button>
+                </>
+              )}
+            </p>
           </div>
           {publishedVersion !== undefined && t.version < publishedVersion && (
             <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-caption text-text-2" data-testid="old-version">
@@ -287,6 +297,21 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} onBusyChange={setAiBusy} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
+
+      {lawyerChat && (
+        <LawyerChat
+          open={lawyerOpen}
+          onClose={() => setLawyerOpen(false)}
+          slug={t.slug}
+          title={d.title || t.title}
+          data={d.data}
+          edits={d.edits}
+          docId={d.savedId ?? null}
+          signedIn={!!user}
+          loginHref={`/login?next=${encodeURIComponent(nextPath)}`}
+          onFillField={focusField}
+        />
+      )}
 
       <Modal open={authModal} onClose={() => setAuthModal(false)} title="Войдите, чтобы продолжить">
         <div className="flex flex-col gap-5">
