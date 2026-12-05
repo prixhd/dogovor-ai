@@ -1,0 +1,80 @@
+package store
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// The server tests change "msk"; these change "mo" only and put it back,
+// so the packages can share the test database.
+func restoreRequisites(t *testing.T, s *Store, court string) {
+	t.Helper()
+	before, err := s.GetRequisites(context.Background(), court)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $2, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = $1`, court, before.Ours)
+	})
+}
+
+func TestRequisitesSeeded(t *testing.T) {
+	s := newStore(t)
+	for court, oktmo := range map[string]string{"msk": "45914000", "mo": "45378000"} {
+		st, err := s.GetRequisites(context.Background(), court)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Ours.OKTMO != oktmo || st.Ours.KBK != "18210801000011050110" || st.Ours.INN != "7727406020" {
+			t.Fatalf("%s: %+v", court, st.Ours)
+		}
+	}
+	if _, err := s.GetRequisites(context.Background(), "spb"); err == nil {
+		t.Fatal("unknown court: no error")
+	}
+}
+
+func TestRequisitesAvailable(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		fails  int
+		want   bool
+	}{{RequisitesOK, 0, true}, {RequisitesCheckFailed, 2, true}, {RequisitesCheckFailed, 3, false}, {RequisitesMismatch, 0, false}} {
+		if got := (RequisitesState{Status: tc.status, FailCount: tc.fails}).Available(); got != tc.want {
+			t.Errorf("%s,%d: %v", tc.status, tc.fails, got)
+		}
+	}
+}
+
+func TestConfirmRequisites(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreRequisites(t, s, "mo")
+	admin := newUser(t, s)
+	st, _ := s.GetRequisites(ctx, "mo")
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID); err == nil {
+		t.Fatal("confirmed with nothing read from the court")
+	}
+	seen := st.Ours
+	seen.OKTMO = "1"
+	st.Seen, st.Status = &seen, RequisitesMismatch
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ConfirmRequisites(ctx, "mo", admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Ours.OKTMO != "1" || got.Status != RequisitesOK || got.FailCount != 0 || got.ConfirmedAt == nil {
+		t.Fatalf("got %+v", got)
+	}
+	again, _ := s.GetRequisites(ctx, "mo")
+	if again.Ours.OKTMO != "1" || again.Status != RequisitesOK {
+		t.Fatalf("not saved: %+v", again)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "spb", uuid.New()); err == nil {
+		t.Fatal("unknown court: no error")
+	}
+}
