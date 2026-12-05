@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -26,7 +27,12 @@ func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_status", "Неизвестный статус")
 		return
 	}
-	list, err := s.Store.AdminListLawyerRequests(r.Context(), status, "")
+	topic := r.URL.Query().Get("topic")
+	if topic != "" && topic != store.TopicLawyer && topic != store.TopicSupport {
+		httpx.Error(w, http.StatusBadRequest, "bad_topic", "Неизвестная тема")
+		return
+	}
+	list, err := s.Store.AdminListLawyerRequests(r.Context(), status, topic)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -92,6 +98,10 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
 	if req.UserID != nil {
 		s.enqueueMail(ctx, store.MailLawyerReply, req.UserID)
+	} else if err := s.Store.EnqueueRequestMail(context.WithoutCancel(ctx), s.mailQueue, store.MailSupportReply, id); err != nil {
+		s.Log.Error("guest reply not queued", "err", err)
+	} else {
+		s.wakeMail()
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "staff", Text: text}})
 }

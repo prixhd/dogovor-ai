@@ -107,6 +107,8 @@ func (s *Server) Router() http.Handler {
 			r.Post("/auth/mfa/backup-codes", s.mfaBackupCodes)
 		})
 
+		r.Get("/support/config", s.supportConfig)
+		r.Post("/support/requests", s.supportCreate)
 		r.Get("/ai/quota", s.aiQuota)
 		r.Post("/calc/395", s.calc395)
 		r.Post("/calc/395.docx", s.calc395DOCX)
