@@ -209,6 +209,62 @@ func TestOfferCitations(t *testing.T) {
 	}
 }
 
+// The personal data law backs the policy and consent templates: every way a
+// text names an article of 152-ФЗ resolves to one reference, and the
+// articles the templates rely on are in the base.
+func TestPDLawCitations(t *testing.T) {
+	k := kb(t)
+	text := "ст. 9 152-ФЗ; статья 18.1 Федерального закона № 152-ФЗ; ч. 5 ст. 18 Закона N 152-ФЗ; " +
+		"статьи 21 Федерального закона от 27.07.2006 № 152-ФЗ «О персональных данных»; ст. 3 152-ФЗ, ст. 5 152-ФЗ, " +
+		"ст. 6 152-ФЗ, ст. 14 152-ФЗ, ст. 22 152-ФЗ"
+	got := map[string]bool{}
+	for _, c := range k.Citations(text) {
+		got[c.Ref] = c.Verified
+	}
+	for _, ref := range []string{"ст. 3 152-ФЗ", "ст. 5 152-ФЗ", "ст. 6 152-ФЗ", "ст. 9 152-ФЗ", "ст. 14 152-ФЗ", "ст. 18 152-ФЗ", "ст. 18.1 152-ФЗ", "ст. 21 152-ФЗ", "ст. 22 152-ФЗ"} {
+		v, ok := got[ref]
+		if !ok {
+			t.Errorf("%s not recognised in %q", ref, text)
+		} else if !v {
+			t.Errorf("%s is not in knowledge/", ref)
+		}
+	}
+	if len(got) != 9 {
+		t.Errorf("want 9 distinct references, got %v", got)
+	}
+	// An invented article of the law is caught, not silently dropped.
+	if c := k.Citations("ст. 99 152-ФЗ"); len(c) != 1 || c[0].Verified {
+		t.Errorf("an unknown article of 152-ФЗ must be unverified, got %+v", c)
+	}
+	// Long forms with the law's title resolve too (review of 05.12).
+	for _, form := range []string{
+		"ч. 1 ст. 9 Федерального закона \"О персональных данных\" № 152-ФЗ",
+		"ст. 9 Федерального закона «О персональных данных»",
+		"ст. 9 ФЗ № 152-ФЗ",
+		"ст. 9 152 ФЗ",
+	} {
+		if c := k.Citations(form); len(c) != 1 || c[0].Ref != "ст. 9 152-ФЗ" || !c[0].Verified {
+			t.Errorf("%q: want verified ст. 9 152-ФЗ, got %+v", form, c)
+		}
+	}
+	// Another law numbered 152-ФЗ in another year is not this one, and an
+	// article number glued to the law's number is not a reference.
+	for _, form := range []string{"ст. 3 Федерального закона от 01.06.2019 № 152-ФЗ", "ст. 9152-ФЗ"} {
+		for _, c := range k.Citations(form) {
+			if c.Verified {
+				t.Errorf("%q must not verify as %s", form, c.Ref)
+			}
+		}
+	}
+	found := false
+	for _, n := range k.Search("согласие на обработку персональных данных на сайте", 4) {
+		found = found || n.Ref == "ст. 9 152-ФЗ"
+	}
+	if !found {
+		t.Error("norms search misses ст. 9 152-ФЗ for a question about consent")
+	}
+}
+
 // Equal scores must not depend on the map order the query words are summed
 // in: the same question always gets the same norms (the stub cites the first).
 func TestSearchIsDeterministic(t *testing.T) {

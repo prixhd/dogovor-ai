@@ -9,9 +9,10 @@ describe("site documents", () => {
     expect(categories.sites?.label).toBe("Для сайтов");
   });
 
-  // The pack lists documents in filling order: offer → agreement → policy.
+  // The pack lists documents in filling order: offer → agreement → policy →
+  // consent (the consent links to the policy, so it comes after it).
   it("lists the pack in filling order", () => {
-    expect(sitePackSlugs.slice(0, 2)).toEqual(["oferta-uslugi", "polzovatelskoe-soglashenie"]);
+    expect([...sitePackSlugs]).toEqual(["oferta-uslugi", "polzovatelskoe-soglashenie", "politika-pd", "soglasie-pd"]);
     const got = sitePack([t("polzovatelskoe-soglashenie"), t("zaym", "finance"), t("oferta-uslugi")]);
     expect(got.map((x) => x.slug)).toEqual(["oferta-uslugi", "polzovatelskoe-soglashenie"]);
   });

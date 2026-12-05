@@ -182,7 +182,7 @@ func TestSiteTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"oferta-uslugi", "polzovatelskoe-soglashenie"} {
+	for _, slug := range []string{"oferta-uslugi", "polzovatelskoe-soglashenie", "politika-pd", "soglasie-pd"} {
 		tp, ok := reg.Get(slug)
 		if !ok {
 			t.Errorf("template %s is missing", slug)
@@ -255,5 +255,101 @@ func TestOfferRefundIsFairForAccess(t *testing.T) {
 		if strings.Contains(b.Hint, "«не оферта»") {
 			t.Errorf("%s: hint misstates ст. 437 ГК РФ about «не оферта»", b.ID)
 		}
+	}
+}
+
+// The policy and the consent describe the same processing: both ask the same
+// questions about the data and its purposes, so filled from one card with the
+// same answers they never disagree (site documents, step 2).
+func TestPolicyAndConsentAskTheSameData(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	toggles := func(slug string) map[string]string {
+		tp, ok := reg.Get(slug)
+		if !ok {
+			t.Fatalf("template %s is missing", slug)
+		}
+		out := map[string]string{}
+		for _, s := range tp.Steps {
+			if s.ID != "data" {
+				continue
+			}
+			for _, f := range s.Fields {
+				out[f.ID] = f.Label
+			}
+		}
+		return out
+	}
+	p, c := toggles("politika-pd"), toggles("soglasie-pd")
+	if len(p) < 5 {
+		t.Fatalf("policy asks too little about the data: %v", p)
+	}
+	for id, label := range p {
+		if c[id] != label {
+			t.Errorf("consent field %s = %q, policy has %q", id, c[id], label)
+		}
+	}
+	if len(c) != len(p) {
+		t.Errorf("consent data fields %v differ from the policy's %v", c, p)
+	}
+}
+
+// The consent is a separate document with everything ст. 9 ч. 4 152-ФЗ lists
+// that applies to a website: operator, purposes, data, actions, term and how
+// to withdraw it.
+func TestConsentNamesWhatTheLawRequires(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := reg.Get("soglasie-pd")
+	got := Render(tp, Data{"owner.name": "ИП Петрова Анна Сергеевна", "owner.address": "г. Москва, ул. Тверская, д. 1", "owner.email": "hello@example.ru", "site": "example.ru", "d_name": true, "d_email": true, "processors": "ООО «Платёж», г. Москва"}, Edits{}).Text()
+	for _, want := range []string{"ИП Петрова Анна Сергеевна", "адрес: г. Москва, ул. Тверская, д. 1", "Связаться со мной", "имя", "адрес электронной почты", "Сбор, запись", "отозвать", "hello@example.ru", "example.ru", "ООО «Платёж», г. Москва"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("consent lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "телефон") {
+		t.Error("consent lists the phone though the site does not collect it")
+	}
+}
+
+// The operator's address is part of the consent (ст. 9 ч. 4 152-ФЗ), so the
+// form requires it rather than dropping it silently (review of 05.12).
+func TestConsentRequiresOperatorAddress(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := reg.Get("soglasie-pd")
+	errs := ValidateData(tp, Data{"site": "example.ru", "date": "2026-12-05", "owner.name": "ИП Петрова", "owner.inn": "500100732259", "owner.email": "a@example.ru"})
+	if _, ok := errs["owner.address"]; !ok {
+		t.Errorf("consent without the operator's address must not validate, got %v", errs)
+	}
+}
+
+// Cookies and analytics are set on page load, before any form is sent: the
+// consent given by a form checkbox must not claim to cover them, and the
+// policy must not say it only processes what users type in (review of 05.12).
+func TestCookiesAreNotCoveredByTheFormConsent(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Data{"site": "example.ru", "owner.name": "ИП Петрова", "owner.email": "a@example.ru", "d_name": true, "d_cookies": true}
+	c, _ := reg.Get("soglasie-pd")
+	consent := Render(c, d, Edits{}).Text()
+	if strings.Contains(consent, "IP-адрес") || strings.Contains(consent, "анализировать") {
+		t.Error("the form consent lists cookie and analytics data")
+	}
+	if !strings.Contains(consent, "cookie") {
+		t.Error("the consent should say cookies are asked for separately")
+	}
+	p, _ := reg.Get("politika-pd")
+	policy := Render(p, d, Edits{}).Text()
+	if strings.Contains(policy, "только те данные, которые пользователь сам указывает") {
+		t.Error("the policy says it processes only typed-in data while it lists cookies")
 	}
 }

@@ -1,0 +1,65 @@
+slug: soglasie-pd
+version: 1
+order: 16
+title: Согласие на обработку персональных данных
+category: sites
+description: "Отдельное согласие пользователя сайта: кто и зачем обрабатывает данные, какие именно, сколько и как отозвать согласие."
+status: draft
+minutes: 4
+keywords: [согласие, согласие на обработку, персональные данные, 152-фз, сайт, галочка, форма, пдн]
+roles:
+  - { id: owner, label: Оператор (владелец сайта), kinds: [org, ip, person] }
+
+steps:
+  - id: general
+    title: Сайт и редакция
+    fields:
+      - { id: site, label: "Адрес сайта", type: text, required: true, placeholder: "example.ru" }
+      - { id: date, label: "Дата редакции согласия", type: date, required: true }
+  - id: owner
+    title: Оператор
+    role: owner
+    fields:
+      - { id: owner.name, label: "Наименование или ФИО", type: text, role: owner, bind: name, required: true }
+      - { id: owner.inn, label: "ИНН", type: inn, role: owner, bind: inn, required: true }
+      - { id: owner.address, label: "Адрес", type: text, role: owner, bind: address, sensitive: true, required: true, hint: "Для организации — юридический адрес. Адрес оператора входит в содержание согласия (ст. 9 152-ФЗ)" }
+      - { id: owner.email, label: "Почта для отзыва согласия", type: email, role: owner, bind: email, required: true }
+  - id: data
+    title: Данные
+    fields:
+      - { id: d_name, label: "Сайт собирает имя", type: toggle, default: true }
+      - { id: d_email, label: "Сайт собирает адрес электронной почты", type: toggle, default: true }
+      - { id: d_phone, label: "Сайт собирает номер телефона", type: toggle }
+      - { id: d_address, label: "Сайт собирает адрес доставки", type: toggle }
+      - { id: d_cookies, label: "Сайт использует cookie и сервисы аналитики", type: toggle, hint: "Например, Яндекс Метрика. Сервис аналитики укажите в поле «Кому передаются данные». Согласие на cookie обычно спрашивают отдельно — баннером при первом посещении" }
+      - { id: p_contract, label: "Данные нужны, чтобы оказать услугу или продать товар", type: toggle }
+      - { id: p_marketing, label: "Сайт присылает новости и предложения", type: toggle, hint: "Рассылка — только с отдельного согласия, которое можно отозвать" }
+      - { id: processors, label: "Кому передаются данные: наименование и адрес", type: textarea, placeholder: "ООО «Платёжный сервис», г. Москва, ул. Примерная, д. 1 — приём оплаты", hint: "Сервисы, которые обрабатывают данные по вашему поручению: платёжный сервис, хостинг, аналитика, доставка. Для каждого — наименование и адрес. Оставьте пустым, если никому" }
+  - id: links
+    title: Ссылки
+    fields:
+      - { id: policy_url, label: "Адрес политики обработки персональных данных", type: text, placeholder: "example.ru/privacy" }
+
+body:
+  - { id: title, style: title, text: "СОГЛАСИЕ НА ОБРАБОТКУ ПЕРСОНАЛЬНЫХ ДАННЫХ" }
+  - { id: place, style: subtitle, text: "пользователя сайта {{site}}, редакция от {{date}}" }
+  - { id: preamble, style: para, text: "Отмечая согласие в форме на сайте {{site}} (далее — «Сайт»), я свободно, своей волей и в своём интересе даю согласие оператору — {{owner.name}}, ИНН {{owner.inn}}{{#if owner.address}}, адрес: {{owner.address}}{{/if}} (далее — «Оператор») — на обработку моих персональных данных на условиях ниже (статья 9 Федерального закона № 152-ФЗ «О персональных данных»).", hint: "Согласие с 01.09.2025 оформляется отдельно от других документов (ст. 9 152-ФЗ). Разместите его отдельной страницей и поставьте у формы галочку «Даю согласие на обработку персональных данных» со ссылкой на эту страницу. Галочка не должна стоять заранее." }
+  - { id: h-goals, style: heading, text: "ЦЕЛИ ОБРАБОТКИ" }
+  - { id: goal-contact, style: clause, text: "Связаться со мной и ответить на моё обращение." }
+  - { id: goal-contract, style: clause, if: p_contract, text: "Заключить и исполнить договор со мной: оказать услугу или передать товар, принять оплату, отправить документы." }
+  - { id: goal-marketing, style: clause, if: p_marketing, text: "Присылать мне новости и предложения — если я отдельно отметил согласие на рассылку. От рассылки можно отписаться в любой момент." }
+  - { id: h-data, style: heading, text: "ПЕРЕЧЕНЬ ДАННЫХ" }
+  - { id: data-name, style: clause, if: d_name, text: "имя;" }
+  - { id: data-email, style: clause, if: d_email, text: "адрес электронной почты;" }
+  - { id: data-phone, style: clause, if: d_phone, text: "номер телефона;" }
+  - { id: data-address, style: clause, if: d_address, text: "адрес доставки;" }
+  - { id: data-cookies, style: clause, if: d_cookies, text: "Согласие на файлы cookie и сервисы аналитики Сайт запрашивает отдельно, при первом посещении: настоящее согласие их не охватывает." }
+  - { id: h-actions, style: heading, text: "ДЕЙСТВИЯ С ДАННЫМИ" }
+  - { id: actions-1, style: clause, text: "Сбор, запись, систематизация, накопление, хранение, уточнение (обновление, изменение), извлечение, использование, передача (предоставление, доступ), обезличивание, блокирование, удаление, уничтожение — с использованием средств автоматизации и без них (статья 3 Федерального закона № 152-ФЗ)." }
+  - { id: actions-processors, style: clause, if: processors, text: "Для указанных целей данные могут обрабатывать по поручению Оператора: {{processors}}." }
+  - { id: h-term, style: heading, text: "СРОК И ОТЗЫВ СОГЛАСИЯ" }
+  - { id: term-1, style: clause, text: "Согласие действует до достижения целей обработки или до его отзыва." }
+  - { id: term-revoke, style: clause, text: "Я могу отозвать согласие, написав Оператору на {{owner.email}}. После получения отзыва Оператор прекращает обработку и уничтожает данные в течение 30 дней, если у него нет других законных оснований для обработки (статья 21 Федерального закона № 152-ФЗ)." }
+  - { id: h-policy, style: heading, text: "ПОЛИТИКА ОПЕРАТОРА" }
+  - { id: policy-url, style: clause, if: policy_url, text: "Я ознакомлен(а) с политикой обработки персональных данных Оператора, размещённой по адресу {{policy_url}}." }
+  - { id: policy-site, style: clause, if: "!policy_url", text: "Я ознакомлен(а) с политикой обработки персональных данных Оператора, размещённой на Сайте." }

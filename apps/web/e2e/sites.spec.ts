@@ -18,9 +18,11 @@ test("catalog: site documents — the category, the pack and an offer from a car
   const pack = page.getByRole("region", { name: "Набор для сайта" });
   await expect(pack.getByText("Черновики")).toBeVisible();
   const links = pack.getByRole("link");
-  await expect(links).toHaveCount(2);
+  await expect(links).toHaveCount(4);
   await expect(links.nth(0)).toHaveAttribute("href", "/c/oferta-uslugi");
   await expect(links.nth(1)).toHaveAttribute("href", "/c/polzovatelskoe-soglashenie");
+  await expect(links.nth(2)).toHaveAttribute("href", "/c/politika-pd");
+  await expect(links.nth(3)).toHaveAttribute("href", "/c/soglasie-pd");
 
   // A sole trader's card fills the offer's details.
   await page.goto("/register");
@@ -43,4 +45,12 @@ test("catalog: site documents — the category, the pack and an offer from a car
   await expect(sheet).toContainText("Сайт: risuem-vmeste.ru");
   // No signature lines: the offer is accepted by payment.
   await expect(sheet).not.toContainText("_____________ /");
+
+  // The same card fills the consent: the operator is named in it.
+  await page.goto("/c/soglasie-pd");
+  await expect(sheet).toContainText("СОГЛАСИЕ НА ОБРАБОТКУ ПЕРСОНАЛЬНЫХ ДАННЫХ");
+  await page.getByRole("tab", { name: "По карточке" }).click();
+  await page.getByRole("button", { name: "Петрова Анна Сергеевна" }).click();
+  await expect(sheet).toContainText("даю согласие оператору — Петрова Анна Сергеевна, ИНН 500100732259");
+  await expect(sheet).toContainText("написав Оператору на hello@risuem-vmeste.ru");
 });
