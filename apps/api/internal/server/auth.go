@@ -166,6 +166,13 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
+	// The browser left (closed the page, navigated away): not a server
+	// error, and nobody reads the answer. 499 as in nginx.
+	if errors.Is(err, context.Canceled) {
+		s.Log.Debug("request canceled by the client")
+		w.WriteHeader(499)
+		return
+	}
 	s.Log.Error("internal", "err", err)
 	errtrack.Report(w, err)
 	httpx.Error(w, http.StatusInternalServerError, "internal", "Внутренняя ошибка. Попробуйте ещё раз")

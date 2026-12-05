@@ -312,5 +312,6 @@ func (s *Server) lawyerDelete(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, s.Store.DeleteLawyerRequest(r.Context(), sessionFrom(r).User.ID, id), "Обращение не найдено") {
 		return
 	}
+	s.lawyerAudit(r, "lawyer_request.delete", id.String(), nil)
 	w.WriteHeader(http.StatusNoContent)
 }
