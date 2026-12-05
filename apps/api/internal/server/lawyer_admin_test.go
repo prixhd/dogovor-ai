@@ -1,0 +1,169 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dogovor-ai/api/internal/mail"
+	"github.com/dogovor-ai/api/internal/store"
+)
+
+// lawyerSent creates a request as a fresh user and returns that user's
+// client, email and the request id.
+func lawyerSent(t *testing.T, c *client, slug string, data map[string]any) string {
+	t.Helper()
+	var out lawyerCreated
+	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": slug, "data": data, "message": "Посмотрите п. 2", "partial": true})
+	r.JSON(t, &out)
+	if r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	return out.Request.ID
+}
+
+func TestAdminLawyerForbiddenForOthers(t *testing.T) {
+	_, s, _, ts := lawyerServerTS(t)
+	owner := newClient(t, ts)
+	owner.register()
+	id := lawyerSent(t, owner, lawyerSlug, nil)
+	for _, role := range []store.Role{store.RoleUser, store.RoleEditor, store.RoleLawyer} {
+		c := newClient(t, ts)
+		asRole(t, s, c, role)
+		for _, r := range []resp{
+			c.do("GET", "/admin/lawyer-requests", nil),
+			c.do("GET", "/admin/lawyer-requests/"+id, nil),
+			c.do("POST", "/admin/lawyer-requests/"+id+"/messages", map[string]any{"text": "x"}),
+			c.do("PATCH", "/admin/lawyer-requests/"+id, map[string]any{"status": "closed"}),
+		} {
+			if r.Code != 403 && r.Code != 404 {
+				t.Fatalf("%s: %d %s", role, r.Code, r.Body)
+			}
+		}
+	}
+}
+
+func TestAdminLawyerViewAudited(t *testing.T) {
+	user, s, _, ts := lawyerServerTS(t)
+	id := lawyerSent(t, user, lawyerSlug, map[string]any{"employer.name": "ООО Секрет"})
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	var list struct {
+		Requests []struct {
+			ID     string `json:"id"`
+			Unread int    `json:"unread"`
+		} `json:"requests"`
+	}
+	admin.do("GET", "/admin/lawyer-requests?status=new", nil).JSON(t, &list)
+	found := false
+	for _, x := range list.Requests {
+		found = found || (x.ID == id && x.Unread == 1)
+	}
+	if !found {
+		t.Fatalf("not in list: %+v", list)
+	}
+	r := admin.do("GET", "/admin/lawyer-requests/"+id, nil)
+	if r.Code != 200 || !strings.Contains(r.Body, "ООО Секрет") || !strings.Contains(r.Body, `"document"`) {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	entries, err := s.Store.ListAudit(context.Background(), 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Action == "lawyer_request.view" && e.Target == id {
+			b := strings.ToLower(e.Target + " " + fmt.Sprint(e.Details))
+			if strings.Contains(b, "секрет") || strings.Contains(b, "посмотрите") {
+				t.Fatalf("audit holds data: %s", b)
+			}
+			return
+		}
+	}
+	t.Fatal("view not audited")
+}
+
+func TestAdminLawyerOldTemplateVersion(t *testing.T) {
+	user, s, _, ts := lawyerServerTS(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	id := lawyerSent(t, user, slug, fixtureFor(t, "zaym"))
+	publishCopy(t, s.Templates, s.Store, slug, `text: "ДОГОВОР ЗАЙМА" }`, `text: "ДОГОВОР ЗАЙМА (ред. 2)" }`)
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	r := admin.do("GET", "/admin/lawyer-requests/"+id, nil)
+	if r.Code != 200 || !strings.Contains(r.Body, "ДОГОВОР ЗАЙМА") || strings.Contains(r.Body, "ред. 2") {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+func TestAdminLawyerReplyMails(t *testing.T) {
+	_, s, _, ts := lawyerServerTS(t)
+	user := newClient(t, ts)
+	email := user.register()
+	id := lawyerSent(t, user, lawyerSlug, nil)
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	if r := admin.do("POST", "/admin/lawyer-requests/"+id+"/messages", map[string]any{"text": "Пункт 2 лучше переписать"}); r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	var th struct {
+		Request  struct{ Status string } `json:"request"`
+		Messages []struct{ Author, Text string }
+	}
+	user.do("GET", "/lawyer/requests/"+id, nil).JSON(t, &th)
+	if th.Request.Status != "answered" || len(th.Messages) != 2 || th.Messages[1].Author != "staff" {
+		t.Fatalf("thread %+v", th)
+	}
+	m := waitMailSubject(t, user, email, "Юрист ответил на ваше обращение")
+	if !strings.Contains(m.Text, "http://app.test/account/lawyer") || strings.Contains(m.Text, "переписать") {
+		t.Fatalf("email: %s", m.Text)
+	}
+	if r := admin.do("PATCH", "/admin/lawyer-requests/"+id, map[string]any{"status": "closed"}); r.Code != 200 {
+		t.Fatalf("close: %d %s", r.Code, r.Body)
+	}
+	if r := admin.do("PATCH", "/admin/lawyer-requests/"+id, map[string]any{"status": "answered"}); r.Code != 400 {
+		t.Fatalf("bad status: %d", r.Code)
+	}
+	entries, _ := s.Store.ListAudit(context.Background(), 50, 0)
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if e.Target == id {
+			seen[e.Action] = true
+		}
+	}
+	if !seen["lawyer_request.reply"] || !seen["lawyer_request.status"] {
+		t.Fatalf("audit %v", seen)
+	}
+}
+
+func TestAdminLawyerReplyDeleted404(t *testing.T) {
+	user, s, _, ts := lawyerServerTS(t)
+	id := lawyerSent(t, user, lawyerSlug, nil)
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	user.do("DELETE", "/lawyer/requests/"+id, nil)
+	for _, r := range []resp{
+		admin.do("POST", "/admin/lawyer-requests/"+id+"/messages", map[string]any{"text": "Ответ"}),
+		admin.do("GET", "/admin/lawyer-requests/"+id, nil),
+		admin.do("PATCH", "/admin/lawyer-requests/"+id, map[string]any{"status": "closed"}),
+	} {
+		if r.Code != 404 {
+			t.Fatalf("%d %s", r.Code, r.Body)
+		}
+	}
+}
+
+// waitMailSubject waits for an email with the subject to the address.
+func waitMailSubject(t *testing.T, c *client, to, subject string) mail.Message {
+	t.Helper()
+	v, _ := mailers.Load(c.base)
+	for i := 0; i < 250; i++ {
+		if m, ok := v.(*mail.Memory).Last(to); ok && m.Subject == subject {
+			return m
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("no email %q to %s", subject, to)
+	return mail.Message{}
+}

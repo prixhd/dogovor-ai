@@ -161,6 +161,10 @@ func (s *Server) Router() http.Handler {
 				r.Delete("/key-rates/{date}", s.adminDeleteKeyRate)
 				r.Post("/templates/{slug}/publish", s.adminTemplatePublish)
 				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
+				r.Get("/lawyer-requests", s.adminLawyerList)
+				r.Get("/lawyer-requests/{id}", s.adminLawyerGet)
+				r.Post("/lawyer-requests/{id}/messages", s.adminLawyerReply)
+				r.Patch("/lawyer-requests/{id}", s.adminLawyerStatus)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(requireRole(store.RoleEditor, store.RoleAdmin))

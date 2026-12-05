@@ -172,6 +172,8 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 		m, err = s.resetMail(ctx, u)
 	case store.MailYandexLinked, store.MailYandexTakeover:
 		m = yandexMail(j.Kind, u)
+	case store.MailLawyerReply:
+		m = s.lawyerReplyMail(u)
 	default:
 		return mail.Message{}, false, nil
 	}

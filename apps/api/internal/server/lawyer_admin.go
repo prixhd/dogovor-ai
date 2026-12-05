@@ -1,0 +1,125 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/mail"
+	"github.com/dogovor-ai/api/internal/store"
+	"github.com/dogovor-ai/api/internal/tmpl"
+)
+
+// Admins read requests to the lawyer and answer them. Opening a request shows
+// a user's document, so every view, answer and status change is audited (ids
+// and statuses only, never texts or data).
+
+func (s *Server) lawyerAudit(r *http.Request, action, target string, details map[string]any) {
+	if err := s.Store.AddAudit(r.Context(), sessionFrom(r).User.ID, action, target, details); err != nil {
+		s.Log.Error("audit failed", "action", action, "err", err)
+	}
+}
+
+func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	if status != "" && status != store.LawyerNew && status != store.LawyerAnswered && status != store.LawyerClosed {
+		httpx.Error(w, http.StatusBadRequest, "bad_status", "Неизвестный статус")
+		return
+	}
+	list, err := s.Store.AdminListLawyerRequests(r.Context(), status)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"requests": list})
+}
+
+func (s *Server) adminLawyerGet(w http.ResponseWriter, r *http.Request) {
+	id, ok := lawyerID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	req, msgs, err := s.Store.AdminGetLawyerRequest(ctx, id)
+	if s.storeErr(w, err, "Обращение не найдено") {
+		return
+	}
+	out := map[string]any{"messages": msgs}
+	// An old template version still renders: the lawyer sees what was sent.
+	if t, terr := s.Templates.Version(ctx, req.TemplateSlug, req.TemplateVersion); terr == nil {
+		var data tmpl.Data
+		var edits tmpl.Edits
+		_ = json.Unmarshal(req.Data, &data)
+		_ = json.Unmarshal(req.Edits, &edits)
+		out["document"] = tmpl.Render(t, data, edits)
+	} else {
+		out["document"] = nil
+	}
+	req.Data, req.Edits = nil, nil
+	out["request"] = req
+	s.lawyerAudit(r, "lawyer_request.view", id.String(), nil)
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
+	id, ok := lawyerID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := httpx.Decode(w, r, &body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
+		return
+	}
+	text, err := cleanMessage(body.Text)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_message", "Сообщение пустое или длиннее 2000 символов")
+		return
+	}
+	ctx := r.Context()
+	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
+	if s.storeErr(w, err, "Обращение удалено") {
+		return
+	}
+	staff := sessionFrom(r).User.ID
+	if _, err := s.Store.AddLawyerMessage(ctx, id, "staff", &staff, text); s.storeErr(w, err, "Обращение удалено") {
+		return
+	}
+	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
+	owner := req.UserID
+	s.enqueueMail(ctx, store.MailLawyerReply, &owner)
+	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "staff", Text: text}})
+}
+
+func (s *Server) adminLawyerStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := lawyerID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := httpx.Decode(w, r, &body); err != nil || (body.Status != store.LawyerClosed && body.Status != store.LawyerNew) {
+		httpx.Error(w, http.StatusBadRequest, "bad_status", "Можно закрыть обращение или вернуть его в новые")
+		return
+	}
+	if s.storeErr(w, s.Store.SetLawyerStatus(r.Context(), id, body.Status), "Обращение удалено") {
+		return
+	}
+	s.lawyerAudit(r, "lawyer_request.status", id.String(), map[string]any{"status": body.Status})
+	httpx.JSON(w, http.StatusOK, map[string]any{"status": body.Status})
+}
+
+// lawyerReplyMail tells the user the lawyer answered: a link only, no text
+// and no document title (it may hold personal data).
+func (s *Server) lawyerReplyMail(u store.User) mail.Message {
+	return mail.Message{
+		To:      u.Email,
+		Subject: "Юрист ответил на ваше обращение",
+		Text:    "Здравствуйте!\n\nЮрист ответил на ваше обращение по документу. Открыть переписку: " + s.Cfg.AppURL + "/account/lawyer\n",
+	}
+}
