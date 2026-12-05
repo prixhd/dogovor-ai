@@ -58,3 +58,30 @@ test("lawyer chat: an incomplete document, sending as is, and the thread after a
   await expect(chat(page).getByTestId("lawyer-thread")).toContainText("Подходит ли договор для удалённой работы?");
   await expect(chat(page)).not.toContainText("Нужна консультация");
 });
+
+test("lawyer chat: requests in the account, and deleting one", async ({ page }) => {
+  test.skip(!(await lawyerSet(page)), "no lawyer on this server");
+  await page.goto("/register");
+  await signUp(page, `e2e-lawyer-acc-${Date.now()}@example.test`, "e2e-lawyer-password");
+  await expect(page).toHaveURL(/\/account/);
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const r = await page.request.post("/api/lawyer/requests", {
+    data: { templateSlug: slug, data: {}, edits: {}, message: "Вопрос из кабинета", partial: true },
+    headers: { "X-CSRF-Token": csrf },
+  });
+  expect(r.status()).toBe(201);
+
+  await page.goto("/account");
+  await page.getByRole("navigation", { name: "Кабинет" }).getByRole("link", { name: "Обращения к юристу" }).click();
+  await expect(page).toHaveURL(/\/account\/lawyer/);
+  const item = page.getByRole("button", { name: /Трудовой договор/ });
+  await expect(item).toContainText("Ждёт ответа");
+  await item.click();
+  await expect(page.getByTestId("lawyer-thread")).toContainText("Вопрос из кабинета");
+
+  await page.getByRole("button", { name: "Удалить обращение" }).click();
+  const confirm = page.getByRole("dialog", { name: "Удалить обращение?" });
+  await expect(confirm).toContainText("Удалить обращение и переписку? Юрист их больше не увидит");
+  await confirm.getByRole("button", { name: "Удалить" }).click();
+  await expect(page.getByText("Обращений пока нет")).toBeVisible();
+});

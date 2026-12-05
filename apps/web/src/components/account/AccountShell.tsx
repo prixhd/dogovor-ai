@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FileText, IdCard, LogOut, PanelLeft, Plus, Settings, Shield, X } from "lucide-react";
+import { FileText, IdCard, LogOut, PanelLeft, Plus, Settings, Shield, X, Scale } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
@@ -16,6 +16,7 @@ import { ResendButton } from "@/components/auth/AccountFlows";
 const nav = [
   { href: "/account", label: "Документы", icon: FileText },
   { href: "/account/cards", label: "Карточки сторон", icon: IdCard },
+  { href: "/account/lawyer", label: "Обращения к юристу", icon: Scale },
   { href: "/account/settings", label: "Настройки", icon: Settings },
 ];
 
