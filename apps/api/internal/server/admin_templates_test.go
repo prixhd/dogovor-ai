@@ -297,12 +297,14 @@ func TestCheckIsRateLimited(t *testing.T) {
 	ts, s := newTestServer(t)
 	lawyer := newClient(t, ts)
 	asRole(t, s, lawyer, store.RoleLawyer)
-	last := 0
-	for i := 0; i < 125; i++ {
-		last = lawyer.do("POST", "/admin/templates/check", map[string]any{"source": "slug: x"}).Code
+	// 250 requests over at most two minute windows put 125 or more in one of
+	// them, so the 120-a-minute limit answers 429 even across a window edge.
+	limited := false
+	for i := 0; i < 250 && !limited; i++ {
+		limited = lawyer.do("POST", "/admin/templates/check", map[string]any{"source": "slug: x"}).Code == 429
 	}
-	if last != 429 {
-		t.Fatalf("check must be rate limited, last status %d", last)
+	if !limited {
+		t.Fatal("check must be rate limited")
 	}
 }
 

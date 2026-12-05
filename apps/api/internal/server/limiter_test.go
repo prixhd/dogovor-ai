@@ -30,35 +30,44 @@ func (d *denyAll) Hit(context.Context, string, int, time.Duration) (bool, error)
 // (Redis later) takes over all of them.
 func TestDeniedLimiterAnswers429(t *testing.T) {
 	d := &denyAll{}
-	ts, _ := newTestServer(t, func(s *Server) { s.Limits = d })
+	ts, s := newTestServer(t, func(s *Server) { s.Limits = d })
 	c := newClient(t, ts)
 	email := c.register()
+	// 2FA attempts: a staff member mid-enrolment, set up before the limiter
+	// starts refusing.
+	staff := newClient(t, ts)
+	asRoleNoMFA(t, s, staff, store.RoleAdmin)
+	if r := staff.do("POST", "/auth/mfa/setup", nil); r.Code != 200 {
+		t.Fatalf("mfa setup: %d %s", r.Code, r.Body)
+	}
 	d.on.Store(true)
 
 	cases := []struct {
 		name string
+		code string // a 429 from the daily AI quota must not pass for this one
 		call func() resp
 	}{
-		{"login", func() resp {
+		{"login", "rate_limited", func() resp {
 			return newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword})
 		}},
-		{"register", func() resp {
+		{"register", "rate_limited", func() resp {
 			return newClient(t, ts).do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true})
 		}},
-		{"calc", func() resp {
+		{"calc", "calc_rate", func() resp {
 			return c.do("POST", "/calc/395", map[string]any{"amount": "100000", "from": "2024-01-01", "to": "2024-12-31"})
 		}},
 		// AI before the check: a check spends the daily AI quota.
-		{"ai", func() resp { return chat(c, "какой срок исковой давности?", nil) }},
-		{"check", func() resp { return c.upload("Договор поставки.docx", contractDOCX(t)) }},
+		{"ai", "ai_burst", func() resp { return chat(c, "какой срок исковой давности?", nil) }},
+		{"check", "check_rate", func() resp { return c.upload("Договор поставки.docx", contractDOCX(t)) }},
 		// Guessing picture names costs a request to the paid bucket each.
-		{"uploads", func() resp { return newClient(t, ts).do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil) }},
+		{"uploads", "rate_limited", func() resp { return newClient(t, ts).do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil) }},
+		{"mfa", "rate_limited", func() resp { return staff.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}) }},
 	}
 	for _, tc := range cases {
 		before := d.hits.Load()
 		r := tc.call()
-		if r.Code != 429 {
-			t.Errorf("%s: %d %s, want 429", tc.name, r.Code, r.Body)
+		if r.Code != 429 || !strings.Contains(r.Body, `"error":"`+tc.code+`"`) {
+			t.Errorf("%s: %d %s, want 429 %s", tc.name, r.Code, r.Body, tc.code)
 		}
 		if d.hits.Load() == before {
 			t.Errorf("%s: the Limiter was not asked", tc.name)

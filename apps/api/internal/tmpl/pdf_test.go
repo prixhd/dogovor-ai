@@ -94,14 +94,16 @@ func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
 	restore := setPDFLimits(1, time.Second)
 	defer restore()
 	oldTimeout := pdfTimeout
-	pdfTimeout = 300 * time.Millisecond
+	// Long enough for a loaded machine to start the launcher and write the
+	// child's pid; a shorter one killed it before the pid existed.
+	pdfTimeout = 1500 * time.Millisecond
 	defer func() { pdfTimeout = oldTimeout }()
 
 	start := time.Now()
 	if _, err := ConvertPDF(context.Background(), []byte("docx")); err == nil {
 		t.Fatal("want an error from the hanging conversion")
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("ConvertPDF returned after %v: the child kept it waiting", d)
 	}
 	// The slot is free again.
@@ -116,7 +118,11 @@ func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-	time.Sleep(100 * time.Millisecond)
+	// The kill is asynchronous: give the child up to two seconds to go.
+	deadline := time.Now().Add(2 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if syscall.Kill(pid, 0) == nil {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 		t.Fatalf("child %d survived the timeout", pid)
