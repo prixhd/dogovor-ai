@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BarChart3, FileText, Newspaper, PanelLeft, ScrollText, Users, X, Percent, Scale } from "lucide-react";
+import { ArrowLeft, BarChart3, FileText, Newspaper, PanelLeft, ScrollText, Users, X, Percent, Scale, Landmark } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { NotFoundView } from "@/components/layout/NotFoundView";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
@@ -22,6 +22,7 @@ const nav: { label: string; icon: typeof Users; section: AdminSection }[] = [
   { label: "Шаблоны", icon: FileText, section: "templates" },
   { label: "Обращения", icon: Scale, section: "requests" },
   { label: "Ключевые ставки", icon: Percent, section: "rates" },
+  { label: "Реквизиты пошлины", icon: Landmark, section: "requisites" },
   { label: "Статьи", icon: Newspaper, section: "articles" },
 ];
 

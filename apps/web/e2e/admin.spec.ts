@@ -121,3 +121,39 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await gotoRedirecting(editor, "/account");
   await expect(editor).toHaveURL(/\/login/);
 });
+
+/** Runs SQL in the dev database; returns the output rows. */
+function devSql(sql: string): string {
+  return execFileSync("docker", ["compose", "-f", path.resolve(__dirname, "../../../infra/docker-compose.yml"), "exec", "-T", "postgres", "psql", "-U", "dogovor", "-d", "dogovor", "-Atc", sql], { stdio: "pipe" }).toString();
+}
+
+// Alik's edits, part 2, item 6: the daily check found other requisites on
+// the court's slip; an admin compares them and accepts the court's.
+test("admin: duty requisites, a change found by the check is accepted", async ({ browser }) => {
+  const email = `e2e-req-${Date.now()}@example.test`;
+  const admin = await register(browser, email);
+  grantAdmin(email);
+  await admin.goto("/admin");
+  await enrollMfa(admin);
+  // The check "read" OKTMO 45000000 on the Moscow court's slip; checked_at
+  // now keeps the dev server's own check from asking the court meanwhile.
+  devSql(`UPDATE duty_requisites SET seen = jsonb_set(ours, '{oktmo}', '"45000000"'), status = 'mismatch', checked_at = now() WHERE court = 'msk'`);
+  try {
+    await admin.goto("/admin/duty-requisites");
+    const mo = admin.getByRole("region", { name: "Арбитражный суд Московской области" });
+    const msk = admin.getByRole("region", { name: "Арбитражный суд г. Москвы" });
+    await expect(mo).toContainText("Совпадают");
+    await expect(msk).toContainText("Изменились — квитанция отключена");
+    const oktmo = msk.getByRole("row", { name: /ОКТМО/ });
+    await expect(oktmo).toContainText("45914000");
+    await expect(oktmo).toContainText("45000000");
+    await expect(oktmo).toHaveAttribute("data-diff", "true");
+    await expect(msk.getByRole("row", { name: /ИНН/ })).toHaveAttribute("data-diff", "false");
+    await msk.getByRole("button", { name: "Принять реквизиты суда" }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Принять" }).click();
+    await expect(msk).toContainText("Совпадают");
+    expect(devSql(`SELECT ours->>'oktmo' FROM duty_requisites WHERE court = 'msk'`).trim()).toBe("45000000");
+  } finally {
+    devSql(`UPDATE duty_requisites SET ours = jsonb_set(ours, '{oktmo}', '"45914000"'), seen = NULL, status = 'ok', fail_count = 0 WHERE court = 'msk'`);
+  }
+});
