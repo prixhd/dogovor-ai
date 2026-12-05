@@ -30,13 +30,44 @@ export function applyOp(e: Edits, op: EditOp): Edits {
 
 /**
  * Undoes the person's change to one clause (pure): an added clause is
- * removed, and clauses added after it move up to its place; a changed clause
- * gets its template text back.
+ * removed, and the clauses added after it take its place (in the list too,
+ * since the renderer places clauses with the same anchor in list order); a
+ * changed clause gets its template text back.
  */
 export function undoBlock(e: Edits, id: string): Edits {
-  const gone = (e.inserted ?? []).find((b) => b.id === id);
-  const inserted = (e.inserted ?? []).filter((b) => b.id !== id).map((b) => (gone && b.after === id ? { ...b, after: gone.after } : b));
+  const list = e.inserted ?? [];
+  const gone = list.find((b) => b.id === id);
+  const children = gone ? list.filter((b) => b.after === id).map((b) => ({ ...b, after: gone.after })) : [];
+  const inserted = list.flatMap((b) => (b.id === id ? children : gone && b.after === id ? [] : [b]));
   const replaced = { ...(e.replaced ?? {}) };
   delete replaced[id];
   return { replaced, inserted, deleted: [...(e.deleted ?? [])] };
+}
+
+/** Tells whether an accepted AI operation is still in the edits: the person
+ *  may have removed the clause or put its text back since. */
+export function stillApplied(e: Edits, op: EditOp): boolean {
+  const ins = (e.inserted ?? []).find((b) => b.id === op.id);
+  switch (op.op) {
+    case "insert":
+      return !!ins;
+    case "replace":
+      return !!ins || (e.replaced ?? {})[op.id] !== undefined;
+    case "delete":
+      return true; // a deleted clause is not shown, so it cannot be undone
+  }
+}
+
+/** Pending inserts anchored to a clause that was removed between prev and
+ *  next move to its anchor, so accepting them still shows them (pure). */
+export function retarget<P extends EditOp & { status: string }>(ps: P[], prev: Edits, next: Edits): P[] {
+  const kept = new Set((next.inserted ?? []).map((b) => b.id));
+  const moved = new Map((prev.inserted ?? []).filter((b) => !kept.has(b.id)).map((b) => [b.id, b.after]));
+  if (moved.size === 0) return ps;
+  return ps.map((p) => {
+    if (p.status !== "pending" || p.op !== "insert" || !p.after) return p;
+    let after = p.after;
+    while (moved.has(after)) after = moved.get(after)!;
+    return after === p.after ? p : { ...p, after };
+  });
 }

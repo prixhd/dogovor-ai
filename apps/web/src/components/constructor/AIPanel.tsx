@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Citation } from "@/lib/ai";
 import { cn } from "@/lib/cn";
 import { wordDiff } from "@/lib/diff";
-import { applyOp, type EditOp } from "@/lib/edits";
+import { applyOp, retarget, stillApplied, type EditOp } from "@/lib/edits";
 import Link from "next/link";
 import type { Edits, RenderedBlock, RenderedDoc, Role } from "@/lib/template";
 
@@ -63,6 +63,14 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
   }, []);
 
   const blocks = useMemo(() => new Map((doc?.blocks ?? []).map((b) => [b.id, b])), [doc]);
+  // The person removed an added clause in the document: pending inserts
+  // anchored to it move to its place.
+  const prevEdits = useRef(edits);
+  useEffect(() => {
+    const prev = prevEdits.current;
+    prevEdits.current = edits;
+    setProposals((ps) => retarget(ps, prev, edits));
+  }, [edits]);
   const docContext = { ...context, edits };
 
   useEffect(() => {
@@ -183,7 +191,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                       {p.op === "insert" ? "Новый пункт" : p.op === "replace" ? "Изменение" : "Удаление"}
                     </span>
                     <span className="flex items-center gap-3">
-                      {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "accepted" ? "Принято" : "Отклонено"}</span>}
+                      {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "rejected" ? "Отклонено" : stillApplied(edits, p) ? "Принято" : "Отменено"}</span>}
                       {/* An explicit control (keyboard-reachable) instead of scrolling on hover or card click. */}
                       <button type="button" onClick={() => showClause(p.op === "insert" ? p.after : p.id)} className="text-xs font-medium text-ai-strong underline-offset-4 hover:underline">
                         Показать в документе

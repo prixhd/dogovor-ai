@@ -21,6 +21,7 @@ import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
 import { useDismiss } from "@/lib/useDismiss";
 import { undoBlock } from "@/lib/edits";
+import { UndoClause } from "./UndoClause";
 import { Glider } from "@/components/ui/Glider";
 import { LawyerChat } from "@/components/lawyer/LawyerChat";
 import { useSupport } from "@/components/support/SupportProvider";
@@ -62,6 +63,20 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const progress = useMemo(() => t.steps.map((s) => stepProgress(s, d.data)), [t, d.data]);
   const total = Math.round((progress.reduce((a, b) => a + b, 0) / t.steps.length) * 100);
   const nextPath = `/c/${t.slug}${d.savedId ? `?doc=${d.savedId}` : ""}`;
+
+  // Undoes a clause's change; the focus moves to the clause (its template
+  // text is back) or, for a removed clause, to the one before it.
+  const undoClause = (id: string, inserted: boolean) => {
+    const blocks = d.doc?.blocks ?? [];
+    const i = blocks.findIndex((b) => b.id === id);
+    const target = inserted ? (blocks[i - 1] ?? blocks[i + 1])?.id : id;
+    d.setEdits(undoBlock(d.edits, id));
+    requestAnimationFrame(() => {
+      const el = target ? document.getElementById(`blk-${target}`) : null;
+      el?.setAttribute("tabindex", "-1");
+      el?.focus();
+    });
+  };
 
   const focusField = useCallback(
     (id: string) => {
@@ -292,9 +307,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={(b) => (b.inserted || b.edited) && (
-              <button type="button" onClick={() => d.setEdits(undoBlock(d.edits, b.id))} aria-label={`${b.inserted ? "Убрать пункт" : "Вернуть исходный текст пункта"}${b.num ? " " + b.num.replace(/\.$/, "") : ""}`} className="mt-1 flex items-center gap-1 text-xs font-medium text-text-2 underline-offset-4 hover:text-text hover:underline print:hidden">
-                <RotateCcw className="size-3" aria-hidden />{b.inserted ? "Убрать пункт" : "Вернуть исходный текст"}
-              </button>
+              <UndoClause inserted={!!b.inserted} num={b.num} onConfirm={() => undoClause(b.id, !!b.inserted)} />
             )} />
           </div>
         </section>

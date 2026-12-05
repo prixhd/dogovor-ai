@@ -74,6 +74,12 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", async
   await ai.getByRole("button", { name: "Показать в документе" }).first().click();
   await ai.getByRole("button", { name: /Принять все/ }).click();
   await expect(sheet).toContainText("коммерческую тайну");
+  // A clause the person takes out in the document shows as undone in the panel.
+  const added = sheet.locator('[id^="blk-"]', { hasText: "коммерческую тайну" }).first();
+  await added.getByRole("button", { name: "Убрать пункт" }).click();
+  await added.getByRole("button", { name: "Да" }).click();
+  await expect(sheet).not.toContainText("коммерческую тайну");
+  await expect(ai.getByText("Отменено").first()).toBeVisible();
 
   // No questions about norms in the constructor (client, 04.12): only edits.
   await expect(ai.getByRole("tab", { name: "Спросить" })).toHaveCount(0);

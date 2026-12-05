@@ -36,9 +36,17 @@ test("constructor: your conditions go in as a clause without the AI", async ({ p
   await card.getByRole("button", { name: "Вписать в договор" }).click();
   await expect(page.locator("#blk-user-conditions")).toContainText("предоплата 50%.");
   await expect(page.locator("#blk-user-conditions")).toHaveCount(1);
-  // An added clause can be taken out again (client's edits of 05.12).
-  await page.locator("#blk-user-conditions").getByRole("button", { name: "Убрать пункт" }).click();
+  // An added clause can be taken out again (client's edits of 05.12), after
+  // a confirmation on the spot; the focus stays in the document.
+  const clause = page.locator("#blk-user-conditions");
+  await clause.getByRole("button", { name: "Убрать пункт" }).click();
+  await expect(clause).toContainText("Убрать пункт?");
+  await clause.getByRole("button", { name: "Нет" }).click();
+  await expect(clause).toContainText("предоплата 50%.");
+  await clause.getByRole("button", { name: "Убрать пункт" }).click();
+  await clause.getByRole("button", { name: "Да" }).click();
   await expect(page.locator("#blk-user-conditions")).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.id ?? "")).toMatch(/^blk-/);
   await expect(page.getByRole("article", { name: "Предпросмотр документа" })).not.toContainText("предоплата 50%");
 });
 
