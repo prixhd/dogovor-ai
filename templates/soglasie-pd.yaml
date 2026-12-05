@@ -49,10 +49,11 @@ body:
   - { id: goal-contract, style: clause, if: p_contract, text: "Заключить и исполнить договор со мной: оказать услугу или передать товар, принять оплату, отправить документы." }
   - { id: goal-marketing, style: clause, if: p_marketing, text: "Присылать мне новости и предложения — если я отдельно отметил согласие на рассылку. От рассылки можно отписаться в любой момент." }
   - { id: h-data, style: heading, text: "ПЕРЕЧЕНЬ ДАННЫХ" }
-  - { id: data-name, style: clause, if: d_name, text: "имя;" }
-  - { id: data-email, style: clause, if: d_email, text: "адрес электронной почты;" }
-  - { id: data-phone, style: clause, if: d_phone, text: "номер телефона;" }
-  - { id: data-address, style: clause, if: d_address, text: "адрес доставки;" }
+  - { id: data-none, style: clause, if: "!d_name && !d_email && !d_phone && !d_address", text: "данные, которые я сам укажу в форме на Сайте." }
+  - { id: data-name, style: clause, if: d_name, text: "имя{{#if d_email || d_phone || d_address}};{{else}}.{{/if}}" }
+  - { id: data-email, style: clause, if: d_email, text: "адрес электронной почты{{#if d_phone || d_address}};{{else}}.{{/if}}" }
+  - { id: data-phone, style: clause, if: d_phone, text: "номер телефона{{#if d_address}};{{else}}.{{/if}}" }
+  - { id: data-address, style: clause, if: d_address, text: "адрес доставки." }
   - { id: data-cookies, style: clause, if: d_cookies, text: "Согласие на файлы cookie и сервисы аналитики Сайт запрашивает отдельно, при первом посещении: настоящее согласие их не охватывает." }
   - { id: h-actions, style: heading, text: "ДЕЙСТВИЯ С ДАННЫМИ" }
   - { id: actions-1, style: clause, text: "Сбор, запись, систематизация, накопление, хранение, уточнение (обновление, изменение), извлечение, использование, передача (предоставление, доступ), обезличивание, блокирование, удаление, уничтожение — с использованием средств автоматизации и без них (статья 3 Федерального закона № 152-ФЗ)." }

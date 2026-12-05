@@ -114,3 +114,17 @@ func TestMissingRequiredIsNotAnError(t *testing.T) {
 		t.Fatal("ValidateData must still report the missing required field")
 	}
 }
+
+// "{{#if a}}x{{else}}y{{/if}}" is rendered, so it validates; a stray
+// "{{else}}" outside a condition does not.
+func TestValidateInlineElse(t *testing.T) {
+	tp := validTemplate()
+	tp.Body[1].Text = "{{months}}{{#if flag}};{{else}}.{{/if}}"
+	if err := Validate(tp); err != nil {
+		t.Fatalf("inline else: %v", err)
+	}
+	tp.Body[1].Text = "{{months}}{{else}}"
+	if err := Validate(tp); err == nil {
+		t.Fatal("stray else accepted")
+	}
+}

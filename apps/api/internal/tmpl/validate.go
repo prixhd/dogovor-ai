@@ -137,7 +137,7 @@ func Validate(t *Template) error {
 			for _, m := range inlineIfRe.FindAllStringSubmatch(txt, -1) {
 				checkCond(b.ID, m[1])
 			}
-			for _, m := range placeholderRe.FindAllStringSubmatch(txt, -1) {
+			for _, m := range placeholderRe.FindAllStringSubmatch(inlineIfRe.ReplaceAllString(txt, "$2 $3"), -1) {
 				if _, ok := fields[m[1]]; !ok {
 					add(b.ID, "поле %s не объявлено", m[1])
 				}
