@@ -1,4 +1,4 @@
-import { expect, signUp, test } from "./fixtures";
+import { expect, openMenu, signUp, test } from "./fixtures";
 import { taskExamples } from "../src/lib/aiSection";
 
 const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase());
@@ -6,10 +6,13 @@ const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ??
 test("home: sections in the header, the main action and three entries on the first screen", async ({ page }) => {
   await page.goto("/");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-  const menu = page.getByRole("navigation", { name: "Главное меню" });
+  const menu = await openMenu(page);
   for (const label of ["Составить документ", "Проверка документов", "ИИ-помощник", "Тарифы"]) {
     await expect(menu.getByRole("link", { name: label })).toBeVisible();
   }
+  // Articles stay (client, 03.12): in the header menu.
+  if (!articlesOff) await expect(menu.getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
+  await page.keyboard.press("Escape");
   // Footer (client's edits of 02.12): the requisites table and the site's
   // documents, no duplicate navigation; no contacts until they are set.
   const footer = page.getByRole("contentinfo");
@@ -18,13 +21,6 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(footer.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/legal/privacy");
   await expect(footer.getByRole("link", { name: "Калькулятор" })).toHaveCount(0);
   await expect(footer.getByRole("link", { name: "Статьи", exact: true })).toHaveCount(0);
-  // Articles stay (client, 03.12): under «Ещё» in the header menu.
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
-  if (!articlesOff) {
-    await nav.getByRole("button", { name: "Ещё" }).click();
-    await expect(nav.getByRole("link", { name: "Статьи", exact: true })).toHaveAttribute("href", "/articles");
-    await page.keyboard.press("Escape");
-  }
 
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
@@ -81,7 +77,7 @@ test("home: a question from the first screen is answered in the AI section", asy
   // The story never travels in an address (it may hold names and sums).
   expect(urls.filter((u) => u.includes("квартиру"))).toEqual([]);
   // Going away and back does not resend it either (the Next router state is updated too).
-  await page.getByRole("banner").getByRole("link", { name: "Составить документ" }).click();
+  await (await openMenu(page)).getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
@@ -115,69 +111,45 @@ test("articles are on, contacts stay hidden until set", async ({ page }) => {
   expect(sitemap).not.toContain("/contacts");
 });
 
-// The fullest header (signed in, lawyer, articles and contacts on) fits the
-// narrowest desktop width that shows the whole menu.
-test("header: the full menu fits 1280px when signed in", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/register");
-  await signUp(page, `e2e-header-${Date.now()}@example.test`, "e2e-header-password");
+// Owner, 05.12 (until the client approves a header): every section sits
+// behind the hamburger at all widths; the row keeps the logo, the theme and
+// the sign-in. The menu closes by Escape, a click outside and Tab leaving it.
+test("header: the sections are behind the hamburger on a wide screen too", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
-  await expect(nav).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link", { name: /Кабинет/ })).toBeVisible();
-  // The lawyer may not be set on this machine: add the items as the header would.
-  await nav.evaluate((n) => {
-    const links = [...n.querySelectorAll("a")];
-    const after = links[1];
-    for (const label of ["Помощь юриста", "Судебные документы"]) {
-      if (links.some((a) => a.textContent === label)) continue;
-      const a = after.cloneNode(true) as HTMLAnchorElement;
-      a.textContent = label;
-      after.after(a);
-    }
-  });
-  await expect(nav.getByRole("link")).toHaveCount(6);
-  await expect(nav.getByRole("button", { name: "Ещё" })).toBeVisible();
-  // The row is centred and capped, so wide screens must fit too. A child that
-  // spills into the row's padding leaves scrollWidth unchanged: compare edges.
-  for (const width of [1280, 1536, 1920]) {
-    await page.setViewportSize({ width, height: 800 });
-    const spill = await page.evaluate(async () => {
-      await document.fonts.ready;
-      const row = document.querySelector("header > div") as HTMLElement;
-      const box = row.getBoundingClientRect();
-      const edge = box.right - parseFloat(getComputedStyle(row).paddingRight);
-      const last = (row.lastElementChild as HTMLElement).getBoundingClientRect().right;
-      return { spill: last - edge, page: document.documentElement.scrollWidth - innerWidth };
-    });
-    expect(spill.spill, `header row at ${width}px`).toBeLessThanOrEqual(0);
-    expect(spill.page, `page at ${width}px`).toBeLessThanOrEqual(0);
+  const banner = page.getByRole("banner");
+  await expect(banner.getByRole("link", { name: "Составить документ" })).toHaveCount(0);
+  await expect(banner.getByRole("link", { name: "Войти" })).toBeVisible();
+  const toggle = banner.getByRole("button", { name: "Меню" });
+  await toggle.click();
+  const menu = page.getByRole("navigation", { name: "Главное меню" });
+  for (const label of ["Составить документ", "Проверка документов", "ИИ-помощник", "Тарифы", "Калькулятор"]) {
+    await expect(menu.getByRole("link", { name: label })).toBeVisible();
   }
-});
-
-// The calculator, articles and contacts live under «Ещё»: it opens on click and closes by
-// Escape, a click outside and on going to a page.
-test("header: «Ещё» opens and closes", async ({ page }) => {
-  test.skip(articlesOff, "articles are turned off");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
-  const more = nav.getByRole("button", { name: "Ещё" });
-  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
-  await more.click();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "Статьи" })).toBeVisible();
+  // A card under the button, not a full-width sheet.
+  const box = (await menu.boundingBox())!;
+  expect(box.width).toBeLessThan(500);
   await page.keyboard.press("Escape");
-  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
-  await expect(more).toBeFocused();
-  await more.click();
+  await expect(menu).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await toggle.click();
   await page.getByRole("heading", { level: 1 }).click();
-  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
-  await more.click();
-  await nav.getByRole("link", { name: "Статьи" }).click();
-  await expect(page).toHaveURL(/\/articles$/);
-  await expect(nav.getByRole("link", { name: "Статьи" })).toHaveCount(0);
-  await expect(more).toHaveAttribute("data-active", "true");
+  await expect(menu).toHaveCount(0);
+  // Keyboard: Tab through every link, then out of the menu closes it.
+  await toggle.click();
+  const count = await menu.getByRole("link").count();
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press("Tab");
+    await expect(menu.getByRole("link").nth(i)).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(menu).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // A link goes to its page and the menu closes.
+  await toggle.click();
+  await menu.getByRole("link", { name: "Тарифы" }).click();
+  await expect(page).toHaveURL(/\/tariffs$/);
+  await expect(menu).toHaveCount(0);
 });
 
 // The final call to action: white text on the coral in the light theme and
@@ -193,29 +165,6 @@ test("home: the final block has white text and two rosettes", async ({ page }) =
   // The button is the other way round there: white with black text.
   await expect(link).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(link).toHaveCSS("color", "rgb(20, 21, 26)");
-});
-
-// Keyboard: Tab moves through the menu and closes it once focus leaves it.
-test("header: «Ещё» closes when Tab leaves it", async ({ page }) => {
-  test.skip(articlesOff, "articles are turned off");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
-  const more = nav.getByRole("button", { name: "Ещё" });
-  await more.click();
-  const menuId = await more.getAttribute("aria-controls");
-  expect(menuId).toBeTruthy();
-  const menu = page.locator(`[id="${menuId}"]`);
-  await expect(menu).toBeVisible();
-  const count = await menu.getByRole("link").count();
-  for (let i = 0; i < count; i++) {
-    await page.keyboard.press("Tab");
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole("link").nth(i)).toBeFocused();
-  }
-  await page.keyboard.press("Tab");
-  await expect(menu).toHaveCount(0);
-  await expect(more).toHaveAttribute("aria-expanded", "false");
 });
 
 // Body text is set in the brand font (Inter), headings in Manrope, the
@@ -258,7 +207,7 @@ test("mobile: the menu closes by Escape or a tap outside; section headers don't 
   try {
     await page.goto("/");
     const toggle = page.getByRole("button", { name: "Меню" });
-    const menu = page.getByRole("navigation", { name: "Мобильное меню" });
+    const menu = page.getByRole("navigation", { name: "Главное меню" });
     await toggle.click();
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");

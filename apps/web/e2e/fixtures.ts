@@ -179,3 +179,11 @@ export async function signUp(page: Page, email: string, password: string) {
   }).toPass({ timeout: 20_000 });
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
 }
+
+/** Opens the header's hamburger menu (all widths, owner 05.12) and returns the menu. */
+export async function openMenu(page: Page) {
+  const menu = page.getByRole("navigation", { name: "Главное меню" });
+  if (!(await menu.isVisible())) await page.getByRole("banner").getByRole("button", { name: "Меню" }).click();
+  await expect(menu).toBeVisible();
+  return menu;
+}

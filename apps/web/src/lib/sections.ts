@@ -1,7 +1,8 @@
 /** Main sections in the header (client's edits of 02.12 and 04.12: the main
  *  ways in on top; the logo leads home). The lawyer's sections show only
- *  once the lawyer's link is set; the calculator, articles and contacts go
- *  under «Ещё». */
+ *  once the lawyer's link is set; the calculator, articles and contacts
+ *  follow them. Since 05.12 all of them sit behind the header's hamburger
+ *  (until the client approves a header layout). */
 export const siteSections = [
   { href: "/catalog", label: "Составить документ" },
   { href: "/check", label: "Проверка документов" },
@@ -11,7 +12,7 @@ export const siteSections = [
   { href: "/tariffs", label: "Тарифы" },
 ] as const;
 
-/** Under «Ещё»: seven sections fill a 1280px header (decided 04.12). */
+/** Secondary sections: listed after the main ones in the menu. */
 export const calculatorSection = { href: "/calculator", label: "Калькулятор" } as const;
 
 export const contactsSection = { href: "/contacts", label: "Контакты" } as const;
@@ -19,7 +20,8 @@ export const articlesSection = { href: "/articles", label: "Статьи" } as c
 
 export type Section = { href: string; label: string };
 
-/** The header menu: main sections in the row, the rest under «Ещё». */
+/** The header menu: main sections first, then the secondary ones. Kept split
+ *  so a header with a visible row (the 04.12 layout) can come back. */
 export function headerNav({ articles, contacts, lawyer }: { articles: boolean; contacts: boolean; lawyer: boolean }): { main: Section[]; more: Section[] } {
   const main = siteSections.filter((s) => lawyer || !("lawyer" in s)).map(({ href, label }) => ({ href, label }));
   const more: Section[] = [calculatorSection, ...(articles ? [articlesSection] : []), ...(contacts ? [contactsSection] : [])];

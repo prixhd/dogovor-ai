@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, openMenu, test } from "./fixtures";
 
 // Client, 04.12: a human lawyer next to the AI. The lawyer's link comes from
 // the server's environment (LAWYER_TELEGRAM); without it there are no lawyer
@@ -7,7 +7,7 @@ test("lawyer: sections and the check option follow the lawyer's link", async ({ 
   const lawyerSet = (await page.request.get("/lawyer")).status() === 200;
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   await page.goto("/check");
-  const nav = page.getByRole("navigation", { name: "Главное меню" });
+  const nav = await openMenu(page);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("документ");
   await expect(nav.getByRole("link", { name: "Проверка документов" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Проверка ИИ" })).toBeVisible();
@@ -35,7 +35,8 @@ test("lawyer: sections and the check option follow the lawyer's link", async ({ 
     await expect(button).toHaveAttribute("href", write);
     await expect(button).toHaveAttribute("target", "_blank");
     await expect(button).toHaveAttribute("rel", /noopener/);
-    await expect(nav.getByRole("link", { name: title })).toHaveClass(/text-accent-text/);
+    await expect((await openMenu(page)).getByRole("link", { name: title })).toHaveClass(/text-accent-text/);
+    await page.keyboard.press("Escape");
   }
   await expect(page.getByTestId("court-icon")).toBeVisible();
 

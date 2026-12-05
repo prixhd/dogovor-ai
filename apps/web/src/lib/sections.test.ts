@@ -59,7 +59,7 @@ describe("headerNav", () => {
     expect(headerNav(off).main.map((s) => s.href)).toEqual(["/catalog", "/check", "/ai", "/tariffs"]);
     expect(headerNav({ ...off, lawyer: true }).main.map((s) => s.href)).toEqual(siteSections.map((s) => s.href));
   });
-  it("puts the calculator, and articles and contacts when they are on, under «Ещё»", () => {
+  it("puts the calculator, and articles and contacts when they are on, after the main ones", () => {
     expect(headerNav(off).more.map((s) => s.label)).toEqual(["Калькулятор"]);
     expect(headerNav({ ...off, articles: true, contacts: true }).more.map((s) => s.label)).toEqual(["Калькулятор", "Статьи", "Контакты"]);
     expect(headerNav({ ...off, contacts: true }).more.map((s) => s.href)).toEqual(["/calculator", "/contacts"]);
