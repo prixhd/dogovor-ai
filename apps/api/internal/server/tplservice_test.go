@@ -316,10 +316,9 @@ func TestReadDuringRefreshIsNotCached(t *testing.T) {
 // Reload runs every 30 s on every instance: a broken published version is
 // logged once, not on every pass.
 func TestBrokenVersionLoggedOnce(t *testing.T) {
-	var buf strings.Builder
-	var mu sync.Mutex
+	var buf strings.Builder // Refresh logs synchronously
 	st := store.New(testutil.DB(t))
-	ts := NewTemplateService(st, slog.New(slog.NewTextHandler(lockedWriter{&mu, &buf}, nil)))
+	ts := NewTemplateService(st, slog.New(slog.NewTextHandler(&buf, nil)))
 	slug := "broken-" + uuid.NewString()[:8]
 	if _, err := st.SeedTemplate(context.Background(), slug, "slug: [oops", false); err != nil {
 		t.Fatal(err)
@@ -330,20 +329,7 @@ func TestBrokenVersionLoggedOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mu.Lock()
-	defer mu.Unlock()
 	if n := strings.Count(buf.String(), "slug="+slug); n != 1 {
 		t.Fatalf("broken version logged %d times, want 1", n)
 	}
-}
-
-type lockedWriter struct {
-	mu *sync.Mutex
-	w  io.Writer
-}
-
-func (l lockedWriter) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(p)
 }
