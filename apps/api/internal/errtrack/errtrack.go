@@ -474,10 +474,21 @@ func Telegram(token, chatID, base string, log *slog.Logger) func(string) {
 var telegramRetryDelays = []time.Duration{5 * time.Second, 30 * time.Second}
 
 // TelegramThread is Telegram for a topic of a forum group: the notice goes to
-// threadID (empty: the group itself). A network error, 429 or 5xx is tried
-// twice more (telegramRetryDelays); onFail runs once if the notice was not
-// delivered in the end, so the caller can use another channel. Nil when the bot or the chat is not set.
+// threadID (empty: the group itself), and onFail runs once if it was not
+// delivered (request error or a non-200 answer), so the caller can use
+// another channel at once. Nil when the bot or the chat is not set.
 func TelegramThread(token, chatID, threadID, base string, log *slog.Logger) func(text string, onFail func()) {
+	return telegramSender(token, chatID, threadID, base, log, nil)
+}
+
+// TelegramRetrying is Telegram for notices with no other channel (the
+// admins' chat): a network error, 429 or 5xx is tried twice more
+// (telegramRetryDelays) before onFail runs. Nil when not set.
+func TelegramRetrying(token, chatID, base string, log *slog.Logger) func(text string, onFail func()) {
+	return telegramSender(token, chatID, "", base, log, telegramRetryDelays)
+}
+
+func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retries []time.Duration) func(text string, onFail func()) {
 	if token == "" || chatID == "" {
 		return nil
 	}
@@ -510,10 +521,10 @@ func TelegramThread(token, chatID, threadID, base string, log *slog.Logger) func
 						log.Warn("telegram notice not sent: request failed", "try", try+1)
 					}
 				}
-				if !retry || try >= len(telegramRetryDelays) {
+				if !retry || try >= len(retries) {
 					break
 				}
-				time.Sleep(telegramRetryDelays[try])
+				time.Sleep(retries[try])
 			}
 			if onFail != nil {
 				onFail()

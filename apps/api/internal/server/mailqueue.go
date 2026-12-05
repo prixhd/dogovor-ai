@@ -183,11 +183,15 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 	case store.MailYandexLinked, store.MailYandexTakeover:
 		m = yandexMail(j.Kind, u)
 	case store.MailLawyerReply:
-		topic := store.TopicLawyer
+		topic := store.TopicLawyer // jobs queued before the request id was stored
 		if j.RequestID != nil {
-			if t, err := s.Store.LawyerRequestTopic(ctx, *j.RequestID); err == nil {
-				topic = t
+			t, err := s.Store.LawyerRequestTopic(ctx, *j.RequestID)
+			if errors.Is(err, store.ErrNotFound) {
+				return mail.Message{}, false, nil // the request was deleted
+			} else if err != nil {
+				return mail.Message{}, false, err // retried, never sent as "Юрист ответил"
 			}
+			topic = t
 		}
 		m = s.lawyerReplyMail(u, topic)
 	default:

@@ -80,3 +80,21 @@ describe("retarget", () => {
     expect(retarget(ps, prev, next).map((p) => p.after)).toEqual(["pay-2", "pay-1", "user-conditions"]);
   });
 });
+
+// A broken saved document may hold inserts that point at each other; undoing
+// both must not hang the tab.
+describe("retarget on a cycle", () => {
+  it("stops instead of looping forever", () => {
+    const prev = {
+      inserted: [
+        { id: "a", after: "b", style: "clause", text: "A" },
+        { id: "b", after: "a", style: "clause", text: "B" },
+      ],
+    };
+    const next = { inserted: [] };
+    const ps = [{ op: "insert", id: "ai-1", after: "a", status: "pending" }] as (EditOp & { status: string })[];
+    const got = retarget(ps, prev, next);
+    expect(got).toHaveLength(1);
+    expect(["a", "b"]).toContain(got[0].after);
+  });
+});

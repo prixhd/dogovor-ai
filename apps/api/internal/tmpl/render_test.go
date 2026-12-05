@@ -385,3 +385,21 @@ func TestDaysAgreeWithNumber(t *testing.T) {
 		t.Errorf("blank: %q", got)
 	}
 }
+
+// Hours agree too ("40 часов", "21 час", "24 часа"), and more words take the
+// genitive ("по истечении 1 дня", "после 21 дня").
+func TestHoursAndMoreGenitiveWords(t *testing.T) {
+	tp := validTemplate()
+	tp.Body[1].Text = "{{months}} часов в неделю; по истечении {{months}} дней, после {{months}} дней, в пределах {{months}} дней, на протяжении {{months}} дней"
+	cases := map[any]string{
+		1:  "1. 1 час в неделю; по истечении 1 дня, после 1 дня, в пределах 1 дня, на протяжении 1 дня",
+		21: "1. 21 час в неделю; по истечении 21 дня, после 21 дня, в пределах 21 дня, на протяжении 21 дня",
+		24: "1. 24 часа в неделю; по истечении 24 дней, после 24 дней, в пределах 24 дней, на протяжении 24 дней",
+		40: "1. 40 часов в неделю; по истечении 40 дней, после 40 дней, в пределах 40 дней, на протяжении 40 дней",
+	}
+	for n, want := range cases {
+		if got := Render(tp, Data{"flag": true, "months": n}, Edits{}).Blocks[1].Plain(); got != want {
+			t.Errorf("%v: %q", n, got)
+		}
+	}
+}

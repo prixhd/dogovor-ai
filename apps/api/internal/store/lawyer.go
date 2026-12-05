@@ -282,7 +282,6 @@ func (s *Store) GetLawyerRequest(ctx context.Context, owner, id uuid.UUID) (Lawy
 	return s.getLawyer(ctx, &owner, id)
 }
 
-// AdminGetLawyerRequest returns any request (admins only: checked by the caller).
 // LawyerRequestTopic returns a request's topic (lawyer or support).
 func (s *Store) LawyerRequestTopic(ctx context.Context, id uuid.UUID) (string, error) {
 	var topic string
@@ -293,6 +292,7 @@ func (s *Store) LawyerRequestTopic(ctx context.Context, id uuid.UUID) (string, e
 	return topic, err
 }
 
+// AdminGetLawyerRequest returns any request (admins only: checked by the caller).
 func (s *Store) AdminGetLawyerRequest(ctx context.Context, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
 	return s.getLawyer(ctx, nil, id)
 }

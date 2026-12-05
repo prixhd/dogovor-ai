@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/dogovor-ai/api/internal/store"
+	"github.com/google/uuid"
 )
 
 // A browser that left the page cancels its request: that is not a server
@@ -88,5 +89,20 @@ func TestSiteRequestReplyMailHasNoLawyer(t *testing.T) {
 	m := waitMailSubject(t, user, email, "Ответ на ваше обращение")
 	if strings.Contains(m.Subject+m.Text, "Юрист") || strings.Contains(m.Text, "Спам") || !strings.Contains(m.Text, "/account/lawyer") {
 		t.Fatalf("email: %s / %s", m.Subject, m.Text)
+	}
+}
+
+// The reply email reads the request's topic: a request deleted meanwhile
+// needs no email (and a lookup that failed is retried, never sent as
+// "Юрист ответил" by default).
+func TestReplyMailForDeletedRequest(t *testing.T) {
+	_, s := newTestServer(t)
+	u, err := s.Store.CreateUser(context.Background(), uniqueEmail(), "Тест", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := uuid.New()
+	if _, ok, err := s.buildMail(context.Background(), store.MailJob{Kind: store.MailLawyerReply, UserID: &u.ID, RequestID: &gone}); ok || err != nil {
+		t.Fatalf("deleted request: ok=%v err=%v", ok, err)
 	}
 }

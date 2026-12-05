@@ -154,18 +154,19 @@ func wholeNumber(v any) (int64, bool) {
 	return int64(f), true
 }
 
-// dayPhrases: the forms of "day" phrases, longest first: the counting
+// dayPhrases: the forms of "day" (and "hour") phrases, longest first: the counting
 // forms for 1, 2-4 and 5+, then the genitive for 1 (the genitive plural is
 // the 5+ form).
 var dayPhrases = [][4]string{
 	{"рабочий день", "рабочих дня", "рабочих дней", "рабочего дня"},
 	{"календарный день", "календарных дня", "календарных дней", "календарного дня"},
 	{"день", "дня", "дней", "дня"},
+	{"час", "часа", "часов", "часа"},
 }
 
 // genitiveBefore: words after which a number of days is in the genitive
 // ("в течение трёх дней", "не позднее одного дня").
-var genitiveBefore = []string{"в течение", "течение", "позднее", "позже", "более", "менее", "свыше", "до", "около", "от", "из"}
+var genitiveBefore = []string{"течение", "позднее", "позже", "более", "менее", "свыше", "до", "около", "от", "из", "после", "истечении", "пределах", "протяжении"}
 
 // isGenitive tells whether the text before a number asks for the genitive.
 func isGenitive(before string) bool {

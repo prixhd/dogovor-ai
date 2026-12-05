@@ -67,7 +67,11 @@ export function retarget<P extends EditOp & { status: string }>(ps: P[], prev: E
   return ps.map((p) => {
     if (p.status !== "pending" || p.op !== "insert" || !p.after) return p;
     let after = p.after;
-    while (moved.has(after)) after = moved.get(after)!;
+    const seen = new Set<string>(); // a broken saved document may hold a cycle
+    while (moved.has(after) && !seen.has(after)) {
+      seen.add(after);
+      after = moved.get(after)!;
+    }
     return after === p.after ? p : { ...p, after };
   });
 }

@@ -84,7 +84,7 @@ test("lawyer chat: requests in the account, and deleting one", async ({ page }) 
 
   await page.getByRole("button", { name: "Удалить обращение" }).click();
   const confirm = page.getByRole("dialog", { name: "Удалить обращение?" });
-  await expect(confirm).toContainText("Удалить обращение и переписку? Юрист их больше не увидит");
+  await expect(confirm).toContainText("Удалить обращение и переписку? Мы их больше не увидим");
   await confirm.getByRole("button", { name: "Удалить" }).click();
   await expect(page.getByText("Обращений пока нет")).toBeVisible();
 });

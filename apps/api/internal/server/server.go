@@ -287,7 +287,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	s.useMailQueue(defaultMailQueue)
 	s.NotifyLawyer = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifyLawyerThread, "", log)
 	s.NotifySupport = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifySiteThread, "", log)
-	s.NotifyAdmins = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.TelegramChatID, "", "", log)
+	s.NotifyAdmins = errtrack.TelegramRetrying(cfg.TelegramBotToken, cfg.TelegramChatID, "", log)
 	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("article pictures storage: %w", err)
 	}
