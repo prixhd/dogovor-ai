@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -93,5 +95,23 @@ func TestUploadStorageFailureIs503(t *testing.T) {
 	ts2, _ := newTestServer(t, func(s *Server) { s.Cfg.UploadsDir = t.TempDir() })
 	if r := newClient(t, ts2).do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil); r.Code != 404 {
 		t.Fatalf("missing picture: %d", r.Code)
+	}
+}
+
+// An unreachable bucket is logged once a minute, not on every request.
+func TestBrokenStorageLoggedOncePerMinute(t *testing.T) {
+	var buf bytes.Buffer
+	ts, _ := newTestServer(t, func(s *Server) {
+		s.Uploads = brokenStorage{}
+		s.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	})
+	c := newClient(t, ts)
+	for range 3 {
+		if r := c.do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil); r.Code != 503 {
+			t.Fatalf("%d", r.Code)
+		}
+	}
+	if n := strings.Count(buf.String(), "uploads: open"); n != 1 {
+		t.Fatalf("logged %d times:\n%s", n, buf.String())
 	}
 }

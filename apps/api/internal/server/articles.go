@@ -109,14 +109,25 @@ func (s *Server) getArticle(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"article": pub, "description": description(a), "html": html, "toc": toc, "templates": templates})
 }
 
+// uploadsPerHour: picture requests per IP before 429. A page shows a few
+// pictures and browsers keep them for a year; guessing names costs a request
+// to the paid bucket each.
+const uploadsPerHour = 600
+
 func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
+	if allowed, err := s.limiter().Hit(r.Context(), "uploads:"+httpx.ClientIP(r, s.Cfg.ProxyHops), uploadsPerHour, time.Hour); err == nil && !allowed {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов. Попробуйте позже")
+		return
+	}
 	f, ctype, err := s.storage().Open(r.Context(), chi.URLParam(r, "name"))
 	switch {
 	case errors.Is(err, uploads.ErrNotFound), errors.Is(err, uploads.ErrName):
 		httpx.Error(w, http.StatusNotFound, "not_found", "Файл не найден")
 		return
 	case err != nil:
-		s.Log.Error("uploads: open", "err", err)
+		if now, last := time.Now().UnixNano(), s.uploadsLoggedAt.Load(); now-last >= int64(time.Minute) && s.uploadsLoggedAt.CompareAndSwap(last, now) {
+			s.Log.Error("uploads: open", "err", err)
+		}
 		httpx.Error(w, http.StatusServiceUnavailable, "storage_unavailable", "Картинка временно недоступна. Попробуйте позже")
 		return
 	}

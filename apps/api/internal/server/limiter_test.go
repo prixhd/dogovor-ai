@@ -51,6 +51,8 @@ func TestDeniedLimiterAnswers429(t *testing.T) {
 		// AI before the check: a check spends the daily AI quota.
 		{"ai", func() resp { return chat(c, "какой срок исковой давности?", nil) }},
 		{"check", func() resp { return c.upload("Договор поставки.docx", contractDOCX(t)) }},
+		// Guessing picture names costs a request to the paid bucket each.
+		{"uploads", func() resp { return newClient(t, ts).do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil) }},
 	}
 	for _, tc := range cases {
 		before := d.hits.Load()

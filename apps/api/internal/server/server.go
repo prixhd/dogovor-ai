@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -55,6 +56,9 @@ type Server struct {
 	// NotifyAdmins posts operational notices (the duty requisites check) to
 	// the admins' Telegram chat; nil when it is not set up.
 	NotifyAdmins func(text string, onFail func())
+	// uploadsLoggedAt: when a storage failure was last logged (unix ns), so
+	// an unreachable bucket writes one line a minute, not one per request.
+	uploadsLoggedAt atomic.Int64
 }
 
 // Router builds the chi router with all routes.
