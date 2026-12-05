@@ -143,13 +143,13 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if open, err := s.Store.OpenLawyerRequestForDoc(ctx, user, *req.DocumentID); err == nil {
-			httpx.JSON(w, http.StatusConflict, map[string]any{"code": "open_exists", "id": open})
+			httpx.JSON(w, http.StatusConflict, openExists(open))
 			return
 		}
 	}
 	missing := missingFields(t, clean)
 	if len(missing) > 0 && !req.Partial {
-		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "incomplete", "missing": missing})
+		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "incomplete", "code": "incomplete", "message": "Документ заполнен не полностью", "missing": missing})
 		return
 	}
 	subject := user.String()
@@ -166,7 +166,7 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 	var open store.OpenRequestError
 	if errors.As(err, &open) {
 		_ = s.Store.RefundDaily(context.WithoutCancel(ctx), subject, "lawyer-request")
-		httpx.JSON(w, http.StatusConflict, map[string]any{"code": "open_exists", "id": open.ID})
+		httpx.JSON(w, http.StatusConflict, openExists(open.ID))
 		return
 	}
 	if err != nil {
@@ -177,6 +177,12 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 	s.lawyerNotify("Новое обращение к юристу №" + lawyerNo(created.ID) + "\n" + s.Cfg.AppURL + "/admin/lawyer/" + created.ID.String())
 	created.Data, created.Edits = nil, nil
 	httpx.JSON(w, http.StatusCreated, map[string]any{"request": created})
+}
+
+// openExists answers a second request for a document whose request is still
+// open; the web client reads the id from fields (see apps/web/src/lib/api.ts).
+func openExists(id uuid.UUID) map[string]any {
+	return map[string]any{"error": "open_exists", "code": "open_exists", "message": "По этому документу уже есть открытое обращение", "id": id, "fields": map[string]string{"id": id.String()}}
 }
 
 func lawyerID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {

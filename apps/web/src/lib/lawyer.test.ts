@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRequest, nextStep, OpenExistsError, LAWYER_POLL_MS } from "./lawyer";
+
+describe("nextStep", () => {
+  const base = { signedIn: true, missing: [] as { id: string; label: string }[], partialOk: false, requestId: null as string | null };
+  it("shows the thread once a request exists", () => {
+    expect(nextStep({ ...base, signedIn: false, requestId: "r1" })).toBe("thread");
+  });
+  it("asks a guest to sign in", () => {
+    expect(nextStep({ ...base, signedIn: false })).toBe("login");
+  });
+  it("stops on empty required fields until the user agrees to send as is", () => {
+    const missing = [{ id: "a", label: "Поле" }];
+    expect(nextStep({ ...base, missing })).toBe("incomplete");
+    expect(nextStep({ ...base, missing, partialOk: true })).toBe("compose");
+  });
+  it("composes when the document is complete", () => {
+    expect(nextStep(base)).toBe("compose");
+  });
+  it("asks while completeness is not known yet", () => {
+    expect(nextStep({ ...base, missing: null })).toBe("ask");
+  });
+  it("polls every 20 seconds", () => {
+    expect(LAWYER_POLL_MS).toBe(20_000);
+  });
+});
+
+describe("createRequest", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("reports the open request a second send collided with", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "open_exists", message: "Уже есть", fields: { id: "x" } }), { status: 409, headers: { "content-type": "application/json" } })),
+    );
+    const err = await createRequest({ templateSlug: "s", data: {}, edits: {}, partial: false }).catch((e) => e);
+    expect(err).toBeInstanceOf(OpenExistsError);
+    expect((err as OpenExistsError).id).toBe("x");
+  });
+});
