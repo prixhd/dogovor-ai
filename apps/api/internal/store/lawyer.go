@@ -1,0 +1,269 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Statuses of a request to the lawyer.
+const (
+	LawyerNew      = "new"
+	LawyerAnswered = "answered"
+	LawyerClosed   = "closed"
+)
+
+// ErrLawyerOpenExists: the saved document already has a request that is not
+// closed. The error is an OpenRequestError carrying that request's id.
+var ErrLawyerOpenExists = errors.New("open request exists")
+
+// OpenRequestError names the open request a new one collided with.
+type OpenRequestError struct{ ID uuid.UUID }
+
+func (e OpenRequestError) Error() string   { return ErrLawyerOpenExists.Error() }
+func (e OpenRequestError) Is(t error) bool { return t == ErrLawyerOpenExists }
+
+// LawyerRequest is a document a user sent to the lawyer. Data and Edits are
+// the snapshot at sending time (empty in lists).
+type LawyerRequest struct {
+	ID              uuid.UUID       `json:"id"`
+	UserID          uuid.UUID       `json:"-"`
+	DocumentID      *uuid.UUID      `json:"documentId,omitempty"`
+	TemplateSlug    string          `json:"templateSlug"`
+	TemplateVersion int             `json:"templateVersion"`
+	Title           string          `json:"title"`
+	Data            json.RawMessage `json:"data,omitempty"`
+	Edits           json.RawMessage `json:"edits,omitempty"`
+	Complete        bool            `json:"complete"`
+	Status          string          `json:"status"`
+	// Unread: user messages after the last staff message (admin lists).
+	Unread    int       `json:"unread"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// LawyerMessage is one message of the conversation.
+type LawyerMessage struct {
+	ID        int64     `json:"id"`
+	Author    string    `json:"author"` // "user" | "staff"
+	Text      string    `json:"text"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+const lawyerListCols = "r.id, r.user_id, r.document_id, r.template_slug, r.template_version, r.title, r.complete, r.status, r.created_at, r.updated_at"
+
+func scanLawyerListRow(row pgx.Row, extra ...any) (LawyerRequest, error) {
+	var r LawyerRequest
+	dst := append([]any{&r.ID, &r.UserID, &r.DocumentID, &r.TemplateSlug, &r.TemplateVersion, &r.Title, &r.Complete, &r.Status, &r.CreatedAt, &r.UpdatedAt}, extra...)
+	return r, notFound(row.Scan(dst...))
+}
+
+func (s *Store) sealText(k rowKey, text string) ([]byte, error) {
+	b, _ := json.Marshal(text)
+	return s.sealJSON(k, colLawyerMsg, b)
+}
+
+// CreateLawyerRequest stores a snapshot and, if given, the user's first message.
+func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID *uuid.UUID, slug string, version int, title string, data, edits json.RawMessage, complete bool, firstMsg string) (LawyerRequest, error) {
+	id := newID()
+	k := rowKey{owner, id}
+	encData, err := s.sealJSON(k, colLawyerData, orEmpty(data))
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	encEdits, err := s.sealJSON(k, colLawyerEdits, orEmpty(edits))
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	var encMsg []byte
+	if firstMsg != "" {
+		if encMsg, err = s.sealText(k, firstMsg); err != nil {
+			return LawyerRequest{}, err
+		}
+	}
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, document_id, template_slug, template_version, title, data_enc, edits_enc, complete)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, owner, docID, slug, version, title, encData, encEdits, complete); err != nil {
+			return err
+		}
+		if encMsg != nil {
+			_, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, encMsg)
+			return err
+		}
+		return nil
+	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "lawyer_requests_open_doc" && docID != nil {
+		open, ferr := s.OpenLawyerRequestForDoc(ctx, owner, *docID)
+		if ferr != nil {
+			return LawyerRequest{}, ferr
+		}
+		return LawyerRequest{}, OpenRequestError{ID: open}
+	}
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	r, _, err := s.GetLawyerRequest(ctx, owner, id)
+	return r, err
+}
+
+// OpenLawyerRequestForDoc returns the request for a saved document that is
+// not closed, or ErrNotFound.
+func (s *Store) OpenLawyerRequestForDoc(ctx context.Context, owner, docID uuid.UUID) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := s.DB.QueryRow(ctx, `SELECT id FROM lawyer_requests WHERE user_id = $1 AND document_id = $2 AND status <> 'closed'`, owner, docID).Scan(&id)
+	return id, notFound(err)
+}
+
+// ListLawyerRequests lists the user's requests, newest activity first,
+// without the snapshot.
+func (s *Store) ListLawyerRequests(ctx context.Context, owner uuid.UUID) ([]LawyerRequest, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+lawyerListCols+` FROM lawyer_requests r WHERE r.user_id = $1 ORDER BY r.updated_at DESC`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LawyerRequest{}
+	for rows.Next() {
+		r, err := scanLawyerListRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// getLawyer reads a request with its snapshot and messages; owner nil means
+// any owner (admins).
+func (s *Store) getLawyer(ctx context.Context, owner *uuid.UUID, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
+	var encData, encEdits []byte
+	r, err := scanLawyerListRow(s.DB.QueryRow(ctx, `SELECT `+lawyerListCols+`, r.data_enc, r.edits_enc FROM lawyer_requests r
+		WHERE r.id = $1 AND ($2::uuid IS NULL OR r.user_id = $2)`, id, owner), &encData, &encEdits)
+	if err != nil {
+		return r, nil, err
+	}
+	k := rowKey{r.UserID, r.ID}
+	if r.Data, err = s.openJSON(k, colLawyerData, encData, "{}"); err != nil {
+		return r, nil, err
+	}
+	if r.Edits, err = s.openJSON(k, colLawyerEdits, encEdits, "{}"); err != nil {
+		return r, nil, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT id, author, text_enc, created_at FROM lawyer_messages WHERE request_id = $1 ORDER BY id`, id)
+	if err != nil {
+		return r, nil, err
+	}
+	defer rows.Close()
+	msgs := []LawyerMessage{}
+	for rows.Next() {
+		var m LawyerMessage
+		var enc []byte
+		if err := rows.Scan(&m.ID, &m.Author, &enc, &m.CreatedAt); err != nil {
+			return r, nil, err
+		}
+		raw, err := s.openJSON(k, colLawyerMsg, enc, "")
+		if err != nil {
+			return r, nil, err
+		}
+		if err := json.Unmarshal(raw, &m.Text); err != nil {
+			return r, nil, err
+		}
+		msgs = append(msgs, m)
+	}
+	return r, msgs, rows.Err()
+}
+
+// GetLawyerRequest returns the owner's request; another user's is ErrNotFound.
+func (s *Store) GetLawyerRequest(ctx context.Context, owner, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
+	return s.getLawyer(ctx, &owner, id)
+}
+
+// AdminGetLawyerRequest returns any request (admins only: checked by the caller).
+func (s *Store) AdminGetLawyerRequest(ctx context.Context, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
+	return s.getLawyer(ctx, nil, id)
+}
+
+// AddLawyerMessage adds a message: a user's sets the status to new, a staff
+// member's to answered. It returns the status before the change.
+func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text string) (string, error) {
+	status := LawyerNew
+	if author == "staff" {
+		status = LawyerAnswered
+	} else if author != "user" {
+		return "", errors.New("store: unknown message author")
+	}
+	var prev string
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var owner uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT user_id, status FROM lawyer_requests WHERE id = $1 FOR UPDATE`, requestID).Scan(&owner, &prev); err != nil {
+			return notFound(err)
+		}
+		enc, err := s.sealText(rowKey{owner, requestID}, text)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, staff_id, text_enc) VALUES ($1, $2, $3, $4)`, requestID, author, staffID, enc); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE lawyer_requests SET status = $2, updated_at = now() WHERE id = $1`, requestID, status)
+		return err
+	})
+	return prev, err
+}
+
+// DeleteLawyerRequest removes the owner's request with its messages.
+func (s *Store) DeleteLawyerRequest(ctx context.Context, owner, id uuid.UUID) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM lawyer_requests WHERE id = $1 AND user_id = $2`, id, owner)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// AdminListLawyerRequests lists requests of a status ("" for all), newest
+// activity first, with the number of user messages after the last staff one.
+func (s *Store) AdminListLawyerRequests(ctx context.Context, status string) ([]LawyerRequest, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+lawyerListCols+`,
+		(SELECT count(*) FROM lawyer_messages m WHERE m.request_id = r.id AND m.author = 'user'
+		   AND m.id > COALESCE((SELECT max(id) FROM lawyer_messages x WHERE x.request_id = r.id AND x.author = 'staff'), 0))
+		FROM lawyer_requests r WHERE ($1 = '' OR r.status = $1) ORDER BY r.updated_at DESC LIMIT 500`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []LawyerRequest{}
+	for rows.Next() {
+		var unread int
+		r, err := scanLawyerListRow(rows, &unread)
+		if err != nil {
+			return nil, err
+		}
+		r.Unread = unread
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SetLawyerStatus sets a request's status (admins: closed or new).
+func (s *Store) SetLawyerStatus(ctx context.Context, id uuid.UUID, status string) error {
+	if status != LawyerNew && status != LawyerAnswered && status != LawyerClosed {
+		return errors.New("store: unknown lawyer request status")
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE lawyer_requests SET status = $2, updated_at = now() WHERE id = $1`, id, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

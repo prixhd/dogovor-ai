@@ -21,6 +21,9 @@ const (
 	colDocBody      = "documents.body"
 	colDocFindings  = "documents.check_findings"
 	colDocDecisions = "documents.check_decisions"
+	colLawyerData   = "lawyer_requests.data"
+	colLawyerEdits  = "lawyer_requests.edits"
+	colLawyerMsg    = "lawyer_messages.text"
 )
 
 var errNoCipher = errors.New("store: user data cipher is not configured (DATA_KEY)")

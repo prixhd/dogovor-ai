@@ -15,6 +15,7 @@ const (
 	MailReset          = "reset"
 	MailYandexLinked   = "yandex_linked"
 	MailYandexTakeover = "yandex_takeover"
+	MailLawyerReply    = "lawyer_reply"
 )
 
 // MailJob is a queued email: what to send and to whom. UserID is nil for a
