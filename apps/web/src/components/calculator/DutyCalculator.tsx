@@ -27,7 +27,7 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
   const [kind, setKind] = useState<Kind>(initial?.kind ?? "claim");
   const [raw, setRaw] = useState(initial?.amount ? groupDigits(initial.amount) : "250 000");
   const amount = Number(raw.replace(/[\s ]/g, "").replace(",", "."));
-  const result = useMemo(() => (Number.isFinite(amount) && amount > 0 ? stateDuty(court, kind, amount) : null), [court, kind, amount]);
+  const result = useMemo(() => (Number.isFinite(amount) && amount > 0 ? stateDuty(court, kind, amount, "person") : null), [court, kind, amount]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

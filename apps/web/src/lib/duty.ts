@@ -1,10 +1,38 @@
-// State duty for a property claim (подлежащий оценке) and a court order, by
-// art. 333.19 (courts of general jurisdiction, magistrates) and art. 333.21
-// (arbitration courts) of the Tax Code in the edition of 08.09.2024
-// (Federal Law No. 259-FZ). The same scales are in knowledge/nk-rf.md.
+// State duty by art. 333.19 (courts of general jurisdiction, magistrates)
+// and art. 333.21 (arbitration courts) of the Tax Code in the edition of
+// 08.09.2024 (Federal Law No. 259-FZ). The same rates are in
+// knowledge/nk-rf.md; the arbitration kinds follow the court's own
+// calculator (msk.arbitr.ru/process/duty/calc).
 
 export type Court = "general" | "arbitration";
-export type Kind = "claim" | "order";
+export type Kind = "claim" | "order" | "appeal" | "cassation" | "supreme" | "writ" | "arbitral" | "nonproperty";
+export type Party = "person" | "org";
+
+/** The kinds of filing in an arbitration court, labelled as on the court's site. */
+export const arbitrationKinds: [Kind, string][] = [
+  ["claim", "Заявление имущественного характера, подлежащее оценке"],
+  ["order", "Заявление о выдаче судебного приказа"],
+  ["appeal", "Апелляционная жалоба, а также кассационная жалоба на судебный приказ"],
+  ["cassation", "Кассационная жалоба"],
+  ["supreme", "Кассационная или надзорная жалоба в Верховный Суд РФ"],
+  ["writ", "Выдача исполнительных листов (на решение третейского или иностранного суда)"],
+  ["arbitral", "Отмена решения третейского суда"],
+  ["nonproperty", "Прочее: иск неимущественного характера"],
+];
+
+// Fixed rates by who files (art. 333.21 subp. 4, 19, 20, 21).
+const FIXED: Partial<Record<Kind, Record<Party, number>>> = {
+  appeal: { person: 10_000, org: 30_000 },
+  cassation: { person: 20_000, org: 50_000 },
+  supreme: { person: 30_000, org: 80_000 },
+  nonproperty: { person: 15_000, org: 50_000 },
+};
+
+/** Kinds counted from a sum: the claim price, the sum in the award. */
+export const needsAmount = (kind: Kind) => kind === "claim" || kind === "order" || kind === "writ" || kind === "arbitral";
+
+/** Kinds filed in the first-instance court, which our payment slip fits. */
+export const hasSlip = (kind: Kind) => kind === "claim" || kind === "order" || kind === "nonproperty";
 
 type Band = { upTo: number; base: number; over: number; rate: number };
 
@@ -30,8 +58,8 @@ const ARBITRATION: Band[] = [
 ];
 
 const SCALE = {
-  general: { bands: GENERAL, cap: 900_000, orderCap: Infinity, article: "ст. 333.19 НК РФ" },
-  arbitration: { bands: ARBITRATION, cap: 10_000_000, orderCap: 8_000, article: "ст. 333.21 НК РФ" },
+  general: { bands: GENERAL, cap: 900_000, orderFloor: 0, article: "ст. 333.19 НК РФ" },
+  arbitration: { bands: ARBITRATION, cap: 10_000_000, orderFloor: 8_000, article: "ст. 333.21 НК РФ" },
 } as const;
 
 const rub = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/ /g, " ")} ₽`;
@@ -39,10 +67,17 @@ const pct = (r: number) => `${(r * 100).toLocaleString("ru-RU")}%`;
 
 export type DutyResult = { duty: number; article: string; formula: string };
 
-/** The duty in whole rubles, the article it comes from and how it was counted. */
-export function stateDuty(court: Court, kind: Kind, amount: number): DutyResult {
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Цена иска должна быть больше нуля");
+/** The duty in whole rubles, the article it comes from and how it was
+ *  counted. `amount` is ignored for kinds with a fixed rate. */
+export function stateDuty(court: Court, kind: Kind, amount: number | null, party: Party): DutyResult {
   const s = SCALE[court];
+  if (court === "general" && kind !== "claim" && kind !== "order") throw new Error("Этот вид заявления есть только в арбитражном суде");
+  if (party !== "person" && party !== "org") throw new Error("Неизвестный заявитель");
+  const fixed = FIXED[kind];
+  if (fixed) {
+    return { duty: fixed[party], article: s.article, formula: party === "org" ? "фиксированная ставка для организаций" : "фиксированная ставка для физических лиц" };
+  }
+  if (amount === null || !Number.isFinite(amount) || amount <= 0) throw new Error("Цена иска должна быть больше нуля");
   const band = s.bands.find((b) => amount <= b.upTo)!;
   let claim = band.base + band.rate * (amount - band.over);
   let formula = band.rate ? `${rub(band.base)} + ${pct(band.rate)} от суммы свыше ${rub(band.over)}` : `${rub(band.base)} (цена иска до ${rub(band.upTo)})`;
@@ -50,12 +85,13 @@ export function stateDuty(court: Court, kind: Kind, amount: number): DutyResult 
     claim = s.cap;
     formula += `, но не более ${rub(s.cap)}`;
   }
-  if (kind === "claim") return { duty: Math.round(claim), article: s.article, formula };
+  if (kind === "claim" || kind === "arbitral") return { duty: Math.round(claim), article: s.article, formula };
+  if (kind === "writ") return { duty: Math.round(claim * 0.3), article: s.article, formula: `30% от пошлины за иск (${formula})` };
   let order = claim / 2;
   let orderFormula = `50% от пошлины за иск (${formula})`;
-  if (order > s.orderCap) {
-    order = s.orderCap;
-    orderFormula += `, но не более ${rub(s.orderCap)}`;
+  if (order < s.orderFloor) {
+    order = s.orderFloor;
+    orderFormula += `, но не менее ${rub(s.orderFloor)}`;
   }
   return { duty: Math.round(order), article: s.article, formula: orderFormula };
 }

@@ -1,8 +1,9 @@
 package calc
 
-// State duty for a property claim and a court order, by art. 333.19 (courts
-// of general jurisdiction, magistrates) and art. 333.21 (arbitration courts)
-// of the Tax Code in the edition of 08.09.2024 (Federal Law No. 259-FZ).
+// State duty by art. 333.19 (courts of general jurisdiction, magistrates)
+// and art. 333.21 (arbitration courts) of the Tax Code in the edition of
+// 08.09.2024 (Federal Law No. 259-FZ). The arbitration kinds follow the
+// court's own calculator (msk.arbitr.ru/process/duty/calc).
 // The same scale is in apps/web/src/lib/duty.ts; testdata/duty-cases.json
 // checks both, so the chat and the calculator page give the same sums.
 
@@ -22,7 +23,7 @@ type dutyBand struct{ upTo, base, over, rate float64 }
 
 type dutyScale struct {
 	bands          []dutyBand
-	cap, orderCap  float64
+	cap, orderFloor float64
 	article, label string
 }
 
@@ -40,7 +41,7 @@ var dutyScales = map[string]dutyScale{
 			{100_000_000, 214_000, 50_000_000, 0.002},
 			{math.Inf(1), 314_000, 100_000_000, 0.0015},
 		},
-		cap: 900_000, orderCap: math.Inf(1), article: "ст. 333.19 НК РФ", label: "Суд общей юрисдикции",
+		cap: 900_000, orderFloor: 0, article: "ст. 333.19 НК РФ", label: "Суд общей юрисдикции",
 	},
 	"arbitration": {
 		bands: []dutyBand{
@@ -50,7 +51,7 @@ var dutyScales = map[string]dutyScale{
 			{50_000_000, 325_000, 10_000_000, 0.01},
 			{math.Inf(1), 725_000, 50_000_000, 0.005},
 		},
-		cap: 10_000_000, orderCap: 8_000, article: "ст. 333.21 НК РФ", label: "Арбитражный суд",
+		cap: 10_000_000, orderFloor: 8_000, article: "ст. 333.21 НК РФ", label: "Арбитражный суд",
 	},
 }
 
@@ -82,12 +83,35 @@ func pct(r float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(r*100*1000)/1000, 'f', -1, 64), ".", ",", 1) + "%"
 }
 
-// StateDuty computes the duty for court "general" or "arbitration" and kind
-// "claim" (a property claim) or "order" (a court order).
-func StateDuty(court, kind string, amount float64) (DutyResult, error) {
+// fixedDuty is the rate by who files (art. 333.21 subp. 4, 19, 20, 21).
+var fixedDuty = map[string]map[string]float64{
+	"appeal":      {"person": 10_000, "org": 30_000},
+	"cassation":   {"person": 20_000, "org": 50_000},
+	"supreme":     {"person": 30_000, "org": 80_000},
+	"nonproperty": {"person": 15_000, "org": 50_000},
+}
+
+// StateDuty computes the duty for court "general" or "arbitration". Both
+// courts know kind "claim" (a property claim) and "order" (a court order);
+// arbitration also "writ" and "arbitral" (counted from the sum) and
+// "appeal", "cassation", "supreme", "nonproperty" (a fixed rate by party,
+// "person" or "org"; amount is ignored).
+func StateDuty(court, kind string, amount float64, party string) (DutyResult, error) {
 	s, ok := dutyScales[court]
-	if !ok || (kind != "claim" && kind != "order") {
-		return DutyResult{}, errors.New("unknown court or document kind")
+	if !ok || party != "person" && party != "org" {
+		return DutyResult{}, errors.New("unknown court or party")
+	}
+	fixed, isFixed := fixedDuty[kind]
+	counted := kind == "claim" || kind == "order" || kind == "writ" || kind == "arbitral"
+	if !isFixed && !counted || court == "general" && kind != "claim" && kind != "order" {
+		return DutyResult{}, errors.New("unknown document kind for this court")
+	}
+	if isFixed {
+		formula := "фиксированная ставка для физических лиц"
+		if party == "org" {
+			formula = "фиксированная ставка для организаций"
+		}
+		return DutyResult{Duty: int64(fixed[party]), Article: s.article, Formula: formula}, nil
 	}
 	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
 		return DutyResult{}, errors.New("claim amount must be positive")
@@ -108,14 +132,17 @@ func StateDuty(court, kind string, amount float64) (DutyResult, error) {
 		claim = s.cap
 		formula += ", но не более " + rub(s.cap)
 	}
-	if kind == "claim" {
+	switch kind {
+	case "claim", "arbitral":
 		return DutyResult{Duty: int64(math.Round(claim)), Article: s.article, Formula: formula}, nil
+	case "writ":
+		return DutyResult{Duty: int64(math.Round(claim * 0.3)), Article: s.article, Formula: "30% от пошлины за иск (" + formula + ")"}, nil
 	}
 	order := claim / 2
 	orderFormula := "50% от пошлины за иск (" + formula + ")"
-	if order > s.orderCap {
-		order = s.orderCap
-		orderFormula += ", но не более " + rub(s.orderCap)
+	if order < s.orderFloor {
+		order = s.orderFloor
+		orderFormula += ", но не менее " + rub(s.orderFloor)
 	}
 	return DutyResult{Duty: int64(math.Round(order)), Article: s.article, Formula: orderFormula}, nil
 }
@@ -340,7 +367,7 @@ func (q DutyQuery) Results() []DutyCourtResult {
 	}
 	var out []DutyCourtResult
 	for _, c := range courts {
-		r, err := StateDuty(c, q.Kind, q.Amount)
+		r, err := StateDuty(c, q.Kind, q.Amount, "person")
 		if err != nil {
 			return nil
 		}

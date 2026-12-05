@@ -14,7 +14,7 @@ func TestStateDutySharedCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Court, Kind, Article, Formula string
+		Court, Kind, Party, Article, Formula string
 		Amount                        float64
 		Duty                          int64
 	}
@@ -25,7 +25,7 @@ func TestStateDutySharedCases(t *testing.T) {
 		t.Fatalf("only %d cases", len(cases))
 	}
 	for _, c := range cases {
-		got, err := StateDuty(c.Court, c.Kind, c.Amount)
+		got, err := StateDuty(c.Court, c.Kind, c.Amount, c.Party)
 		if err != nil {
 			t.Fatalf("%s %s %v: %v", c.Court, c.Kind, c.Amount, err)
 		}
@@ -39,9 +39,21 @@ func TestStateDutyRejectsBadInput(t *testing.T) {
 	for _, tc := range []struct {
 		court, kind string
 		amount      float64
-	}{{"general", "claim", 0}, {"general", "claim", -5}, {"moon", "claim", 100}, {"general", "appeal", 100}} {
-		if _, err := StateDuty(tc.court, tc.kind, tc.amount); err == nil {
+	}{{"general", "claim", 0}, {"general", "claim", -5}, {"moon", "claim", 100}, {"general", "appeal", 100}, {"arbitration", "writ", 0}, {"arbitration", "moon", 100}} {
+		if _, err := StateDuty(tc.court, tc.kind, tc.amount, "person"); err == nil {
 			t.Errorf("%+v: no error", tc)
+		}
+	}
+	if _, err := StateDuty("arbitration", "appeal", 0, "nobody"); err == nil {
+		t.Error("unknown party: no error")
+	}
+}
+
+// Courts of general jurisdiction keep the claim and the court order only.
+func TestStateDutyGeneralRejectsArbitrationKinds(t *testing.T) {
+	for _, k := range []string{"appeal", "cassation", "supreme", "writ", "arbitral", "nonproperty"} {
+		if _, err := StateDuty("general", k, 100_000, "person"); err == nil {
+			t.Errorf("general %s: no error", k)
 		}
 	}
 }

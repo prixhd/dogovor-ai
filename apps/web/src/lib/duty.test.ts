@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dutyParams, stateDuty, type Court, type Kind } from "./duty";
+import { arbitrationKinds, dutyParams, hasSlip, needsAmount, stateDuty, type Court, type Kind, type Party } from "./duty";
 
 // The same cases check the server's copy (apps/api/internal/calc/duty.go):
 // the AI chat and this calculator must give the same sums and formulas.
-const shared: { court: Court; kind: Kind; amount: number; duty: number; article: string; formula: string }[] = JSON.parse(
+const shared: { court: Court; kind: Kind; amount: number; party: Party; duty: number; article: string; formula: string }[] = JSON.parse(
   readFileSync(new URL("../../../api/internal/calc/testdata/duty-cases.json", import.meta.url), "utf8"),
 );
 
 describe("state duty, cases shared with the server", () => {
   it("has the cases", () => expect(shared.length).toBeGreaterThan(80));
-  it.each(shared.map((c) => [c.court, c.kind, c.amount, c] as const))("%s %s %d", (court, kind, amount, c) => {
-    expect(stateDuty(court, kind, amount)).toEqual({ duty: c.duty, article: c.article, formula: c.formula });
+  it.each(shared.map((c) => [c.court, c.kind, c.amount, c.party, c] as const))("%s %s %d %s", (court, kind, amount, party, c) => {
+    expect(stateDuty(court, kind, needsAmount(kind) ? amount : null, party)).toEqual({ duty: c.duty, article: c.article, formula: c.formula });
   });
 });
 
@@ -42,11 +42,11 @@ describe("state duty, courts of general jurisdiction (art. 333.19)", () => {
     [100_000_000, 314_000],
     [1_000_000_000, 900_000], // capped
   ])("claim of %i ₽ → %i ₽", (amount, duty) => {
-    expect(stateDuty("general", "claim", amount).duty).toBe(duty);
+    expect(stateDuty("general", "claim", amount, "person").duty).toBe(duty);
   });
 
   it("charges half for a court order", () => {
-    expect(stateDuty("general", "order", 250_000).duty).toBe(4_250);
+    expect(stateDuty("general", "order", 250_000, "person").duty).toBe(4_250);
   });
 });
 
@@ -60,29 +60,49 @@ describe("state duty, arbitration courts (art. 333.21)", () => {
     [50_000_000, 725_000],
     [5_000_000_000, 10_000_000], // capped
   ])("claim of %i ₽ → %i ₽", (amount, duty) => {
-    expect(stateDuty("arbitration", "claim", amount).duty).toBe(duty);
+    expect(stateDuty("arbitration", "claim", amount, "person").duty).toBe(duty);
   });
 
-  it("charges half for a court order, at most 8 000 ₽", () => {
-    expect(stateDuty("arbitration", "order", 100_000).duty).toBe(5_000);
-    expect(stateDuty("arbitration", "order", 1_000_000).duty).toBe(8_000);
+  // Art. 333.21 subp. 3: half the claim duty, but at least 8 000 ₽ (the
+  // court's calculator gives the same).
+  it("charges half for a court order, at least 8 000 ₽", () => {
+    expect(stateDuty("arbitration", "order", 100_000, "person").duty).toBe(8_000);
+    expect(stateDuty("arbitration", "order", 500_000, "person").duty).toBe(15_000);
+    expect(stateDuty("arbitration", "order", 1_000_000, "person").duty).toBe(27_500);
+  });
+
+  it("matches the court for 1 000 000 ₽", () => {
+    expect(stateDuty("arbitration", "claim", 1_000_000, "person").duty).toBe(55_000);
+  });
+
+  it("knows which kinds need the claim price and which get our slip", () => {
+    expect(needsAmount("appeal")).toBe(false);
+    expect(needsAmount("nonproperty")).toBe(false);
+    expect(needsAmount("writ")).toBe(true);
+    expect(hasSlip("writ")).toBe(false);
+    expect(hasSlip("nonproperty")).toBe(true);
+    expect(arbitrationKinds.map(([k]) => k)).toEqual(["claim", "order", "appeal", "cassation", "supreme", "writ", "arbitral", "nonproperty"]);
+  });
+
+  it("rejects arbitration-only kinds in a court of general jurisdiction", () => {
+    expect(() => stateDuty("general", "appeal", null, "person")).toThrow();
   });
 });
 
 describe("state duty, details", () => {
   it("rounds to whole rubles", () => {
-    expect(stateDuty("general", "claim", 100_001.5).duty).toBe(4_000);
-    expect(stateDuty("general", "claim", 100_050).duty).toBe(4_002); // 4 000 + 1.5
+    expect(stateDuty("general", "claim", 100_001.5, "person").duty).toBe(4_000);
+    expect(stateDuty("general", "claim", 100_050, "person").duty).toBe(4_002); // 4 000 + 1.5
   });
 
   it("names the article and explains the formula", () => {
-    const r = stateDuty("general", "claim", 250_000);
+    const r = stateDuty("general", "claim", 250_000, "person");
     expect(r.article).toBe("ст. 333.19 НК РФ");
     expect(r.formula).toContain("4 000");
     expect(r.formula).toContain("3%");
   });
 
   it("rejects a non-positive amount", () => {
-    expect(() => stateDuty("general", "claim", 0)).toThrow();
+    expect(() => stateDuty("general", "claim", 0, "person")).toThrow();
   });
 });

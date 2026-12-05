@@ -91,6 +91,6 @@ test("calculator: state duty for a claim and a court order", async ({ page }) =>
   await page.getByRole("button", { name: "Арбитражный суд" }).click();
   await expect(result).toContainText("17 500 ₽"); // 10 000 + 5% of 150 000
   await page.getByRole("button", { name: "Судебный приказ" }).click();
-  await expect(result).toContainText("8 000 ₽"); // half of 17 500, capped at 8 000
+  await expect(result).toContainText("8 750 ₽"); // half of 17 500 (at least 8 000, art. 333.21 subp. 3)
   await expect(result).toContainText("ст. 333.21 НК РФ");
 });
