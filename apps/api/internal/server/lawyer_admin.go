@@ -9,6 +9,7 @@ import (
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/dogovor-ai/api/internal/tmpl"
+	"github.com/google/uuid"
 )
 
 // Admins read requests to the lawyer and answer them. Opening a request shows
@@ -21,24 +22,41 @@ func (s *Server) lawyerAudit(r *http.Request, action, target string, details map
 	}
 }
 
-// requestScope is the topic of requests this staff member may see and
-// answer: all for admins (""), only requests to the lawyer for anyone else
-// who reaches these routes (the lawyer role).
-func requestScope(r *http.Request) string {
-	if sess := sessionFrom(r); sess != nil && sess.User.Role == store.RoleAdmin {
-		return ""
+// requestScope is which requests this staff member may see and answer: all
+// for admins (topic ""), only requests to the lawyer for lawyers. Any other
+// role gets nothing (ok false), should it ever reach these routes.
+func requestScope(r *http.Request) (topic string, ok bool) {
+	sess := sessionFrom(r)
+	if sess == nil {
+		return "", false
 	}
-	return store.TopicLawyer
+	switch sess.User.Role {
+	case store.RoleAdmin:
+		return "", true
+	case store.RoleLawyer:
+		return store.TopicLawyer, true
+	}
+	return "", false
 }
 
-// outOfScope answers 404 for a request this staff member may not see, the
-// same as for a request that does not exist.
-func outOfScope(w http.ResponseWriter, r *http.Request, topic string) bool {
-	if sc := requestScope(r); sc != "" && topic != sc {
-		httpx.Error(w, http.StatusNotFound, "not_found", "Обращение не найдено")
-		return true
+// requestInScope looks up the request's topic, without decrypting anything,
+// and answers 404 with msg both for a missing request and for one this staff
+// member may not see: the two cannot be told apart.
+func (s *Server) requestInScope(w http.ResponseWriter, r *http.Request, id uuid.UUID, msg string) bool {
+	sc, ok := requestScope(r)
+	if !ok {
+		httpx.Error(w, http.StatusNotFound, "not_found", msg)
+		return false
 	}
-	return false
+	topic, err := s.Store.LawyerRequestTopic(r.Context(), id)
+	if s.storeErr(w, err, msg) {
+		return false
+	}
+	if sc != "" && topic != sc {
+		httpx.Error(w, http.StatusNotFound, "not_found", msg)
+		return false
+	}
+	return true
 }
 
 func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +70,12 @@ func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_topic", "Неизвестная тема")
 		return
 	}
-	if sc := requestScope(r); sc != "" {
+	sc, ok := requestScope(r)
+	if !ok {
+		httpx.Error(w, http.StatusNotFound, "not_found", "Страница не найдена")
+		return
+	}
+	if sc != "" {
 		topic = sc
 	}
 	list, err := s.Store.AdminListLawyerRequests(r.Context(), status, topic)
@@ -69,9 +92,12 @@ func (s *Server) adminLawyerGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.requestInScope(w, r, id, "Обращение не найдено") {
+		return
+	}
 	ctx := r.Context()
 	req, msgs, err := s.Store.AdminGetLawyerRequest(ctx, id)
-	if s.storeErr(w, err, "Обращение не найдено") || outOfScope(w, r, req.Topic) {
+	if s.storeErr(w, err, "Обращение не найдено") {
 		return
 	}
 	out := map[string]any{"messages": msgs}
@@ -109,9 +135,12 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_message", "Сообщение пустое или длиннее 2000 символов")
 		return
 	}
+	if !s.requestInScope(w, r, id, "Обращение удалено") {
+		return
+	}
 	ctx := r.Context()
 	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
-	if s.storeErr(w, err, "Обращение удалено") || outOfScope(w, r, req.Topic) {
+	if s.storeErr(w, err, "Обращение удалено") {
 		return
 	}
 	staff := sessionFrom(r).User.ID
@@ -146,8 +175,7 @@ func (s *Server) adminLawyerStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_status", "Можно закрыть обращение или вернуть его в новые")
 		return
 	}
-	topic, err := s.Store.LawyerRequestTopic(r.Context(), id)
-	if s.storeErr(w, err, "Обращение удалено") || outOfScope(w, r, topic) {
+	if !s.requestInScope(w, r, id, "Обращение удалено") {
 		return
 	}
 	if s.storeErr(w, s.Store.SetLawyerStatus(r.Context(), id, body.Status), "Обращение удалено") {

@@ -20,6 +20,8 @@ const pages = [
   "/admin/duty-requisites",
   "/account",
   "/account/lawyer",
+  "/account/chat",
+  "/ai",
   "/c/zaym",
 ];
 

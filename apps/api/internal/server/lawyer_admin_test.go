@@ -3,9 +3,12 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
@@ -235,5 +238,68 @@ func TestLawyerRoleAnswersLawyerRequestsOnly(t *testing.T) {
 	full, msgs, err := s.Store.AdminGetLawyerRequest(context.Background(), mustUUID(t, sup.Request.ID))
 	if err != nil || full.Status != store.LawyerNew || len(msgs) != 1 {
 		t.Fatalf("support request changed: %v %s %d", err, full.Status, len(msgs))
+	}
+}
+
+// Only admins and lawyers have a scope; any other role that might one day
+// reach these routes sees nothing rather than every request to the lawyer.
+func TestRequestScopeIsExplicit(t *testing.T) {
+	for role, want := range map[store.Role]bool{store.RoleAdmin: true, store.RoleLawyer: true, store.RoleEditor: false, store.RoleUser: false} {
+		r := httptest.NewRequest("GET", "/admin/lawyer-requests", nil)
+		r = r.WithContext(context.WithValue(r.Context(), sessionKey, &store.Session{User: store.User{Role: role}}))
+		if _, ok := requestScope(r); ok != want {
+			t.Errorf("%s: scope ok %v, want %v", role, ok, want)
+		}
+	}
+}
+
+// A lawyer cannot tell a support request from a missing one, and their
+// actions are journaled under their name; 2FA still guards the routes.
+func TestLawyerScopeLeavesNoTrace(t *testing.T) {
+	user, s, _, ts := lawyerServerTS(t)
+	toLawyer := lawyerSent(t, user, lawyerSlug, nil)
+	var sup struct {
+		Request struct{ ID string } `json:"request"`
+	}
+	user.do("POST", "/support/requests", map[string]any{"topic": "support", "category": "login", "message": "Не могу войти в аккаунт"}).JSON(t, &sup)
+	lawyer := newClient(t, ts)
+	lawyerEmail, _ := asRole(t, s, lawyer, store.RoleLawyer)
+	missing := uuid.NewString()
+	for _, call := range []func(id string) resp{
+		func(id string) resp { return lawyer.do("GET", "/admin/lawyer-requests/"+id, nil) },
+		func(id string) resp {
+			return lawyer.do("POST", "/admin/lawyer-requests/"+id+"/messages", map[string]any{"text": "x"})
+		},
+		func(id string) resp {
+			return lawyer.do("PATCH", "/admin/lawyer-requests/"+id, map[string]any{"status": "closed"})
+		},
+	} {
+		a, b := call(sup.Request.ID), call(missing)
+		if a.Code != 404 || a.Code != b.Code || a.Body != b.Body {
+			t.Fatalf("support request vs missing: %d %s / %d %s", a.Code, a.Body, b.Code, b.Body)
+		}
+	}
+	if r := lawyer.do("PATCH", "/admin/lawyer-requests/"+toLawyer, map[string]any{"status": "new"}); r.Code != 200 {
+		t.Fatalf("back to new: %d %s", r.Code, r.Body)
+	}
+	entries, err := s.Store.ListAudit(context.Background(), 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range entries {
+		if e.Action == "lawyer_request.status" && e.Target == toLawyer {
+			found = e.ActorEmail == lawyerEmail
+			break
+		}
+	}
+	if !found {
+		t.Fatal("the lawyer's status change is not journaled under the lawyer")
+	}
+	// Without a fresh second factor the lawyer is stopped.
+	fresh := newClient(t, ts)
+	asRoleNoMFA(t, s, fresh, store.RoleLawyer)
+	if r := fresh.do("GET", "/admin/lawyer-requests", nil); r.Code != 403 || !strings.Contains(r.Body, "mfa_required") {
+		t.Fatalf("lawyer without 2FA: %d %s", r.Code, r.Body)
 	}
 }

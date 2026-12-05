@@ -145,6 +145,7 @@ test("lawyer chat: the lawyer role answers in the admin area", async ({ browser,
     headers: { "X-CSRF-Token": csrf },
   });
   expect(created.status()).toBe(201);
+  const requestId = ((await created.json()) as { request: { id: string } }).request.id;
 
   const lawyer = await newReadyPage(browser);
   const lawyerEmail = `e2e-lawyer-l-${stamp}@example.test`;
@@ -159,8 +160,9 @@ test("lawyer chat: the lawyer role answers in the admin area", async ({ browser,
   await expect(lawyer.getByRole("heading", { name: "Обращения" })).toBeVisible();
   await expect(lawyer.getByRole("group", { name: "Тема" })).toHaveCount(0);
   await expect(lawyer.getByRole("link", { name: "Пользователи" })).toHaveCount(0);
-  await lawyer.getByRole("button", { name: "Новые" }).click();
-  await lawyer.getByRole("link", { name: /Трудовой договор/ }).first().click();
+  await expect(lawyer.getByRole("link", { name: /Трудовой договор/ }).first()).toBeVisible();
+  // Its own request, not another run's in the shared dev database.
+  await lawyer.goto(`/admin/lawyer/${requestId}`);
   await expect(lawyer.getByRole("article", { name: "Предпросмотр документа" })).toContainText("ООО «Юрист»");
   await lawyer.getByLabel("Ответ юриста").fill("Испытание необязательно (ст. 70 ТК РФ).");
   await lawyer.getByRole("button", { name: "Ответить" }).click();
