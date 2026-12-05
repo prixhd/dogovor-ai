@@ -161,6 +161,7 @@ func expand(t *Template, text string, d Data) []Segment {
 		return sm[3]
 	})
 	var segs []Segment
+	counts := map[int]int64{} // segment index -> whole number it shows
 	last := 0
 	for _, loc := range placeholderRe.FindAllStringSubmatchIndex(text, -1) {
 		if loc[0] > last {
@@ -175,12 +176,24 @@ func expand(t *Template, text string, d Data) []Segment {
 		if !ok {
 			segs = append(segs, Segment{Text: blank, Field: id, Missing: true})
 		} else {
+			if n, ok := wholeNumber(d[id]); ok {
+				counts[len(segs)] = n
+			}
 			segs = append(segs, Segment{Text: val, Field: id})
 		}
 		last = loc[1]
 	}
 	if last < len(text) {
 		segs = append(segs, Segment{Text: text[last:]})
+	}
+	for i, n := range counts {
+		if i+1 < len(segs) && segs[i+1].Field == "" {
+			before := ""
+			if i > 0 && segs[i-1].Field == "" {
+				before = segs[i-1].Text
+			}
+			segs[i+1].Text = agreeDays(n, before, segs[i+1].Text)
+		}
 	}
 	// Avoid "г.." when a sentence ends right after a value ending with a dot.
 	for i := 0; i+1 < len(segs); i++ {

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var monthsGen = [...]string{"января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"}
@@ -141,4 +143,63 @@ func formatNumber(s string) string {
 		return groupThousands(int64(f))
 	}
 	return strconv.FormatFloat(f, 'f', -1, 64)
+}
+
+// wholeNumber reads a field value that is a whole non-negative number.
+func wholeNumber(v any) (int64, bool) {
+	f, ok := parseNumber(valueString(v))
+	if !ok || f < 0 || f != math.Trunc(f) || f >= 1e15 {
+		return 0, false
+	}
+	return int64(f), true
+}
+
+// dayPhrases: the forms of "day" phrases, longest first: the counting
+// forms for 1, 2-4 and 5+, then the genitive for 1 (the genitive plural is
+// the 5+ form).
+var dayPhrases = [][4]string{
+	{"рабочий день", "рабочих дня", "рабочих дней", "рабочего дня"},
+	{"календарный день", "календарных дня", "календарных дней", "календарного дня"},
+	{"день", "дня", "дней", "дня"},
+}
+
+// genitiveBefore: words after which a number of days is in the genitive
+// ("в течение трёх дней", "не позднее одного дня").
+var genitiveBefore = []string{"в течение", "течение", "позднее", "позже", "более", "менее", "свыше", "до", "около", "от", "из"}
+
+// isGenitive tells whether the text before a number asks for the genitive.
+func isGenitive(before string) bool {
+	words := strings.Fields(strings.ToLower(before))
+	if len(words) == 0 {
+		return false
+	}
+	last := words[len(words)-1]
+	for _, w := range genitiveBefore {
+		if last == w {
+			return true
+		}
+	}
+	return false
+}
+
+// agreeDays makes " рабочих дней…" right after the number n agree with it:
+// "через 1 рабочий день", "в течение 1 рабочего дня". Templates are written
+// in the plural.
+func agreeDays(n int64, before, rest string) string {
+	for _, p := range dayPhrases {
+		lead := " " + p[2]
+		if !strings.HasPrefix(rest, lead) {
+			continue
+		}
+		after := rest[len(lead):]
+		if r, _ := utf8.DecodeRuneInString(after); unicode.IsLetter(r) {
+			return rest // part of a longer word
+		}
+		form := plural(n, p[0], p[1], p[2])
+		if isGenitive(before) {
+			form = plural(n, p[3], p[2], p[2])
+		}
+		return " " + form + after
+	}
+	return rest
 }
