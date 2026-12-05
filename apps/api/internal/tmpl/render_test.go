@@ -203,3 +203,57 @@ func TestSiteTemplates(t *testing.T) {
 		}
 	}
 }
+
+// A person's address must not reach the AI: any address bound to a role that
+// may be a person is sensitive (review of 05.12: the offer's owner).
+func TestPersonAddressesAreSensitive(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tp := range reg.List() {
+		person := map[string]bool{}
+		for _, r := range tp.Roles {
+			for _, k := range r.Kinds {
+				person[r.ID] = person[r.ID] || k == "person"
+			}
+		}
+		for _, s := range tp.Steps {
+			for _, f := range s.Fields {
+				if f.Bind == "address" && person[f.Role] && !f.Sensitive {
+					t.Errorf("%s: %s is a person's address but not sensitive", tp.Slug, f.ID)
+				}
+			}
+		}
+	}
+}
+
+// The offer must not let a seller of access keep the whole payment: the
+// «considered rendered on silence» clause is only for work by request, and
+// access is refunded for the unused period (review of 05.12, ст. 782 ГК РФ).
+func TestOfferRefundIsFairForAccess(t *testing.T) {
+	reg, err := LoadDir(templatesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, _ := reg.Get("oferta-uslugi")
+	text := func(d Data) string { return Render(tp, d, Edits{}).Text() }
+	access := text(Data{"format": "access", "access_days": float64(90)})
+	if strings.Contains(access, "считаются оказанными, если") {
+		t.Error("access format: silence must not make the whole course «rendered»")
+	}
+	if !strings.Contains(access, "пропорционально") {
+		t.Error("access format: refund for the unused access period is missing")
+	}
+	if !strings.Contains(text(Data{"format": "work"}), "считаются оказанными, если") {
+		t.Error("work format keeps the acceptance-on-silence clause")
+	}
+	if _, bad := ValidateData(tp, Data{"start_days": float64(0)})["start_days"]; !bad {
+		t.Error("start_days 0 is accepted and would render «не позднее 0 рабочих дней»")
+	}
+	for _, b := range tp.Body {
+		if strings.Contains(b.Hint, "«не оферта»") {
+			t.Errorf("%s: hint misstates ст. 437 ГК РФ about «не оферта»", b.ID)
+		}
+	}
+}
