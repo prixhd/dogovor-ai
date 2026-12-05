@@ -180,19 +180,24 @@ func TestAILimitsArePublic(t *testing.T) {
 	}
 }
 
-// An AI edit of a clause that a form switch shows or hides is dropped: the
-// switch would then contradict the text (the probation switch «jumped the
-// other way», client's edits 05.12). The summary names the switch instead.
+// An AI edit of a clause that the form controls is dropped: the form's
+// switch or list would then contradict the text (the probation switch «jumped
+// the other way», client's edits 05.12). Conditions inside the text count
+// too; an insert after such a clause moves up to the nearest clause the form
+// does not control. The summary names the form fields instead.
 func TestEditsSkipSwitchDrivenClauses(t *testing.T) {
 	tp := &tmpl.Template{
 		Steps: []tmpl.Step{{Fields: []tmpl.Field{
 			{ID: "probation", Label: "Испытательный срок", Type: tmpl.TypeToggle},
 			{ID: "format", Label: "Формат", Type: tmpl.TypeSelect},
+			{ID: "estimate", Label: "По смете", Type: tmpl.TypeToggle},
 		}}},
 		Body: []tmpl.Block{
+			{ID: "intro"},
 			{ID: "term-probation", If: "probation"},
 			{ID: "term-no-probation", If: "!probation"},
 			{ID: "subject-work", If: "format == work"},
+			{ID: "price-1", Text: "Цена{{#if estimate}} по смете{{/if}}."},
 			{ID: "pay-1"},
 		},
 	}
@@ -200,6 +205,7 @@ func TestEditsSkipSwitchDrivenClauses(t *testing.T) {
 		{Op: "replace", ID: "term-no-probation", Text: "Испытание 3 месяца."},
 		{Op: "delete", ID: "term-probation"},
 		{Op: "replace", ID: "subject-work", Text: "Работа по заявке."},
+		{Op: "replace", ID: "price-1", Text: "Цена твёрдая."},
 		{Op: "replace", ID: "pay-1", Text: "Оклад."},
 		{Op: "insert", After: "term-no-probation", Text: "Новый пункт."},
 	}
@@ -208,14 +214,19 @@ func TestEditsSkipSwitchDrivenClauses(t *testing.T) {
 	for _, o := range kept {
 		got = append(got, o.Op+":"+o.ID+o.After)
 	}
-	want := "replace:subject-work,replace:pay-1,insert:term-no-probation"
+	want := "replace:pay-1,insert:intro"
 	if strings.Join(got, ",") != want {
 		t.Errorf("kept %v, want %s", got, want)
 	}
-	if !strings.Contains(note, "«Испытательный срок»") {
-		t.Errorf("note should name the switch: %q", note)
+	for _, l := range []string{"«Испытательный срок»", "«Формат»", "«По смете»"} {
+		if !strings.Contains(note, l) {
+			t.Errorf("note should name %s: %q", l, note)
+		}
 	}
-	if _, n := skipSwitchDriven(tp, ops[3:4]); n != "" {
+	if _, n := skipSwitchDriven(tp, ops[4:5]); n != "" {
 		t.Errorf("no note when nothing is dropped, got %q", n)
+	}
+	if ids := formDriven(tp); ids["intro"] != "" || ids["price-1"] != "По смете" {
+		t.Errorf("formDriven = %v", ids)
 	}
 }

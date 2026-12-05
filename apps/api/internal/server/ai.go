@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -576,6 +577,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ids := map[string]bool{}
+	driven := formDriven(t)
 	alias := map[string]string{} // "1.2" → block id: models cite point numbers
 	var lines strings.Builder
 	for _, b := range doc.Blocks {
@@ -585,6 +587,10 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		ids[b.ID] = true
 		if n := strings.TrimSuffix(strings.TrimSpace(b.Num), "."); n != "" {
 			alias[n] = b.ID
+		}
+		if _, ok := driven[b.ID]; ok {
+			fmt.Fprintf(&lines, "[%s] (задаётся в анкете) %s\n", b.ID, b.Plain())
+			continue
 		}
 		fmt.Fprintf(&lines, "[%s] %s\n", b.ID, b.Plain())
 	}
@@ -600,6 +606,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
   {"op": "delete", "id": "<id пункта>", "reason": "..."}
 ]}
 id пункта — значение в квадратных скобках в начале строки <document> (например, [pay-1]), а не номер пункта. Текст пункта пиши без номера: номера проставятся сами. Не больше 5 операций.
+Пункты с пометкой «(задаётся в анкете)» не меняй и не удаляй: их включают поля анкеты. Если просьба касается такого условия, напиши в summary, какое поле анкеты поменять.
 
 <norms>
 ` + ai.Format(norms) + `</norms>
@@ -643,7 +650,8 @@ id пункта — значение в квадратных скобках в �
 		return
 	}
 	if note != "" {
-		res.Summary = strings.TrimSpace(res.Summary + " " + note)
+		// The model's own summary may describe the dropped edits.
+		res.Summary = note
 	}
 	var reasons strings.Builder
 	for _, op := range res.Ops {
@@ -652,37 +660,72 @@ id пункта — значение в квадратных скобках в �
 	httpx.JSON(w, http.StatusOK, map[string]any{"summary": res.Summary, "ops": res.Ops, "citations": s.AI.Knowledge.Citations(reasons.String() + res.Summary), "remaining": s.remaining(r.Context(), q), "limit": q.limit})
 }
 
-// skipSwitchDriven drops AI edits of clauses that a form switch shows or
-// hides (a block whose condition reads a toggle): rewriting such a clause
-// makes the switch contradict the text, e.g. the «no probation» variant
-// turned into a probation clause. The note names the switches to use.
-func skipSwitchDriven(t *tmpl.Template, ops []ai.EditOp) ([]ai.EditOp, string) {
-	toggles := map[string]string{}
+var inlineIfRe = regexp.MustCompile(`\{\{#if\s+([^}]+?)\}\}`)
+
+// formDriven maps each body block the form controls — its condition, or a
+// condition inside its text, reads a form field — to that field's label.
+func formDriven(t *tmpl.Template) map[string]string {
+	labels := map[string]string{}
 	for _, st := range t.Steps {
 		for _, f := range st.Fields {
-			if f.Type == tmpl.TypeToggle {
-				toggles[f.ID] = f.Label
-			}
+			labels[f.ID] = f.Label
 		}
 	}
-	switchOf := map[string]string{} // block id → toggle label
+	out := map[string]string{}
 	for _, b := range t.Body {
-		for _, f := range tmpl.CondFields(b.If) {
-			if l, ok := toggles[f]; ok {
-				switchOf[b.ID] = l
+		fields := tmpl.CondFields(b.If)
+		for _, m := range inlineIfRe.FindAllStringSubmatch(b.Text, -1) {
+			fields = append(fields, tmpl.CondFields(m[1])...)
+		}
+		for _, f := range fields {
+			if l, ok := labels[f]; ok {
+				out[b.ID] = l
 				break
 			}
 		}
 	}
+	return out
+}
+
+// skipSwitchDriven drops AI edits of clauses the form controls: rewriting
+// such a clause makes the form contradict the text, e.g. the «no probation»
+// variant turned into a probation clause. An insert after such a clause moves
+// up to the nearest clause the form does not control (it would otherwise
+// show or hide with the switch). The note names the form fields to use.
+func skipSwitchDriven(t *tmpl.Template, ops []ai.EditOp) ([]ai.EditOp, string) {
+	driven := formDriven(t)
+	anchor := map[string]string{} // driven block → nearest free block before it
+	free := ""
+	for _, b := range t.Body {
+		if _, ok := driven[b.ID]; ok || b.If != "" {
+			anchor[b.ID] = free
+			continue
+		}
+		free = b.ID
+	}
 	var kept []ai.EditOp
 	var labels []string
 	seen := map[string]bool{}
+	drop := func(l string) {
+		if !seen[l] {
+			seen[l] = true
+			labels = append(labels, "«"+l+"»")
+		}
+	}
 	for _, op := range ops {
-		if l, ok := switchOf[op.ID]; ok && op.Op != "insert" {
-			if !seen[l] {
-				seen[l] = true
-				labels = append(labels, "«"+l+"»")
+		if op.Op == "insert" {
+			if _, ok := driven[op.After]; ok {
+				if anchor[op.After] == "" {
+					drop(driven[op.After])
+					continue
+				}
+				op.After = anchor[op.After]
 			}
+			kept = append(kept, op)
+			continue
+		}
+		if l, ok := driven[op.ID]; ok {
+			drop(l)
 			continue
 		}
 		kept = append(kept, op)
@@ -690,7 +733,11 @@ func skipSwitchDriven(t *tmpl.Template, ops []ai.EditOp) ([]ai.EditOp, string) {
 	if len(labels) == 0 {
 		return kept, ""
 	}
-	return kept, "Часть условий зависит от переключателей в анкете: " + strings.Join(labels, ", ") + ". Поменяйте их там, текст обновится сам."
+	which := strings.Join(labels, ", ")
+	if len(kept) == 0 {
+		return kept, "Эти условия задаются в анкете: " + which + ". Поменяйте их там, текст обновится сам."
+	}
+	return kept, "Часть условий задаётся в анкете: " + which + " — поменяйте их там, текст обновится сам. Остальные правки — ниже."
 }
 
 // ---------- extract requisites ----------

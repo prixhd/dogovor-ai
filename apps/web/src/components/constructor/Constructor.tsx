@@ -275,7 +275,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={(b) => (b.inserted || b.edited) && (
-              <button type="button" onClick={() => d.setEdits(undoBlock(d.edits, b.id))} className="mt-1 flex items-center gap-1 text-xs font-medium text-text-2 underline-offset-4 hover:text-text hover:underline print:hidden">
+              <button type="button" onClick={() => d.setEdits(undoBlock(d.edits, b.id))} aria-label={`${b.inserted ? "Убрать пункт" : "Вернуть исходный текст пункта"}${b.num ? " " + b.num.replace(/\.$/, "") : ""}`} className="mt-1 flex items-center gap-1 text-xs font-medium text-text-2 underline-offset-4 hover:text-text hover:underline print:hidden">
                 <RotateCcw className="size-3" aria-hidden />{b.inserted ? "Убрать пункт" : "Вернуть исходный текст"}
               </button>
             )} />
