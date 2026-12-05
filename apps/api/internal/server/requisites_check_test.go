@@ -64,6 +64,11 @@ func TestNextState(t *testing.T) {
 		if got.Ours != ours {
 			t.Errorf("%s: ours changed", tc.name)
 		}
+		// Only a read that matches ours dates «Реквизиты сверены».
+		matched := tc.wantStatus == store.RequisitesOK && tc.err == nil
+		if matched != (got.MatchedAt != nil && got.MatchedAt.Equal(now)) {
+			t.Errorf("%s: matched at %v", tc.name, got.MatchedAt)
+		}
 	}
 }
 
@@ -75,7 +80,7 @@ func restoreMsk(t *testing.T, s *Server) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = 'msk'`, before.Ours)
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = 'msk'`, before.Ours)
 	})
 }
 

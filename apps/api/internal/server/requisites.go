@@ -34,9 +34,11 @@ func (s *Server) dutyRequisites(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"available": st.Available(), "site": requisitesSites[court], "courtInvoiceUrl": courtInvoiceURL(court)}
 	if st.Available() {
+		// The last time ours matched the court's slip (a failed check since
+		// does not count), or the day the seed was read.
 		checked := requisitesSeeded
-		if st.CheckedAt != nil {
-			checked = *st.CheckedAt
+		if st.MatchedAt != nil {
+			checked = *st.MatchedAt
 		}
 		out["requisites"], out["checkedAt"] = st.Ours, checked
 	}

@@ -74,7 +74,7 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 	seen := fromCalcRequisites(*read)
 	next.Seen, next.FailCount = &seen, 0
 	if calc.SameRequisites(toCalcRequisites(cur.Ours), *read) {
-		next.Status = store.RequisitesOK
+		next.Status, next.MatchedAt = store.RequisitesOK, &now
 		return next, ""
 	}
 	next.Status = store.RequisitesMismatch

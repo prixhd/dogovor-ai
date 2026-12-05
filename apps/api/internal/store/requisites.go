@@ -39,13 +39,15 @@ type Requisites struct {
 
 // RequisitesState is a court's requisites and how the last check went.
 type RequisitesState struct {
-	Court       string      `json:"court"`
-	Ours        Requisites  `json:"ours"`
-	Seen        *Requisites `json:"seen"`
-	Status      string      `json:"status"`
-	FailCount   int         `json:"failCount"`
-	CheckedAt   *time.Time  `json:"checkedAt"`
-	ConfirmedAt *time.Time  `json:"confirmedAt"`
+	Court     string      `json:"court"`
+	Ours      Requisites  `json:"ours"`
+	Seen      *Requisites `json:"seen"`
+	Status    string      `json:"status"`
+	FailCount int         `json:"failCount"`
+	CheckedAt *time.Time  `json:"checkedAt"`
+	// MatchedAt: the last check that found ours on the court's slip.
+	MatchedAt   *time.Time `json:"matchedAt"`
+	ConfirmedAt *time.Time `json:"confirmedAt"`
 }
 
 // Available tells whether our slip may be given out: the requisites
@@ -54,11 +56,11 @@ func (s RequisitesState) Available() bool {
 	return s.Status == RequisitesOK || s.Status == RequisitesCheckFailed && s.FailCount < requisitesMaxFails
 }
 
-const requisitesCols = `court, ours, seen, status, fail_count, checked_at, confirmed_at`
+const requisitesCols = `court, ours, seen, status, fail_count, checked_at, matched_at, confirmed_at`
 
 func scanRequisites(row pgx.Row) (RequisitesState, error) {
 	var st RequisitesState
-	err := row.Scan(&st.Court, &st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.ConfirmedAt)
+	err := row.Scan(&st.Court, &st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.MatchedAt, &st.ConfirmedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, ErrNotFound
 	}
@@ -89,10 +91,10 @@ func (s *Store) ListRequisites(ctx context.Context) ([]RequisitesState, error) {
 }
 
 // SaveRequisitesCheck stores the outcome of a check (seen, status, fail
-// count, time); our requisites are changed only by ConfirmRequisites.
+// count, times); our requisites are changed only by ConfirmRequisites.
 func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) error {
-	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5 WHERE court = $1`,
-		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt)
+	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5, matched_at = $6 WHERE court = $1`,
+		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -102,7 +104,7 @@ func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) err
 // ConfirmRequisites takes what was read from the court as ours: the slip
 // works again.
 func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID) (RequisitesState, error) {
-	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, confirmed_by = $2, confirmed_at = now()
+	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, matched_at = checked_at, confirmed_by = $2, confirmed_at = now()
 		WHERE court = $1 AND seen IS NOT NULL RETURNING `+requisitesCols, court, actor))
 	if errors.Is(err, ErrNotFound) {
 		if _, err := s.GetRequisites(ctx, court); err != nil {

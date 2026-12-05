@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -16,7 +17,7 @@ func restoreRequisites(t *testing.T, s *Store, court string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $2, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = $1`, court, before.Ours)
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $2, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = $1`, court, before.Ours)
 	})
 }
 
@@ -59,7 +60,8 @@ func TestConfirmRequisites(t *testing.T) {
 	}
 	seen := st.Ours
 	seen.OKTMO = "1"
-	st.Seen, st.Status = &seen, RequisitesMismatch
+	read := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &read
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,8 @@ func TestConfirmRequisites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ours.OKTMO != "1" || got.Status != RequisitesOK || got.FailCount != 0 || got.ConfirmedAt == nil {
+	// The accepted requisites are what the check read: they matched then.
+	if got.Ours.OKTMO != "1" || got.Status != RequisitesOK || got.FailCount != 0 || got.ConfirmedAt == nil || got.MatchedAt == nil || !got.MatchedAt.Equal(read) {
 		t.Fatalf("got %+v", got)
 	}
 	again, _ := s.GetRequisites(ctx, "mo")

@@ -52,6 +52,24 @@ func TestDutyRequisitesAvailable(t *testing.T) {
 	}
 }
 
+// A failed check (the slip still works) does not move the date the slip
+// shows: it says when the requisites last matched the court's.
+func TestDutyRequisitesShowTheLastMatch(t *testing.T) {
+	ts, s := newTestServer(t)
+	restoreMsk(t, s)
+	st, _ := s.Store.GetRequisites(context.Background(), "msk")
+	matched, failed := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC), time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	st.MatchedAt, st.CheckedAt, st.Status, st.FailCount = &matched, &failed, store.RequisitesCheckFailed, 1
+	if err := s.Store.SaveRequisitesCheck(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	var a requisitesAnswer
+	newClient(t, ts).do("GET", "/duty/requisites?court=msk", nil).JSON(t, &a)
+	if !a.Available || a.CheckedAt == nil || !a.CheckedAt.Equal(matched) {
+		t.Fatalf("got %+v", a)
+	}
+}
+
 func TestDutyRequisitesUnavailableGivesCourtLink(t *testing.T) {
 	ts, s := newTestServer(t)
 	restoreMsk(t, s)
