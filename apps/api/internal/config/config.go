@@ -17,12 +17,14 @@ type Config struct {
 	// Telegram alert group: new kinds of errors are posted there.
 	TelegramBotToken string
 	TelegramChatID   string
-	Addr             string
-	AppURL           string
-	DatabaseURL      string
-	TemplatesDir     string
-	KnowledgeDir     string
-	UploadsDir       string
+	// LawyerNotifyChatID: the lawyer's chat for «new request» notices (same bot).
+	LawyerNotifyChatID string
+	Addr               string
+	AppURL             string
+	DatabaseURL        string
+	TemplatesDir       string
+	KnowledgeDir       string
+	UploadsDir         string
 	// S3 bucket for article pictures; empty S3Endpoint keeps them in UploadsDir.
 	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
 	S3Insecure                                               bool
@@ -69,6 +71,7 @@ func Load() Config {
 		SentryEnvironment:   env("SENTRY_ENVIRONMENT", "production"),
 		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID:      os.Getenv("TELEGRAM_CHAT_ID"),
+		LawyerNotifyChatID:  os.Getenv("LAWYER_NOTIFY_CHAT_ID"),
 		AppURL:              appURL,
 		DatabaseURL:         env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
 		TemplatesDir:        env("TEMPLATES_DIR", "../../templates"),

@@ -48,6 +48,9 @@ type Server struct {
 	// servers use their own); mailWake wakes its senders for a new job.
 	mailQueue string
 	mailWake  chan struct{}
+	// LawyerNotify posts «new request» notices to the lawyer's Telegram chat
+	// (nil: LAWYER_NOTIFY_CHAT_ID not set, nothing is posted).
+	LawyerNotify func(string)
 }
 
 // Router builds the chi router with all routes.
@@ -136,6 +139,13 @@ func (s *Server) Router() http.Handler {
 			r.Get("/documents/{id}", s.getDocument)
 			r.Patch("/documents/{id}", s.updateDocument)
 			r.Get("/documents/{id}/export", s.exportDocument)
+			r.Post("/lawyer/requests/check", s.lawyerCheck)
+			r.Post("/lawyer/requests", s.lawyerCreate)
+			r.Get("/lawyer/requests", s.lawyerList)
+			r.Get("/lawyer/requests/open", s.lawyerOpenForDoc)
+			r.Get("/lawyer/requests/{id}", s.lawyerGet)
+			r.Post("/lawyer/requests/{id}/messages", s.lawyerMessage)
+			r.Delete("/lawyer/requests/{id}", s.lawyerDelete)
 		})
 
 		r.Route("/admin", func(r chi.Router) {
@@ -258,6 +268,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	s = &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	s.useMailQueue(defaultMailQueue)
+	s.LawyerNotify = errtrack.Telegram(cfg.TelegramBotToken, cfg.LawyerNotifyChatID, "", log)
 	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("article pictures storage: %w", err)
 	}

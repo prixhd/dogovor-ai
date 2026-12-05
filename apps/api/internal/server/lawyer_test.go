@@ -1,0 +1,271 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/dogovor-ai/api/internal/tmpl"
+)
+
+const lawyerSlug = "trudovoy-dogovor"
+
+// notes collects the texts the lawyer notifier would post to Telegram.
+type notes struct {
+	mu   sync.Mutex
+	list []string
+}
+
+func (n *notes) add(s string) { n.mu.Lock(); n.list = append(n.list, s); n.mu.Unlock() }
+func (n *notes) all() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string(nil), n.list...)
+}
+
+func lawyerServer(t *testing.T) (*client, *Server, *notes) {
+	c, s, n, _ := lawyerServerTS(t)
+	return c, s, n
+}
+
+func lawyerServerTS(t *testing.T) (*client, *Server, *notes, *httptest.Server) {
+	t.Helper()
+	n := &notes{}
+	ts, s := newTestServer(t, func(s *Server) { s.LawyerNotify = n.add })
+	c := newClient(t, ts)
+	c.register()
+	return c, s, n, ts
+}
+
+func mustUUID(t *testing.T, s string) uuid.UUID {
+	t.Helper()
+	id, err := uuid.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+type lawyerCreated struct {
+	Request struct {
+		ID       string `json:"id"`
+		Complete bool   `json:"complete"`
+		Status   string `json:"status"`
+	} `json:"request"`
+	Code    string `json:"code"`
+	ID      string `json:"id"`
+	Missing []struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	} `json:"missing"`
+}
+
+func TestLawyerCheckListsMissing(t *testing.T) {
+	c, s, _ := lawyerServer(t)
+	r := c.do("POST", "/lawyer/requests/check", map[string]any{"templateSlug": lawyerSlug, "data": map[string]any{}})
+	if r.Code != 200 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	var out lawyerCreated
+	r.JSON(t, &out)
+	tp, _ := s.Templates.Published().Get(lawyerSlug)
+	want := tmpl.MissingRequired(tp, tmpl.Data{})
+	if len(want) == 0 || len(out.Missing) != len(want) {
+		t.Fatalf("missing %+v, want %v", out.Missing, want)
+	}
+	for i, id := range want {
+		f, _ := tp.Field(id)
+		if out.Missing[i].ID != id || out.Missing[i].Label != f.Label {
+			t.Fatalf("missing[%d] = %+v, want %s %q", i, out.Missing[i], id, f.Label)
+		}
+	}
+}
+
+func TestLawyerCreateIncompleteNeedsPartial(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	body := map[string]any{"templateSlug": lawyerSlug, "data": map[string]any{}, "edits": map[string]any{}}
+	r := c.do("POST", "/lawyer/requests", body)
+	var out lawyerCreated
+	r.JSON(t, &out)
+	if r.Code != 422 || out.Code != "incomplete" || len(out.Missing) == 0 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	body["partial"] = true
+	r = c.do("POST", "/lawyer/requests", body)
+	out = lawyerCreated{}
+	r.JSON(t, &out)
+	if r.Code != 201 || out.Request.Complete || out.Request.Status != "new" {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+func TestLawyerCreateGuestUnauthorized(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "partial": true})
+	if r.Code != 401 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+func TestLawyerCreateOpenExists(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	var doc struct {
+		Document struct {
+			ID string `json:"id"`
+		} `json:"document"`
+	}
+	c.do("POST", "/documents", map[string]any{"templateSlug": lawyerSlug}).JSON(t, &doc)
+	body := map[string]any{"templateSlug": lawyerSlug, "documentId": doc.Document.ID, "partial": true}
+	var first, second lawyerCreated
+	r := c.do("POST", "/lawyer/requests", body)
+	r.JSON(t, &first)
+	if r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	r = c.do("POST", "/lawyer/requests", body)
+	r.JSON(t, &second)
+	if r.Code != 409 || second.Code != "open_exists" || second.ID != first.Request.ID {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	var open struct {
+		ID string `json:"id"`
+	}
+	r = c.do("GET", "/lawyer/requests/open?doc="+doc.Document.ID, nil)
+	r.JSON(t, &open)
+	if r.Code != 200 || open.ID != first.Request.ID {
+		t.Fatalf("open: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestLawyerCreateForeignDocument(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "documentId": "0190d0c0-0000-7000-8000-000000000000", "partial": true})
+	if r.Code != 400 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+func TestLawyerDailyLimit(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	body := map[string]any{"templateSlug": lawyerSlug, "partial": true}
+	var last lawyerCreated
+	for i := 0; i < 3; i++ {
+		r := c.do("POST", "/lawyer/requests", body)
+		if r.Code != 201 {
+			t.Fatalf("request %d: %d %s", i, r.Code, r.Body)
+		}
+		r.JSON(t, &last)
+	}
+	if r := c.do("POST", "/lawyer/requests", body); r.Code != 429 {
+		t.Fatalf("4th: %d %s", r.Code, r.Body)
+	}
+	for i := 0; i < 30; i++ {
+		if r := c.do("POST", "/lawyer/requests/"+last.Request.ID+"/messages", map[string]any{"text": "вопрос"}); r.Code != 201 {
+			t.Fatalf("message %d: %d %s", i, r.Code, r.Body)
+		}
+	}
+	if r := c.do("POST", "/lawyer/requests/"+last.Request.ID+"/messages", map[string]any{"text": "вопрос"}); r.Code != 429 {
+		t.Fatalf("31st: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestLawyerTelegramNoData(t *testing.T) {
+	c, s, n := lawyerServer(t)
+	var out lawyerCreated
+	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "data": map[string]any{"employer.name": "Иванов"}, "message": "Проверьте", "partial": true})
+	r.JSON(t, &out)
+	if r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	got := n.all()
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Новое обращение к юристу №") || strings.Contains(got[0], "Иванов") || strings.Contains(got[0], "Проверьте") {
+		t.Fatalf("notes %q", got)
+	}
+	// The request is already new: the user's next message posts nothing.
+	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "Ещё"})
+	if len(n.all()) != 1 {
+		t.Fatalf("notes %q", n.all())
+	}
+	// After an answer the user's message brings it back with one notice.
+	if _, err := s.Store.AddLawyerMessage(t.Context(), mustUUID(t, out.Request.ID), "staff", nil, "Ответ"); err != nil {
+		t.Fatal(err)
+	}
+	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "Спасибо, а ещё"})
+	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "И ещё"})
+	got = n.all()
+	if len(got) != 2 || !strings.HasPrefix(got[1], "Новое сообщение в обращении №") || strings.Contains(got[1], "Спасибо") {
+		t.Fatalf("notes %q", got)
+	}
+}
+
+func TestLawyerOtherUser404(t *testing.T) {
+	c, _, _, ts := lawyerServerTS(t)
+	var out lawyerCreated
+	c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "partial": true}).JSON(t, &out)
+	o := newClient(t, ts)
+	o.register()
+	id := out.Request.ID
+	for _, r := range []resp{
+		o.do("GET", "/lawyer/requests/"+id, nil),
+		o.do("POST", "/lawyer/requests/"+id+"/messages", map[string]any{"text": "x"}),
+		o.do("DELETE", "/lawyer/requests/"+id, nil),
+	} {
+		if r.Code != 404 {
+			t.Fatalf("%d %s", r.Code, r.Body)
+		}
+	}
+	if r := c.do("DELETE", "/lawyer/requests/"+id, nil); r.Code != 204 {
+		t.Fatalf("owner delete: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("GET", "/lawyer/requests/"+id, nil); r.Code != 404 {
+		t.Fatalf("after delete: %d", r.Code)
+	}
+}
+
+func TestLawyerListAndThread(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	var out lawyerCreated
+	c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "message": "Вопрос", "partial": true}).JSON(t, &out)
+	var list struct {
+		Requests []struct {
+			ID   string          `json:"id"`
+			Data json.RawMessage `json:"data"`
+		} `json:"requests"`
+	}
+	c.do("GET", "/lawyer/requests", nil).JSON(t, &list)
+	if len(list.Requests) != 1 || list.Requests[0].ID != out.Request.ID || list.Requests[0].Data != nil {
+		t.Fatalf("list %+v", list)
+	}
+	var th struct {
+		Messages []struct {
+			Author, Text string
+		} `json:"messages"`
+	}
+	c.do("GET", "/lawyer/requests/"+out.Request.ID, nil).JSON(t, &th)
+	if len(th.Messages) != 1 || th.Messages[0].Text != "Вопрос" || th.Messages[0].Author != "user" {
+		t.Fatalf("thread %+v", th)
+	}
+	if r := c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": " \t "}); r.Code != 400 {
+		t.Fatalf("blank: %d", r.Code)
+	}
+}
+
+func TestCleanMessage(t *testing.T) {
+	if got, err := cleanMessage("  \x00привет\n "); err != nil || got != "привет" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, err := cleanMessage("строка 1\nстрока 2"); err != nil || got != "строка 1\nстрока 2" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := cleanMessage(" \t "); err == nil {
+		t.Fatal("blank accepted")
+	}
+	if _, err := cleanMessage(strings.Repeat("я", 2001)); err == nil {
+		t.Fatal("too long accepted")
+	}
+}
