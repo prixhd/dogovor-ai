@@ -20,7 +20,8 @@ async function staff(browser: Browser, email: string, role: string): Promise<Pag
 test("templates: lawyer copies and reviews, admin publishes to the catalog", async ({ browser }) => {
   const lawyer = await staff(browser, `e2e-lawyer-${stamp}@example.test`, "lawyer");
   await lawyer.getByRole("link", { name: "Админка" }).click();
-  await expect(lawyer).toHaveURL(/\/admin\/templates$/);
+  // The first visit after a dev server restart compiles the admin pages.
+  await expect(lawyer).toHaveURL(/\/admin\/templates$/, { timeout: 30_000 });
 
   // Copy the loan template under a new slug.
   await lawyer.getByRole("button", { name: "Дублировать zaym", exact: true }).click();
