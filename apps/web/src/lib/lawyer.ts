@@ -79,8 +79,13 @@ export const sendMessage = (id: string, text: string) => api<{ message: LawyerMe
 export const listRequests = () => api<{ requests: LawyerRequest[] }>("/lawyer/requests").then((r) => r.requests);
 export const deleteRequest = (id: string) => api<void>(`/lawyer/requests/${id}`, { method: "DELETE" });
 
-export const adminList = (status?: LawyerStatus) =>
-  api<{ requests: LawyerRequest[] }>(`/admin/lawyer-requests${status ? `?status=${status}` : ""}`).then((r) => r.requests);
+export const adminList = (status?: LawyerStatus, topic?: "lawyer" | "support") => {
+  const q = new URLSearchParams();
+  if (status) q.set("status", status);
+  if (topic) q.set("topic", topic);
+  const qs = q.toString();
+  return api<{ requests: LawyerRequest[] }>(`/admin/lawyer-requests${qs ? `?${qs}` : ""}`).then((r) => r.requests);
+};
 export const adminGet = (id: string) =>
   api<{ request: LawyerRequest; messages: LawyerMessage[]; document: RenderedDoc | null }>(`/admin/lawyer-requests/${id}`);
 export const adminReply = (id: string, text: string) => api<{ message: LawyerMessage }>(`/admin/lawyer-requests/${id}/messages`, { method: "POST", json: { text } });

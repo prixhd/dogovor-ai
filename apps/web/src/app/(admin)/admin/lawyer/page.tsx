@@ -8,8 +8,10 @@ import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { adminList, statusLabels, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
+import { categoryLabel } from "@/lib/support";
 
 const filters: [LawyerStatus | "", string][] = [["new", "Новые"], ["answered", "Отвечены"], ["closed", "Закрытые"], ["", "Все"]];
+const topics: ["lawyer" | "support" | "", string][] = [["lawyer", "Юрист"], ["support", "Сайт"], ["", "Все"]];
 const tones: Record<LawyerStatus, "amber" | "green" | "gray"> = { new: "amber", answered: "green", closed: "gray" };
 const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -25,12 +27,13 @@ export default function AdminLawyerPage() {
 function Requests() {
   const toast = useToast();
   const [status, setStatus] = useState<LawyerStatus | "">("new");
+  const [topic, setTopic] = useState<"lawyer" | "support" | "">("");
   const [list, setList] = useState<LawyerRequest[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setList(null);
-    adminList(status || undefined)
+    adminList(status || undefined, topic || undefined)
       .then((l) => !cancelled && setList(l))
       .catch((e) => {
         if (cancelled) return;
@@ -40,12 +43,19 @@ function Requests() {
     return () => {
       cancelled = true;
     };
-  }, [status, toast]);
+  }, [status, topic, toast]);
 
   return (
     <>
       <AdminPageHead title="Обращения к юристу" crumb="Обращения" />
       <div className="flex flex-col gap-4 p-5 sm:p-8">
+        <div role="group" aria-label="Тема" className="flex flex-wrap gap-2">
+          {topics.map(([v, l]) => (
+            <button key={l} type="button" aria-pressed={topic === v} onClick={() => setTopic(v)} className={cn("h-9 rounded-full border border-line px-4 text-sm", topic === v ? "bg-text text-bg" : "bg-surface hover:bg-surface-2")}>
+              {l}
+            </button>
+          ))}
+        </div>
         <div role="group" aria-label="Статус" className="flex flex-wrap gap-2">
           {filters.map(([v, l]) => (
             <button key={l} type="button" aria-pressed={status === v} onClick={() => setStatus(v)} className={cn("h-9 rounded-full border border-line px-4 text-sm", status === v ? "bg-text text-bg" : "bg-surface hover:bg-surface-2")}>
@@ -62,6 +72,7 @@ function Requests() {
                 <span className="font-semibold">{r.title}</span>
                 <span className="text-caption text-text-2">№{r.id.slice(0, 8)} · {when(r.updatedAt)}</span>
                 <Tag tone={tones[r.status]}>{statusLabels[r.status]}</Tag>
+                <Tag tone="gray">{r.topic === "support" ? "Сайт" : "Юрист"} · {categoryLabel(r.topic, r.category)}</Tag>
                 {r.unread > 0 && <Tag tone="amber">Новых сообщений: {r.unread}</Tag>}
                 {!r.complete && <Tag tone="gray">Заполнен не полностью</Tag>}
               </Link>

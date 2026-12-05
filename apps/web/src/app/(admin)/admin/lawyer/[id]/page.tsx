@@ -9,6 +9,7 @@ import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { adminGet, adminReply, adminSetStatus, statusLabels, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
+import { categoryLabel } from "@/lib/support";
 import type { RenderedDoc } from "@/lib/template";
 
 const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -78,11 +79,19 @@ function RequestCard({ id }: { id: string }) {
       <div className="grid gap-6 p-5 sm:p-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section aria-label="Документ" className="flex min-w-0 flex-col gap-3">
           {!req.complete && <p className="rounded-2xl bg-tag-amber px-4 py-2 text-caption text-tag-amber-fg">Отправлено с незаполненными полями</p>}
-          {doc ? <DocSheet doc={doc} /> : <p className="text-text-2">Версия шаблона больше недоступна: документ не отрисовать.</p>}
+          {req.guestEmail && <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm">Почта для ответа: {req.guestEmail}</p>}
+          {doc ? (
+            <DocSheet doc={doc} />
+          ) : !req.templateSlug ? (
+            <p className="text-text-2">Документ не прикреплён.</p>
+          ) : (
+            <p className="text-text-2">Версия шаблона больше недоступна: документ не отрисовать.</p>
+          )}
         </section>
         <section aria-label="Переписка" className="flex flex-col gap-3 self-start rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-center gap-2">
             <Tag tone={req.status === "new" ? "amber" : req.status === "answered" ? "green" : "gray"}>{statusLabels[req.status]}</Tag>
+            <Tag tone="gray">{req.topic === "support" ? "Сайт" : "Юрист"} · {categoryLabel(req.topic, req.category)}</Tag>
             <span className="text-caption text-text-2">№{req.id.slice(0, 8)}</span>
           </div>
           <div data-testid="admin-thread" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
@@ -98,7 +107,7 @@ function RequestCard({ id }: { id: string }) {
             Ответ юриста
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 2000))} rows={4} className="resize-y rounded-xl border border-line bg-bg px-3 py-2 outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10" />
           </label>
-          <p className="text-caption text-text-2">Человеку придёт письмо «Юрист ответил» со ссылкой, без текста ответа.</p>
+          <p className="text-caption text-text-2">{req.guestEmail ? "Ответ придёт гостю на почту целиком." : "Человеку придёт письмо «Юрист ответил» со ссылкой, без текста ответа."}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={reply} loading={busy} disabled={!text.trim()}>Ответить</Button>
             {req.status !== "closed" ? (

@@ -130,3 +130,35 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
   await admin.getByRole("button", { name: "Закрыть обращение" }).click();
   await expect(admin.getByText("Закрыто")).toBeVisible();
 });
+
+test("help requests: an admin filters site requests and answers a guest", async ({ browser, page }) => {
+  test.skip(!(await lawyerSet(page)), "no help requests on this server");
+  const stamp = Date.now();
+  const guestEmail = `e2e-guest-${stamp}@example.test`;
+  await page.goto("/");
+  const created = await page.request.post("/api/support/requests", {
+    data: { topic: "support", category: "login", message: "Не приходит письмо для входа", email: guestEmail },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(created.status()).toBe(201);
+
+  const admin = await newReadyPage(browser);
+  const adminEmail = `e2e-help-a-${stamp}@example.test`;
+  await admin.goto("/register");
+  await signUp(admin, adminEmail, "e2e-lawyer-password");
+  await expect(admin).toHaveURL(/\/account/);
+  execFileSync("go", ["run", "./cmd/admin", "-email", adminEmail, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await admin.goto("/admin");
+  await enrollMfa(admin);
+
+  await admin.goto("/admin/lawyer");
+  await admin.getByRole("group", { name: "Тема" }).getByRole("button", { name: "Сайт" }).click();
+  const item = admin.getByRole("link", { name: /Поддержка: Не могу войти/ }).first();
+  await expect(item).toContainText("Не могу войти");
+  await item.click();
+  await expect(admin.getByText(`Почта для ответа: ${guestEmail}`)).toBeVisible();
+  await expect(admin.getByText("Документ не прикреплён")).toBeVisible();
+  await admin.getByLabel("Ответ юриста").fill("Проверьте папку «Спам»");
+  await admin.getByRole("button", { name: "Ответить" }).click();
+  await expect(admin.getByTestId("admin-thread")).toContainText("Проверьте папку «Спам»");
+});
