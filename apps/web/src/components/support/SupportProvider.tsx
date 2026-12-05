@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { LifeBuoy } from "lucide-react";
 import type { Contact } from "@/lib/siteInfo";
 import type { Topic } from "@/lib/support";
@@ -24,9 +24,18 @@ export function SupportProvider({ enabled, contacts, children }: { enabled: bool
   const [start, setStart] = useState<OpenOptions | null>(null);
   const [session, setSession] = useState(0);
   const [hidden, setHidden] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const floating = useRef<HTMLButtonElement>(null);
   const open = useCallback((o: OpenOptions = {}) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setStart(o);
     setSession((n) => n + 1); // a fresh widget for every opening
+  }, []);
+  // Back to the button that opened the widget (the floating one if that is gone).
+  const close = useCallback(() => {
+    const back = opener.current;
+    setStart(null);
+    requestAnimationFrame(() => (back?.isConnected ? back : floating.current)?.focus());
   }, []);
   const value = useMemo(() => ({ enabled, open, setHidden }), [enabled, open]);
   return (
@@ -34,9 +43,10 @@ export function SupportProvider({ enabled, contacts, children }: { enabled: bool
       {children}
       {enabled && !hidden && (
         start ? (
-          <SupportWidget key={session} start={start} contacts={contacts} onClose={() => setStart(null)} />
+          <SupportWidget key={session} start={start} contacts={contacts} onClose={close} />
         ) : (
           <button
+            ref={floating}
             type="button"
             onClick={() => open()}
             className="fixed bottom-4 right-4 z-50 flex h-12 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-lift hover:bg-accent-hover transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 print:hidden"

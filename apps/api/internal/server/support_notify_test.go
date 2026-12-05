@@ -22,7 +22,7 @@ func guestRequest(t *testing.T, s *Server, msg string) uuid.UUID {
 func TestNotifyStaffTextHasNoData(t *testing.T) {
 	n := &notes{}
 	ts, s := newTestServer(t, func(s *Server) {
-		s.Cfg.SupportNotifyChatID = "-100"
+		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
 		s.NotifySupport = func(text string, _ func()) { n.add(text) }
 	})
 	_ = ts
@@ -39,7 +39,7 @@ func TestNotifyStaffTextHasNoData(t *testing.T) {
 
 func TestNotifyStaffFallsBackToMail(t *testing.T) {
 	ts, s := newTestServer(t, func(s *Server) {
-		s.Cfg.SupportNotifyChatID = "-100"
+		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
 		s.Cfg.SupportNotifyEmail = "staff@example.test"
 		s.NotifySupport = func(_ string, onFail func()) { onFail() }
 	})
@@ -75,5 +75,44 @@ func TestStaffNoticeMail(t *testing.T) {
 	s.Cfg.SupportNotifyEmail = "staff@example.test"
 	if !s.supportEnabled() {
 		t.Fatal("email alone enables requests")
+	}
+}
+
+// Two quick replies to a guest: each email carries its own reply.
+func TestGuestReplyMailUsesItsMessage(t *testing.T) {
+	_, s := newTestServer(t)
+	id := guestRequest(t, s, "вопрос гостя")
+	first, err := s.Store.AddStaffMessage(context.Background(), id, nil, "Первый ответ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.AddStaffMessage(context.Background(), id, nil, "Второй ответ"); err != nil {
+		t.Fatal(err)
+	}
+	m, ok, err := s.buildMail(context.Background(), store.MailJob{Kind: store.MailSupportReply, RequestID: &id, MessageID: &first})
+	if err != nil || !ok || m.To != "guest@example.test" || !strings.Contains(m.Text, "Первый ответ") || strings.Contains(m.Text, "Второй") {
+		t.Fatalf("ok=%v err=%v %+v", ok, err, m)
+	}
+}
+
+// Requests are on only when a notice can really reach someone.
+func TestSupportEnabledNeedsAWorkingChannel(t *testing.T) {
+	_, s := newTestServer(t)
+	s.Cfg.SupportNotifyChatID = "-100"
+	if s.supportEnabled() {
+		t.Fatal("a chat without the bot token notifies nobody")
+	}
+	s.Cfg.TelegramBotToken = "1:T"
+	if !s.supportEnabled() {
+		t.Fatal("bot and chat")
+	}
+	s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "", ""
+	s.Cfg.SupportNotifyEmail = "staff@example.test"
+	if !s.supportEnabled() {
+		t.Fatal("email with a mailer")
+	}
+	s.Mailer = nil
+	if s.supportEnabled() {
+		t.Fatal("email without a mailer notifies nobody")
 	}
 }

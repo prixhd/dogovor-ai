@@ -92,13 +92,14 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	staff := sessionFrom(r).User.ID
-	if _, err := s.Store.AddLawyerMessage(ctx, id, "staff", &staff, text); s.storeErr(w, err, "Обращение удалено") {
+	msgID, err := s.Store.AddStaffMessage(ctx, id, &staff, text)
+	if s.storeErr(w, err, "Обращение удалено") {
 		return
 	}
 	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
 	if req.UserID != nil {
 		s.enqueueMail(ctx, store.MailLawyerReply, req.UserID)
-	} else if err := s.Store.EnqueueRequestMail(context.WithoutCancel(ctx), s.mailQueue, store.MailSupportReply, id); err != nil {
+	} else if err := s.Store.EnqueueReplyMail(context.WithoutCancel(ctx), s.mailQueue, id, msgID); err != nil {
 		s.Log.Error("guest reply not queued", "err", err)
 	} else {
 		s.wakeMail()

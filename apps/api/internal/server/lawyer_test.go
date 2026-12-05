@@ -36,7 +36,7 @@ func lawyerServerTS(t *testing.T) (*client, *Server, *notes, *httptest.Server) {
 	t.Helper()
 	n := &notes{}
 	ts, s := newTestServer(t, func(s *Server) {
-		s.Cfg.SupportNotifyChatID = "-100"
+		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
 		s.NotifyLawyer = func(text string, _ func()) { n.add(text) }
 	})
 	c := newClient(t, ts)

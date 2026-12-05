@@ -28,9 +28,13 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
 
   const step = widgetStep({ topic, category, signedIn: !!user, requestId, sentTo });
+  // The clicked step button leaves the page: keep the focus in the widget so
+  // the keyboard (and Escape) still works.
+  useEffect(() => {
+    box.current?.focus();
+  }, [step]);
 
   const back = () => {
     setError("");

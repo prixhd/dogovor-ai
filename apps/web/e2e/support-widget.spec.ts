@@ -85,3 +85,17 @@ test("no links to Telegram, phone or mail anywhere on the site", async ({ page }
     await expect(page.locator('a[href^="https://t.me"], a[href^="tg:"], a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0);
   }
 });
+
+test("help widget: the keyboard keeps working between steps", async ({ page }) => {
+  test.skip(!(await supportOn(page)), "requests are off on this server");
+  await page.goto("/");
+  await openHelp(page);
+  await widget(page).getByRole("button", { name: "Проблема с сайтом" }).click();
+  await expect(widget(page)).toContainText("Что случилось?");
+  // Focus stays in the widget after a step, so Escape still closes it…
+  expect(await widget(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(widget(page)).toHaveCount(0);
+  // …and goes back to the button that opened it.
+  await expect(page.getByRole("button", { name: "Помощь", exact: true })).toBeFocused();
+});

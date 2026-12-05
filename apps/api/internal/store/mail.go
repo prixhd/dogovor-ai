@@ -28,6 +28,8 @@ type MailJob struct {
 	UserID *uuid.UUID
 	// RequestID: the help request a support_reply or staff_notice is about.
 	RequestID *uuid.UUID
+	// MessageID: the staff message a support_reply carries.
+	MessageID *int64
 	Attempts  int
 }
 
@@ -44,6 +46,13 @@ func (s *Store) EnqueueRequestMail(ctx context.Context, queue, kind string, requ
 	return err
 }
 
+// EnqueueReplyMail queues the reply to a guest: the request and the exact
+// staff message (no address, no text).
+func (s *Store) EnqueueReplyMail(ctx context.Context, queue string, requestID uuid.UUID, msgID int64) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, request_id, message_id) VALUES ($1, $2, $3, $4)`, queue, MailSupportReply, requestID, msgID)
+	return err
+}
+
 // ClaimMail leases the oldest due job of a queue for lease and counts the
 // attempt. SKIP LOCKED lets several senders (and instances) claim at once
 // without waiting on or getting the same row; the lease, not a transaction,
@@ -55,7 +64,7 @@ func (s *Store) ClaimMail(ctx context.Context, queue string, lease time.Duration
 		WHERE id = (SELECT id FROM mail_jobs
 			WHERE queue = $1 AND failed_at IS NULL AND run_at <= now() AND (locked_until IS NULL OR locked_until < now())
 			ORDER BY run_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
-		RETURNING id, kind, user_id, request_id, attempts`, queue, lease.Milliseconds()).Scan(&j.ID, &j.Kind, &j.UserID, &j.RequestID, &j.Attempts)
+		RETURNING id, kind, user_id, request_id, message_id, attempts`, queue, lease.Milliseconds()).Scan(&j.ID, &j.Kind, &j.UserID, &j.RequestID, &j.MessageID, &j.Attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, ErrNotFound
 	}

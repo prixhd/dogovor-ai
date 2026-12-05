@@ -182,13 +182,13 @@ func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (Lawy
 	return r, err
 }
 
-// LastStaffMessage returns the latest staff message of a request (the reply
-// a guest gets by email).
-func (s *Store) LastStaffMessage(ctx context.Context, requestID uuid.UUID) (string, error) {
+// StaffMessage returns one staff message of a request (the reply a guest
+// gets by email); ErrNotFound if it is not a staff message of that request.
+func (s *Store) StaffMessage(ctx context.Context, requestID uuid.UUID, msgID int64) (string, error) {
 	var owner *uuid.UUID
 	var enc []byte
 	err := s.DB.QueryRow(ctx, `SELECT r.user_id, m.text_enc FROM lawyer_messages m JOIN lawyer_requests r ON r.id = m.request_id
-		WHERE m.request_id = $1 AND m.author = 'staff' ORDER BY m.id DESC LIMIT 1`, requestID).Scan(&owner, &enc)
+		WHERE m.request_id = $1 AND m.id = $2 AND m.author = 'staff'`, requestID, msgID).Scan(&owner, &enc)
 	if err != nil {
 		return "", notFound(err)
 	}
@@ -290,13 +290,26 @@ func (s *Store) AdminGetLawyerRequest(ctx context.Context, id uuid.UUID) (Lawyer
 // AddLawyerMessage adds a message: a user's sets the status to new, a staff
 // member's to answered. It returns the status before the change.
 func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text string) (string, error) {
+	prev, _, err := s.addLawyerMessage(ctx, requestID, author, staffID, text)
+	return prev, err
+}
+
+// AddStaffMessage adds a staff reply and returns its id (the guest's reply
+// email names it).
+func (s *Store) AddStaffMessage(ctx context.Context, requestID uuid.UUID, staffID *uuid.UUID, text string) (int64, error) {
+	_, id, err := s.addLawyerMessage(ctx, requestID, "staff", staffID, text)
+	return id, err
+}
+
+func (s *Store) addLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text string) (string, int64, error) {
 	status := LawyerNew
 	if author == "staff" {
 		status = LawyerAnswered
 	} else if author != "user" {
-		return "", errors.New("store: unknown message author")
+		return "", 0, errors.New("store: unknown message author")
 	}
 	var prev string
+	var msgID int64
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var owner *uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT user_id, status FROM lawyer_requests WHERE id = $1 FOR UPDATE`, requestID).Scan(&owner, &prev); err != nil {
@@ -306,13 +319,13 @@ func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, autho
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, staff_id, text_enc) VALUES ($1, $2, $3, $4)`, requestID, author, staffID, enc); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO lawyer_messages (request_id, author, staff_id, text_enc) VALUES ($1, $2, $3, $4) RETURNING id`, requestID, author, staffID, enc).Scan(&msgID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, setLawyerStatusSQL, requestID, status)
 		return err
 	})
-	return prev, err
+	return prev, msgID, err
 }
 
 // DeleteLawyerRequest removes the owner's request with its messages.

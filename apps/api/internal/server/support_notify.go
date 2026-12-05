@@ -9,10 +9,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// supportEnabled: help requests are accepted only when someone gets them
-// (the Telegram group or the fallback address is set).
+// supportEnabled: help requests are accepted only when someone gets them:
+// the bot and its group are set, or the fallback address and a mailer are.
 func (s *Server) supportEnabled() bool {
-	return s.Cfg.SupportNotifyChatID != "" || s.Cfg.SupportNotifyEmail != ""
+	telegram := s.Cfg.TelegramBotToken != "" && s.Cfg.SupportNotifyChatID != ""
+	email := s.Cfg.SupportNotifyEmail != "" && s.Mailer != nil
+	return telegram || email
 }
 
 // staffNoticeText is the whole notice: the request number and the admin
@@ -68,10 +70,10 @@ func (s *Server) requestMail(ctx context.Context, j store.MailJob) (mail.Message
 		}
 		return mail.Message{To: s.Cfg.SupportNotifyEmail, Subject: "Новое обращение №" + lawyerNo(req.ID), Text: s.staffNoticeText(req.Topic, req.ID, true) + "\n"}, true, nil
 	case store.MailSupportReply:
-		if req.GuestEmail == "" {
+		if req.GuestEmail == "" || j.MessageID == nil {
 			return mail.Message{}, false, nil
 		}
-		reply, err := s.Store.LastStaffMessage(ctx, req.ID)
+		reply, err := s.Store.StaffMessage(ctx, req.ID, *j.MessageID)
 		if errors.Is(err, store.ErrNotFound) {
 			return mail.Message{}, false, nil
 		} else if err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -301,17 +302,27 @@ func TestAdminListByTopic(t *testing.T) {
 	}
 }
 
-func TestLastStaffMessage(t *testing.T) {
+// Each reply to a guest is mailed as written: the job names the message.
+func TestStaffMessageByID(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	u := newUser(t, s)
-	r, _ := s.CreateSupportRequest(ctx, SupportInput{Owner: &u.ID, Topic: TopicSupport, Category: "other", Title: "П", Message: "первый вопрос"})
-	for _, m := range []string{"ответ 1", "ответ 2"} {
-		if _, err := s.AddLawyerMessage(ctx, r.ID, "staff", nil, m); err != nil {
-			t.Fatal(err)
-		}
+	r, _ := s.CreateSupportRequest(ctx, SupportInput{GuestEmail: "g@b.test", Topic: TopicSupport, Category: "other", Title: "П", Message: "вопрос гостя"})
+	first, err := s.AddStaffMessage(ctx, r.ID, nil, "ответ 1")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, err := s.LastStaffMessage(ctx, r.ID); err != nil || got != "ответ 2" {
+	if _, err := s.AddStaffMessage(ctx, r.ID, nil, "ответ 2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.StaffMessage(ctx, r.ID, first); err != nil || got != "ответ 1" {
 		t.Fatalf("%q %v", got, err)
 	}
+	if err := s.EnqueueReplyMail(ctx, "reply-test", r.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	j, err := s.ClaimMail(ctx, "reply-test", time.Minute)
+	if err != nil || j.Kind != MailSupportReply || j.MessageID == nil || *j.MessageID != first {
+		t.Fatalf("%+v %v", j, err)
+	}
+	_ = s.FinishMail(ctx, j.ID)
 }
