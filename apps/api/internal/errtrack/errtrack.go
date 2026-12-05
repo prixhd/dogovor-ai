@@ -468,3 +468,41 @@ func Telegram(token, chatID, base string, log *slog.Logger) func(string) {
 		}()
 	}
 }
+
+// TelegramThread is Telegram for a topic of a forum group: the notice goes to
+// threadID (empty: the group itself), and onFail runs once if it was not
+// delivered (request error or a non-200 answer), so the caller can use
+// another channel. Nil when the bot or the chat is not set.
+func TelegramThread(token, chatID, threadID, base string, log *slog.Logger) func(text string, onFail func()) {
+	if token == "" || chatID == "" {
+		return nil
+	}
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	endpoint := base + "/bot" + token + "/sendMessage"
+	return func(text string, onFail func()) {
+		go func() {
+			form := url.Values{"chat_id": {chatID}, "text": {text}}
+			if threadID != "" {
+				form.Set("message_thread_id", threadID)
+			}
+			resp, err := client.PostForm(endpoint, form)
+			if err == nil {
+				_ = resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					return
+				}
+				if log != nil {
+					log.Warn("telegram notice not sent", "status", resp.StatusCode)
+				}
+			} else if log != nil {
+				log.Warn("telegram notice not sent: request failed")
+			}
+			if onFail != nil {
+				onFail()
+			}
+		}()
+	}
+}

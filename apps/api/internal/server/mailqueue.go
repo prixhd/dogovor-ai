@@ -59,7 +59,12 @@ func (s *Server) enqueueMail(ctx context.Context, kind string, userID *uuid.UUID
 		s.Log.Error("email not queued", "kind", kind, "err", err)
 		return
 	}
-	select { // wake one idle sender here; other instances poll
+	s.wakeMail()
+}
+
+// wakeMail wakes one idle sender here; other instances poll.
+func (s *Server) wakeMail() {
+	select {
 	case s.mailWake <- struct{}{}:
 	default:
 	}
@@ -146,6 +151,9 @@ func (s *Server) saveResult(ctx context.Context, j store.MailJob, err error) {
 // buildMail makes the message for a job from the user's current record;
 // ok is false when the email is not needed any more.
 func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, bool, error) {
+	if j.RequestID != nil {
+		return s.requestMail(ctx, j)
+	}
 	if j.UserID == nil {
 		return mail.Message{}, false, nil // reset for an unknown address
 	}

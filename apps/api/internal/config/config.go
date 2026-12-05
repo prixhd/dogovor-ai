@@ -17,14 +17,19 @@ type Config struct {
 	// Telegram alert group: new kinds of errors are posted there.
 	TelegramBotToken string
 	TelegramChatID   string
-	// LawyerNotifyChatID: the lawyer's chat for «new request» notices (same bot).
-	LawyerNotifyChatID string
-	Addr               string
-	AppURL             string
-	DatabaseURL        string
-	TemplatesDir       string
-	KnowledgeDir       string
-	UploadsDir         string
+	// Help widget notices (same bot): a forum group and the topics for lawyer
+	// and site requests; SupportNotifyEmail is the fallback address. Requests
+	// are accepted only when the group or the address is set.
+	SupportNotifyChatID       string
+	SupportNotifyLawyerThread string
+	SupportNotifySiteThread   string
+	SupportNotifyEmail        string
+	Addr                      string
+	AppURL                    string
+	DatabaseURL               string
+	TemplatesDir              string
+	KnowledgeDir              string
+	UploadsDir                string
 	// S3 bucket for article pictures; empty S3Endpoint keeps them in UploadsDir.
 	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
 	S3Insecure                                               bool
@@ -66,50 +71,53 @@ type Config struct {
 func Load() Config {
 	appURL := env("APP_URL", "http://localhost:3000")
 	return Config{
-		Addr:                env("API_ADDR", ":8080"),
-		SentryDSN:           os.Getenv("SENTRY_DSN"),
-		SentryEnvironment:   env("SENTRY_ENVIRONMENT", "production"),
-		TelegramBotToken:    os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramChatID:      os.Getenv("TELEGRAM_CHAT_ID"),
-		LawyerNotifyChatID:  os.Getenv("LAWYER_NOTIFY_CHAT_ID"),
-		AppURL:              appURL,
-		DatabaseURL:         env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
-		TemplatesDir:        env("TEMPLATES_DIR", "../../templates"),
-		KnowledgeDir:        env("KNOWLEDGE_DIR", "../../knowledge"),
-		UploadsDir:          env("UPLOADS_DIR", "../../uploads"),
-		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
-		S3Bucket:            os.Getenv("S3_BUCKET"),
-		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
-		S3Region:            os.Getenv("S3_REGION"),
-		S3Insecure:          os.Getenv("S3_INSECURE") == "1",
-		CookieSecure:        envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
-		TrustProxy:          envBool("TRUST_PROXY", true),
-		ProxyHops:           proxyHops(),
-		LLMProvider:         env("LLM_PROVIDER", "stub"),
-		GigaChatAuthKey:     os.Getenv("GIGACHAT_AUTH_KEY"),
-		GigaChatScope:       env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
-		GigaChatURL:         env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
-		OpenRouterKey:       os.Getenv("OPENROUTER_API_KEY"),
-		OpenRouterModel:     os.Getenv("OPENROUTER_MODEL"),
-		YandexClientID:      os.Getenv("YANDEX_CLIENT_ID"),
-		YandexClientSecret:  os.Getenv("YANDEX_CLIENT_SECRET"),
-		MFAKey:              os.Getenv("MFA_KEY"),
-		DataKey:             os.Getenv("DATA_KEY"),
-		AIPriceRubPer1K:     envFloat("AI_PRICE_RUB_PER_1K_TOKENS", 0),
-		AIMonthlyBudgetRub:  envInt("AI_MONTHLY_BUDGET_RUB", 0),
-		AIMonthlyTokenLimit: int64(envInt("AI_MONTHLY_TOKEN_LIMIT", 0)),
-		SMTPHost:            env("SMTP_HOST", ""),
-		SMTPPort:            env("SMTP_PORT", "587"),
-		SMTPUser:            os.Getenv("SMTP_USER"),
-		SMTPPassword:        os.Getenv("SMTP_PASSWORD"),
-		SMTPFrom:            env("SMTP_FROM", ""),
-		SMTPTLS:             env("SMTP_TLS", "starttls"),
-		AIGuestLimit:        envInt("AI_DAILY_GUEST_LIMIT", 5),
-		AIUserLimit:         envInt("AI_DAILY_USER_LIMIT", 30),
-		AIGlobalLimit:       envInt("AI_DAILY_GLOBAL_LIMIT", 500),
-		RegisterPerHour:     envInt("AUTH_REGISTER_PER_HOUR", 10),
-		PDFConcurrency:      envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),
+		Addr:                      env("API_ADDR", ":8080"),
+		SentryDSN:                 os.Getenv("SENTRY_DSN"),
+		SentryEnvironment:         env("SENTRY_ENVIRONMENT", "production"),
+		TelegramBotToken:          os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramChatID:            os.Getenv("TELEGRAM_CHAT_ID"),
+		SupportNotifyChatID:       os.Getenv("SUPPORT_NOTIFY_CHAT_ID"),
+		SupportNotifyLawyerThread: os.Getenv("SUPPORT_NOTIFY_LAWYER_THREAD"),
+		SupportNotifySiteThread:   os.Getenv("SUPPORT_NOTIFY_SITE_THREAD"),
+		SupportNotifyEmail:        strings.TrimSpace(os.Getenv("SUPPORT_NOTIFY_EMAIL")),
+		AppURL:                    appURL,
+		DatabaseURL:               env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
+		TemplatesDir:              env("TEMPLATES_DIR", "../../templates"),
+		KnowledgeDir:              env("KNOWLEDGE_DIR", "../../knowledge"),
+		UploadsDir:                env("UPLOADS_DIR", "../../uploads"),
+		S3Endpoint:                os.Getenv("S3_ENDPOINT"),
+		S3Bucket:                  os.Getenv("S3_BUCKET"),
+		S3AccessKey:               os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:               os.Getenv("S3_SECRET_KEY"),
+		S3Region:                  os.Getenv("S3_REGION"),
+		S3Insecure:                os.Getenv("S3_INSECURE") == "1",
+		CookieSecure:              envBool("COOKIE_SECURE", strings.HasPrefix(appURL, "https://")),
+		TrustProxy:                envBool("TRUST_PROXY", true),
+		ProxyHops:                 proxyHops(),
+		LLMProvider:               env("LLM_PROVIDER", "stub"),
+		GigaChatAuthKey:           os.Getenv("GIGACHAT_AUTH_KEY"),
+		GigaChatScope:             env("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
+		GigaChatURL:               env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
+		OpenRouterKey:             os.Getenv("OPENROUTER_API_KEY"),
+		OpenRouterModel:           os.Getenv("OPENROUTER_MODEL"),
+		YandexClientID:            os.Getenv("YANDEX_CLIENT_ID"),
+		YandexClientSecret:        os.Getenv("YANDEX_CLIENT_SECRET"),
+		MFAKey:                    os.Getenv("MFA_KEY"),
+		DataKey:                   os.Getenv("DATA_KEY"),
+		AIPriceRubPer1K:           envFloat("AI_PRICE_RUB_PER_1K_TOKENS", 0),
+		AIMonthlyBudgetRub:        envInt("AI_MONTHLY_BUDGET_RUB", 0),
+		AIMonthlyTokenLimit:       int64(envInt("AI_MONTHLY_TOKEN_LIMIT", 0)),
+		SMTPHost:                  env("SMTP_HOST", ""),
+		SMTPPort:                  env("SMTP_PORT", "587"),
+		SMTPUser:                  os.Getenv("SMTP_USER"),
+		SMTPPassword:              os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:                  env("SMTP_FROM", ""),
+		SMTPTLS:                   env("SMTP_TLS", "starttls"),
+		AIGuestLimit:              envInt("AI_DAILY_GUEST_LIMIT", 5),
+		AIUserLimit:               envInt("AI_DAILY_USER_LIMIT", 30),
+		AIGlobalLimit:             envInt("AI_DAILY_GLOBAL_LIMIT", 500),
+		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
+		PDFConcurrency:            envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),
 	}
 }
 

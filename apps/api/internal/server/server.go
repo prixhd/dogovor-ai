@@ -48,9 +48,10 @@ type Server struct {
 	// servers use their own); mailWake wakes its senders for a new job.
 	mailQueue string
 	mailWake  chan struct{}
-	// LawyerNotify posts «new request» notices to the lawyer's Telegram chat
-	// (nil: LAWYER_NOTIFY_CHAT_ID not set, nothing is posted).
-	LawyerNotify func(string)
+	// NotifyLawyer and NotifySupport post «new request» notices to the
+	// Telegram topics (nil: not set); see notifyStaff.
+	NotifyLawyer  func(text string, onFail func())
+	NotifySupport func(text string, onFail func())
 }
 
 // Router builds the chi router with all routes.
@@ -272,7 +273,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	s = &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	s.useMailQueue(defaultMailQueue)
-	s.LawyerNotify = errtrack.Telegram(cfg.TelegramBotToken, cfg.LawyerNotifyChatID, "", log)
+	s.NotifyLawyer = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifyLawyerThread, "", log)
+	s.NotifySupport = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifySiteThread, "", log)
 	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("article pictures storage: %w", err)
 	}

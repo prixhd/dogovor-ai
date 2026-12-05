@@ -63,3 +63,38 @@ func TestTelegramDisabledWithoutSettings(t *testing.T) {
 		t.Fatal("want nil notifier when the bot or chat is not set")
 	}
 }
+
+func TestTelegramThreadSendsThreadAndReportsFailure(t *testing.T) {
+	got := make(chan url.Values, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		v, _ := url.ParseQuery(string(body))
+		got <- v
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	failed := make(chan struct{}, 2)
+	send := TelegramThread("1:T", "-100", "7", srv.URL, nil)
+	send("Новое обращение", func() { failed <- struct{}{} })
+	select {
+	case v := <-got:
+		if v.Get("chat_id") != "-100" || v.Get("message_thread_id") != "7" || v.Get("text") != "Новое обращение" {
+			t.Fatalf("form = %v", v)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no request to Telegram")
+	}
+	select {
+	case <-failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("onFail not called")
+	}
+	select {
+	case <-failed:
+		t.Fatal("onFail called twice")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if TelegramThread("", "-1", "", "", nil) != nil || TelegramThread("x", "", "7", "", nil) != nil {
+		t.Fatal("want nil notifier when the bot or chat is not set")
+	}
+}

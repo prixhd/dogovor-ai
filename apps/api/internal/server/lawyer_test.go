@@ -35,7 +35,10 @@ func lawyerServer(t *testing.T) (*client, *Server, *notes) {
 func lawyerServerTS(t *testing.T) (*client, *Server, *notes, *httptest.Server) {
 	t.Helper()
 	n := &notes{}
-	ts, s := newTestServer(t, func(s *Server) { s.LawyerNotify = n.add })
+	ts, s := newTestServer(t, func(s *Server) {
+		s.Cfg.SupportNotifyChatID = "-100"
+		s.NotifyLawyer = func(text string, _ func()) { n.add(text) }
+	})
 	c := newClient(t, ts)
 	c.register()
 	return c, s, n, ts
@@ -183,7 +186,7 @@ func TestLawyerTelegramNoData(t *testing.T) {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 	got := n.all()
-	if len(got) != 1 || !strings.HasPrefix(got[0], "Новое обращение к юристу №") || strings.Contains(got[0], "Иванов") || strings.Contains(got[0], "Проверьте") {
+	if len(got) != 1 || !strings.HasPrefix(got[0], "Новое обращение (юрист) №") || strings.Contains(got[0], "Иванов") || strings.Contains(got[0], "Проверьте") {
 		t.Fatalf("notes %q", got)
 	}
 	// The request is already new: the user's next message posts nothing.
@@ -198,7 +201,7 @@ func TestLawyerTelegramNoData(t *testing.T) {
 	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "Спасибо, а ещё"})
 	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "И ещё"})
 	got = n.all()
-	if len(got) != 2 || !strings.HasPrefix(got[1], "Новое сообщение в обращении №") || strings.Contains(got[1], "Спасибо") {
+	if len(got) != 2 || !strings.HasPrefix(got[1], "Новое сообщение в обращении (юрист) №") || strings.Contains(got[1], "Спасибо") {
 		t.Fatalf("notes %q", got)
 	}
 }

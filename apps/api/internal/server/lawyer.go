@@ -56,12 +56,6 @@ func cleanMessage(in string) (string, error) {
 // lawyerNo is the short request number used in notices.
 func lawyerNo(id uuid.UUID) string { return id.String()[:8] }
 
-func (s *Server) lawyerNotify(text string) {
-	if s.LawyerNotify != nil {
-		s.LawyerNotify(text)
-	}
-}
-
 type missingField struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
@@ -102,7 +96,19 @@ func (s *Server) lawyerTemplate(w http.ResponseWriter, ctx context.Context, user
 	return t, true
 }
 
+// supportOff answers 503 when nobody would get a request.
+func (s *Server) supportOff(w http.ResponseWriter) bool {
+	if s.supportEnabled() {
+		return false
+	}
+	httpx.Error(w, http.StatusServiceUnavailable, "support_off", "Обращения временно не принимаются")
+	return true
+}
+
 func (s *Server) lawyerCheck(w http.ResponseWriter, r *http.Request) {
+	if s.supportOff(w) {
+		return
+	}
 	if ok, err := s.limiter().Hit(r.Context(), "lawyer-check:"+sessionFrom(r).User.ID.String(), 60, time.Hour); err == nil && !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов. Попробуйте позже")
 		return
@@ -129,6 +135,9 @@ func (s *Server) lawyerCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
+	if s.supportOff(w) {
+		return
+	}
 	var req struct {
 		TemplateSlug string     `json:"templateSlug"`
 		DocumentID   *uuid.UUID `json:"documentId"`
@@ -194,7 +203,7 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.lawyerNotify("Новое обращение к юристу №" + lawyerNo(created.ID) + "\n" + s.Cfg.AppURL + "/admin/lawyer/" + created.ID.String())
+	s.notifyStaff(store.TopicLawyer, created.ID, true)
 	created.Data, created.Edits = nil, nil
 	httpx.JSON(w, http.StatusCreated, map[string]any{"request": created})
 }
@@ -259,7 +268,8 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := sessionFrom(r).User.ID
-	if _, _, err := s.Store.GetLawyerRequest(ctx, user, id); s.storeErr(w, err, "Обращение не найдено") {
+	owned, _, err := s.Store.GetLawyerRequest(ctx, user, id)
+	if s.storeErr(w, err, "Обращение не найдено") {
 		return
 	}
 	var req struct {
@@ -289,7 +299,7 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if prev != store.LawyerNew {
-		s.lawyerNotify("Новое сообщение в обращении №" + lawyerNo(id) + "\n" + s.Cfg.AppURL + "/admin/lawyer/" + id.String())
+		s.notifyStaff(owned.Topic, id, false)
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "user", Text: text, CreatedAt: time.Now()}})
 }
