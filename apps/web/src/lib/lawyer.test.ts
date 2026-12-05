@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRequest, nextStep, OpenExistsError, LAWYER_POLL_MS } from "./lawyer";
+import { checkRequest, createRequest, nextStep, OpenExistsError, LAWYER_POLL_MS } from "./lawyer";
 
 describe("nextStep", () => {
   const base = { signedIn: true, missing: [] as { id: string; label: string }[], partialOk: false, requestId: null as string | null };
@@ -35,5 +35,15 @@ describe("createRequest", () => {
     const err = await createRequest({ templateSlug: "s", data: {}, edits: {}, partial: false }).catch((e) => e);
     expect(err).toBeInstanceOf(OpenExistsError);
     expect((err as OpenExistsError).id).toBe("x");
+  });
+});
+
+describe("checkRequest", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("sends the saved document, so the server checks against its template version", async () => {
+    const f = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ missing: [] }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", f);
+    await checkRequest("s", { a: "1" }, "doc-1");
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ templateSlug: "s", data: { a: "1" }, documentId: "doc-1" });
   });
 });

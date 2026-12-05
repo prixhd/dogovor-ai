@@ -77,22 +77,47 @@ func missingFields(t *tmpl.Template, d tmpl.Data) []missingField {
 	return out
 }
 
+// lawyerTemplate picks the template a request is built against. A saved
+// document decides it (its own slug and version, published or not), so the
+// lawyer sees what the person filled in; otherwise the published template of
+// slug. Writes the error and returns false when there is none.
+func (s *Server) lawyerTemplate(w http.ResponseWriter, ctx context.Context, user uuid.UUID, slug string, docID *uuid.UUID) (*tmpl.Template, bool) {
+	if docID == nil {
+		t, ok := s.Templates.Published().Get(slug)
+		if !ok {
+			httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
+		}
+		return t, ok
+	}
+	doc, err := s.Store.GetDocument(ctx, user, *docID)
+	if err != nil || doc.TemplateSlug == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_document", "Документ не найден")
+		return nil, false
+	}
+	t, err := s.Templates.Version(ctx, doc.TemplateSlug, doc.TemplateVersion)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
+		return nil, false
+	}
+	return t, true
+}
+
 func (s *Server) lawyerCheck(w http.ResponseWriter, r *http.Request) {
 	if ok, err := s.limiter().Hit(r.Context(), "lawyer-check:"+sessionFrom(r).User.ID.String(), 60, time.Hour); err == nil && !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов. Попробуйте позже")
 		return
 	}
 	var req struct {
-		TemplateSlug string    `json:"templateSlug"`
-		Data         tmpl.Data `json:"data"`
+		TemplateSlug string     `json:"templateSlug"`
+		DocumentID   *uuid.UUID `json:"documentId"`
+		Data         tmpl.Data  `json:"data"`
 	}
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	t, ok := s.Templates.Published().Get(req.TemplateSlug)
+	t, ok := s.lawyerTemplate(w, r.Context(), sessionFrom(r).User.ID, req.TemplateSlug, req.DocumentID)
 	if !ok {
-		httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
 		return
 	}
 	clean, err := sanitizeData(t, req.Data)
@@ -119,9 +144,8 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := sessionFrom(r).User.ID
-	t, ok := s.Templates.Published().Get(req.TemplateSlug)
+	t, ok := s.lawyerTemplate(w, ctx, user, req.TemplateSlug, req.DocumentID)
 	if !ok {
-		httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
 		return
 	}
 	clean, err := sanitizeData(t, req.Data)
@@ -138,10 +162,6 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.DocumentID != nil {
-		if _, err := s.Store.GetDocument(ctx, user, *req.DocumentID); err != nil {
-			httpx.Error(w, http.StatusBadRequest, "bad_document", "Документ не найден")
-			return
-		}
 		if open, err := s.Store.OpenLawyerRequestForDoc(ctx, user, *req.DocumentID); err == nil {
 			httpx.JSON(w, http.StatusConflict, openExists(open))
 			return

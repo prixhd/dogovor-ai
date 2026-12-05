@@ -40,8 +40,11 @@ export function nextStep(s: { signedIn: boolean; missing: Missing[] | null; part
   return "compose";
 }
 
-export async function checkRequest(templateSlug: string, data: Data): Promise<Missing[]> {
-  const r = await api<{ missing: Missing[] }>("/lawyer/requests/check", { method: "POST", json: { templateSlug, data } });
+/** Lists empty required fields. With a saved document the server checks
+ *  against that document's own template version. */
+export async function checkRequest(templateSlug: string, data: Data, documentId?: string | null): Promise<Missing[]> {
+  const json = documentId ? { templateSlug, data, documentId } : { templateSlug, data };
+  const r = await api<{ missing: Missing[] }>("/lawyer/requests/check", { method: "POST", json });
   return r.missing;
 }
 

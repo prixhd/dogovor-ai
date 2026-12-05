@@ -211,7 +211,7 @@ func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, autho
 		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, staff_id, text_enc) VALUES ($1, $2, $3, $4)`, requestID, author, staffID, enc); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE lawyer_requests SET status = $2, updated_at = now() WHERE id = $1`, requestID, status)
+		_, err = tx.Exec(ctx, setLawyerStatusSQL, requestID, status)
 		return err
 	})
 	return prev, err
@@ -253,12 +253,22 @@ func (s *Store) AdminListLawyerRequests(ctx context.Context, status string) ([]L
 	return out, rows.Err()
 }
 
+// setLawyerStatusSQL sets a request's status ($1 id, $2 status). A closed
+// request that comes back to life while its document already has another open
+// request lets go of the document: the snapshot stays, and the one-open rule
+// (index lawyer_requests_open_doc) holds.
+const setLawyerStatusSQL = `UPDATE lawyer_requests r SET status = $2::text, updated_at = now(),
+	document_id = CASE WHEN r.status = 'closed' AND $2::text <> 'closed' AND EXISTS (
+		SELECT 1 FROM lawyer_requests o WHERE o.user_id = r.user_id AND o.document_id = r.document_id
+		  AND o.id <> r.id AND o.status <> 'closed') THEN NULL ELSE r.document_id END
+	WHERE r.id = $1`
+
 // SetLawyerStatus sets a request's status (admins: closed or new).
 func (s *Store) SetLawyerStatus(ctx context.Context, id uuid.UUID, status string) error {
 	if status != LawyerNew && status != LawyerAnswered && status != LawyerClosed {
 		return errors.New("store: unknown lawyer request status")
 	}
-	tag, err := s.DB.Exec(ctx, `UPDATE lawyer_requests SET status = $2, updated_at = now() WHERE id = $1`, id, status)
+	tag, err := s.DB.Exec(ctx, setLawyerStatusSQL, id, status)
 	if err != nil {
 		return err
 	}

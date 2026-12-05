@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestLawyerRequestRoundTrip(t *testing.T) {
@@ -174,5 +176,55 @@ func TestAdminListLawyerUnread(t *testing.T) {
 	full, msgs, err := s.AdminGetLawyerRequest(ctx, r.ID)
 	if err != nil || len(msgs) != 4 || full.UserID != u.ID {
 		t.Fatalf("admin get %v %d", err, len(msgs))
+	}
+}
+
+// A closed request comes back to life (a message or an admin) while the same
+// document already has a newer open request: the old one lets go of the
+// document instead of breaking the one-open rule.
+func TestLawyerReopenClosedDetachesDocument(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	doc, err := s.CreateDocument(ctx, u.ID, "x", 1, "Д", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopen := map[string]func(id uuid.UUID) error{
+		"user message": func(id uuid.UUID) error {
+			_, err := s.AddLawyerMessage(ctx, id, "user", nil, "ещё вопрос")
+			return err
+		},
+		"staff message": func(id uuid.UUID) error {
+			_, err := s.AddLawyerMessage(ctx, id, "staff", &u.ID, "ответ")
+			return err
+		},
+		"admin status": func(id uuid.UUID) error { return s.SetLawyerStatus(ctx, id, LawyerNew) },
+	}
+	for name, do := range reopen {
+		old, err := s.CreateLawyerRequest(ctx, u.ID, &doc.ID, "x", 1, "Д", nil, nil, true, "")
+		if err != nil {
+			t.Fatalf("%s: create old: %v", name, err)
+		}
+		if err := s.SetLawyerStatus(ctx, old.ID, LawyerClosed); err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := s.CreateLawyerRequest(ctx, u.ID, &doc.ID, "x", 1, "Д", nil, nil, true, "")
+		if err != nil {
+			t.Fatalf("%s: create fresh: %v", name, err)
+		}
+		if err := do(old.ID); err != nil {
+			t.Fatalf("%s: reopen: %v", name, err)
+		}
+		got, _, err := s.GetLawyerRequest(ctx, u.ID, old.ID)
+		if err != nil || got.DocumentID != nil || got.Status == LawyerClosed {
+			t.Fatalf("%s: old request %+v %v", name, got, err)
+		}
+		if id, err := s.OpenLawyerRequestForDoc(ctx, u.ID, doc.ID); err != nil || id != fresh.ID {
+			t.Fatalf("%s: open for doc %v %v", name, id, err)
+		}
+		if err := s.SetLawyerStatus(ctx, fresh.ID, LawyerClosed); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

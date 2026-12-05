@@ -269,3 +269,37 @@ func TestCleanMessage(t *testing.T) {
 		t.Fatal("too long accepted")
 	}
 }
+
+// A saved document keeps its template version: the request is built against
+// that version, even after a newer one is published, and the document (not
+// the posted slug) decides the template.
+func TestLawyerRequestUsesDocumentVersion(t *testing.T) {
+	c, s, _ := lawyerServer(t)
+	slug := testTemplate(t, s.Templates, s.Store, "zaym")
+	docID, v1 := createDoc(t, c, slug, fixtureFor(t, "zaym"))
+	v2 := publishCopy(t, s.Templates, s.Store, slug, `text: "ДОГОВОР ЗАЙМА" }`, `text: "ДОГОВОР ЗАЙМА (ред. 2)" }`)
+	if v2 == v1 {
+		t.Fatal("no new version")
+	}
+	chk := c.do("POST", "/lawyer/requests/check", map[string]any{"templateSlug": lawyerSlug, "documentId": docID, "data": fixtureFor(t, "zaym")})
+	var missing lawyerCreated
+	chk.JSON(t, &missing)
+	if chk.Code != 200 || len(missing.Missing) != 0 {
+		t.Fatalf("check against the document's template: %d %s", chk.Code, chk.Body)
+	}
+	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "documentId": docID, "data": fixtureFor(t, "zaym"), "edits": map[string]any{}})
+	if r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	var out struct {
+		Request struct {
+			TemplateSlug    string `json:"templateSlug"`
+			TemplateVersion int    `json:"templateVersion"`
+			Complete        bool   `json:"complete"`
+		} `json:"request"`
+	}
+	r.JSON(t, &out)
+	if out.Request.TemplateSlug != slug || out.Request.TemplateVersion != v1 || !out.Request.Complete {
+		t.Fatalf("request built against %+v, want %s v%d", out.Request, slug, v1)
+	}
+}

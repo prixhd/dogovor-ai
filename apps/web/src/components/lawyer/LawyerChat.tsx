@@ -61,7 +61,7 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
     if (!signedIn) return;
     setBusy(true);
     try {
-      setMissing(await checkRequest(slug, data));
+      setMissing(await checkRequest(slug, data, docId));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось проверить документ");
     } finally {
