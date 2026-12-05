@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/calculator" },
 };
 
-type Search = { tab?: string | string[]; amount?: string | string[]; court?: string | string[]; kind?: string | string[] };
+type Search = { tab?: string | string[]; amount?: string | string[]; court?: string | string[]; kind?: string | string[]; party?: string | string[] };
 
 export default async function CalculatorPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;

@@ -17,12 +17,14 @@ describe("state duty, cases shared with the server", () => {
 
 describe("dutyParams (calculator link from the AI chat)", () => {
   it("takes the values from the link", () => {
-    expect(dutyParams({ amount: "500000", court: "arbitration", kind: "order" })).toEqual({ amount: 500000, court: "arbitration", kind: "order" });
+    expect(dutyParams({ amount: "500000", court: "arbitration", kind: "order" })).toEqual({ amount: 500000, court: "arbitration", kind: "order", party: "person" });
+    expect(dutyParams({ court: "arbitration", kind: "supreme", party: "org" })).toMatchObject({ kind: "supreme", party: "org" });
+    expect(dutyParams({ court: "general", kind: "supreme" }).kind).toBe("claim");
   });
   it("falls back to the defaults on anything else", () => {
-    expect(dutyParams({})).toEqual({ amount: null, court: "general", kind: "claim" });
-    expect(dutyParams({ amount: "-5", court: "x", kind: "appeal" })).toEqual({ amount: null, court: "general", kind: "claim" });
-    expect(dutyParams({ amount: ["700000", "1"], court: ["arbitration"] })).toEqual({ amount: 700000, court: "arbitration", kind: "claim" });
+    expect(dutyParams({})).toEqual({ amount: null, court: "general", kind: "claim", party: "person" });
+    expect(dutyParams({ amount: "-5", court: "x", kind: "appeal" })).toEqual({ amount: null, court: "general", kind: "claim", party: "person" });
+    expect(dutyParams({ amount: ["700000", "1"], court: ["arbitration"] })).toEqual({ amount: 700000, court: "arbitration", kind: "claim", party: "person" });
     expect(dutyParams({ amount: "1e400" }).amount).toBeNull();
     expect(dutyParams({ amount: "12abc" }).amount).toBeNull();
   });

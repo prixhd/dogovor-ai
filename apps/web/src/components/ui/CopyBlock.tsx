@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 
 /** A contact people copy with one click (owner, 05.12: like a code block in
  *  an AI chat). Not a link: nobody is sent off the site. */
-export function CopyBlock({ label, value, compact = false, className }: { label: string; value: string; compact?: boolean; className?: string }) {
+export function CopyBlock({ label, value, compact = false, wrap = false, className }: { label: string; value: string; compact?: boolean; wrap?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -36,7 +36,7 @@ export function CopyBlock({ label, value, compact = false, className }: { label:
     >
       <span className="flex min-w-0 flex-col">
         <span className="text-caption text-text-2">{label}</span>
-        <span className={cn("truncate font-semibold", compact ? "text-sm" : "text-base")}>{value}</span>
+        <span className={cn("font-semibold", wrap ? "break-words" : "truncate", compact ? "text-sm" : "text-base")}>{value}</span>
       </span>
       <span aria-live="polite" className="flex shrink-0 items-center gap-1 text-caption text-text-2 group-hover:text-text">
         {copied ? <><Check className="size-4 text-success" aria-hidden />Скопировано</> : <><Copy className="size-4" aria-hidden /><span className="sr-only sm:not-sr-only">Копировать</span></>}

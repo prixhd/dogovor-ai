@@ -90,7 +90,62 @@ test("calculator: state duty for a claim and a court order", async ({ page }) =>
   await expect(result).toContainText("ст. 333.19 НК РФ");
   await page.getByRole("button", { name: "Арбитражный суд" }).click();
   await expect(result).toContainText("17 500 ₽"); // 10 000 + 5% of 150 000
-  await page.getByRole("button", { name: "Судебный приказ" }).click();
+  // The arbitration court lists its kinds of filing as on the court's site.
+  await page.getByLabel("Вид заявления").selectOption({ label: "Заявление о выдаче судебного приказа" });
   await expect(result).toContainText("8 750 ₽"); // half of 17 500 (at least 8 000, art. 333.21 subp. 3)
   await expect(result).toContainText("ст. 333.21 НК РФ");
+});
+
+// Alik's edits, part 2, item 6: the arbitration kinds as on the court's
+// site and a payment slip for the Moscow and Moscow region courts.
+test("calculator: an appeal has no claim price and no slip of ours", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByLabel("Вид заявления").selectOption({ label: "Апелляционная жалоба, а также кассационная жалоба на судебный приказ" });
+  await expect(page.getByLabel("Цена иска, ₽")).toHaveCount(0);
+  const result = page.getByTestId("duty-result");
+  await expect(result).toContainText("10 000 ₽");
+  await page.getByRole("button", { name: "Юридическое лицо" }).click();
+  await expect(result).toContainText("30 000 ₽");
+  await expect(page.getByText("Реквизиты для оплаты — на сайте суда, куда подаёте")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Квитанция для оплаты" })).toHaveCount(0);
+});
+
+test("calculator: a slip for the Moscow region court keeps the payer in the browser", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(r.url() + " " + (r.postData() ?? "")));
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByLabel("Цена иска, ₽").fill("1 000 000");
+  await expect(page.getByTestId("duty-result")).toContainText("55 000 ₽");
+  await page.getByRole("radio", { name: "Арбитражный суд Московской области" }).check();
+  await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
+  const slip = page.getByTestId("duty-slip");
+  await expect(slip).toContainText("45378000");
+  await expect(slip).toContainText("Извещение");
+  await expect(slip).toContainText("Реквизиты сверены с сайтом asmo.arbitr.ru");
+  await page.getByLabel("ФИО плательщика").fill("Тестов Плательщик Иванович");
+  await page.getByLabel("Ответчик").fill("ООО «Ромашка»");
+  await expect(slip).toContainText("Тестов Плательщик Иванович");
+  await expect(slip).toContainText("к ООО «Ромашка»");
+  await expect(slip.getByRole("link", { name: "Квитанция на сайте суда" })).toHaveAttribute("href", "https://asmo.arbitr.ru/process/duty/invoice?gp=55000&sum=1000000");
+  expect(sent.filter((x) => x.includes("Тестов") || x.includes(encodeURIComponent("Тестов")))).toEqual([]);
+
+  // An organisation pays by a payment order: no paper form, copyable requisites.
+  await page.getByRole("button", { name: "Юридическое лицо" }).click();
+  await expect(slip).not.toContainText("Извещение");
+  await expect(slip.getByTestId("copy-block").first()).toBeVisible();
+  await expect(slip.getByRole("link", { name: "Образец платёжного поручения" })).toHaveAttribute("href", "https://asmo.arbitr.ru/process/duty/commission");
+
+  // Another kind without our slip closes it.
+  await page.getByLabel("Вид заявления").selectOption({ label: "Кассационная жалоба" });
+  await expect(slip).toHaveCount(0);
+});
+
+test("calculator: another court gets only a hint", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByRole("radio", { name: "Другой суд" }).check();
+  await expect(page.getByText("Реквизиты возьмите на сайте своего суда")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Квитанция для оплаты" })).toHaveCount(0);
 });

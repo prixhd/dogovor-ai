@@ -101,13 +101,17 @@ const first = (v: Param) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 /** Calculator values from a link (the AI chat's duty card); anything odd
  *  falls back to the defaults. */
-export function dutyParams(p: { amount?: Param; court?: Param; kind?: Param }): { amount: number | null; court: Court; kind: Kind } {
+export function dutyParams(p: { amount?: Param; court?: Param; kind?: Param; party?: Param }): { amount: number | null; court: Court; kind: Kind; party: Party } {
   const raw = first(p.amount);
   const n = /^\d{1,13}$/.test(raw) ? Number(raw) : 0;
+  const court: Court = first(p.court) === "arbitration" ? "arbitration" : "general";
+  const k = first(p.kind);
+  const known = court === "arbitration" ? arbitrationKinds.some(([v]) => v === k) : k === "claim" || k === "order";
   return {
     amount: n > 0 ? n : null,
-    court: first(p.court) === "arbitration" ? "arbitration" : "general",
-    kind: first(p.kind) === "order" ? "order" : "claim",
+    court,
+    kind: known ? (k as Kind) : "claim",
+    party: first(p.party) === "org" ? "org" : "person",
   };
 }
 

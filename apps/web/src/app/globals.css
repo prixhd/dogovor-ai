@@ -281,3 +281,11 @@ html { scroll-behavior: smooth; }
 .article-body code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 6px; font-size: 0.9em; }
 .article-body table { display: block; overflow-x: auto; border-collapse: collapse; }
 .article-body th, .article-body td { border: 1px solid var(--line); padding: 0.4em 0.7em; text-align: left; }
+
+/* The duty payment slip prints alone (DutySlip: «Распечатать», «Скачать PDF»). */
+@media print {
+  body:has(.print-slip) * { visibility: hidden; }
+  body:has(.print-slip) .print-slip,
+  body:has(.print-slip) .print-slip * { visibility: visible; }
+  body:has(.print-slip) .print-slip { position: absolute; top: 0; left: 0; width: 100%; }
+}

@@ -1,12 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { Glider } from "@/components/ui/Glider";
 import { cn } from "@/lib/cn";
-import { groupDigits, stateDuty, type Court, type Kind, type dutyParams } from "@/lib/duty";
+import { arbitrationKinds, groupDigits, hasSlip, needsAmount, stateDuty, type Court, type Kind, type Party, type dutyParams } from "@/lib/duty";
+import { slipCourts, type SlipCourt } from "@/lib/dutySlip";
+import { DutySlip } from "./DutySlip";
 
 const courts: [Court, string][] = [["general", "Суд общей юрисдикции"], ["arbitration", "Арбитражный суд"]];
-const kinds: [Kind, string][] = [["claim", "Исковое заявление"], ["order", "Судебный приказ"]];
+const generalKinds: [Kind, string][] = [["claim", "Исковое заявление"], ["order", "Судебный приказ"]];
+const parties: [Party, string][] = [["person", "Физическое лицо"], ["org", "Юридическое лицо"]];
+
+// What the sum is called for kinds counted from one.
+const amountLabel: Partial<Record<Kind, string>> = { writ: "Сумма по решению, ₽", arbitral: "Оспариваемая сумма, ₽" };
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -21,30 +28,76 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
-/** State duty for a property claim or a court order (arts. 333.19 and 333.21 of the Tax Code). */
+/** State duty (arts. 333.19 and 333.21 of the Tax Code): a claim or a
+ *  court order in either court, and in an arbitration court the kinds of
+ *  filing its own calculator has. The Moscow and Moscow region courts get
+ *  a payment slip. */
 export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyParams> }) {
   const [court, setCourt] = useState<Court>(initial?.court ?? "general");
   const [kind, setKind] = useState<Kind>(initial?.kind ?? "claim");
+  const [party, setParty] = useState<Party>(initial?.party ?? "person");
   const [raw, setRaw] = useState(initial?.amount ? groupDigits(initial.amount) : "250 000");
+  const [slipCourt, setSlipCourt] = useState<SlipCourt | "other" | null>(null);
+  const [slipOpen, setSlipOpen] = useState(false);
   const amount = Number(raw.replace(/[\s ]/g, "").replace(",", "."));
-  const result = useMemo(() => (Number.isFinite(amount) && amount > 0 ? stateDuty(court, kind, amount, "person") : null), [court, kind, amount]);
+  const counted = needsAmount(kind);
+  const result = useMemo(() => {
+    if (counted && !(Number.isFinite(amount) && amount > 0)) return null;
+    return stateDuty(court, kind, counted ? amount : null, party);
+  }, [court, kind, amount, party, counted]);
+  const changeCourt = (c: Court) => {
+    setCourt(c);
+    if (c === "general" && kind !== "claim" && kind !== "order") setKind("claim");
+  };
+  // A new kind, court or sum: the slip is filled again on purpose.
+  const closing =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setSlipOpen(false);
+    };
+  const slipFits = court === "arbitration" && hasSlip(kind) && result !== null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-label="Данные для расчёта" className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-6">
-        <Segmented label="Суд" value={court} options={courts} onChange={setCourt} />
-        <Segmented label="Документ" value={kind} options={kinds} onChange={setKind} />
-        <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Цена иска, ₽</span>
-          <input
-            inputMode="decimal"
-            value={raw}
-            onChange={(e) => setRaw(e.target.value.slice(0, 20))}
-            className="h-12 rounded-xl border border-line bg-bg px-4 text-lg tabular-nums outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
-            aria-describedby="duty-note"
-          />
-        </label>
-        <p id="duty-note" className="text-sm text-text-2">Для иска о взыскании денег цена иска — сумма требований: долг, неустойка и проценты вместе.</p>
+        <Segmented label="Суд" value={court} options={courts} onChange={closing(changeCourt)} />
+        {court === "general" ? (
+          <Segmented label="Документ" value={kind} options={generalKinds} onChange={closing(setKind)} />
+        ) : (
+          <>
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Вид заявления</span>
+              <select
+                value={kind}
+                onChange={(e) => closing(setKind)(e.target.value as Kind)}
+                className="h-12 rounded-xl border border-line bg-bg px-3 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
+              >
+                {arbitrationKinds.map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </select>
+            </label>
+            <Segmented label="Истец" value={party} options={parties} onChange={setParty} />
+          </>
+        )}
+        {counted && (
+          <>
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium">{amountLabel[kind] ?? "Цена иска, ₽"}</span>
+              <input
+                inputMode="decimal"
+                value={raw}
+                onChange={(e) => closing(setRaw)(e.target.value.slice(0, 20))}
+                className="h-12 rounded-xl border border-line bg-bg px-4 text-lg tabular-nums outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10"
+                aria-describedby="duty-note"
+              />
+            </label>
+            <p id="duty-note" className="text-sm text-text-2">
+              {kind === "writ" ? "Сумма, которую присудил третейский или иностранный суд." : kind === "arbitral" ? "Сумма по решению третейского суда, которую вы оспариваете." : "Для иска о взыскании денег цена иска — сумма требований: долг, неустойка и проценты вместе."}
+            </p>
+          </>
+        )}
       </section>
 
       <section aria-live="polite" aria-label="Результат" className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-6" data-testid="duty-result">
@@ -58,11 +111,32 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
         ) : (
           <p className="text-text-2">Введите цену иска, чтобы посчитать пошлину.</p>
         )}
+        {court === "arbitration" && result && !hasSlip(kind) && <p className="text-sm">Реквизиты для оплаты — на сайте суда, куда подаёте.</p>}
+        {slipFits && (
+          <fieldset className="flex flex-col gap-2 border-t border-line pt-3">
+            <legend className="mb-1 text-sm font-medium">Суд для оплаты</legend>
+            {slipCourts.map(([v, l]) => (
+              <label key={v} className="flex items-center gap-2 text-sm">
+                <input type="radio" name="slip-court" value={v} checked={slipCourt === v} onChange={() => closing(setSlipCourt)(v)} className="size-4 accent-[var(--color-accent)]" />
+                {l}
+              </label>
+            ))}
+            {slipCourt === "other" && <p className="text-sm text-text-2">Реквизиты возьмите на сайте своего суда: раздел «Государственная пошлина».</p>}
+            {(slipCourt === "msk" || slipCourt === "mo") && !slipOpen && (
+              <Button className="self-start" onClick={() => setSlipOpen(true)}>Квитанция для оплаты</Button>
+            )}
+          </fieldset>
+        )}
         <p className="mt-auto border-t border-line pt-3 text-xs leading-relaxed text-text-2">
-          Иск неимущественного характера: в суде общей юрисдикции 3 000 ₽ для граждан и 20 000 ₽ для организаций, в арбитраже 15 000 ₽ и 50 000 ₽.
+          {court === "general" && "Иск неимущественного характера в суде общей юрисдикции: 3 000 ₽ для граждан и 20 000 ₽ для организаций. "}
           Ставки — по редакции НК РФ с 08.09.2024. Льготы и особые случаи не учтены: проверьте сумму перед оплатой.
         </p>
       </section>
+      {slipFits && slipOpen && (slipCourt === "msk" || slipCourt === "mo") && result && (
+        <div className="lg:col-span-2">
+          <DutySlip court={slipCourt} duty={result.duty} amount={counted ? amount : null} party={party} />
+        </div>
+      )}
     </div>
   );
 }
