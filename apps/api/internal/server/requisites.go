@@ -1,0 +1,89 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/store"
+)
+
+// requisitesSeeded is when the seeded requisites were read from the
+// courts' slips (shown as the check date until the first daily check).
+var requisitesSeeded = time.Date(2026, 12, 5, 0, 0, 0, 0, time.FixedZone("MSK", 3*3600))
+
+func courtInvoiceURL(court string) string {
+	return "https://" + requisitesSites[court] + "/process/duty/invoice"
+}
+
+// dutyRequisites gives the payment slip its requisites, or only the link to
+// the court's own slip while ours are off.
+func (s *Server) dutyRequisites(w http.ResponseWriter, r *http.Request) {
+	court := r.URL.Query().Get("court")
+	if _, ok := requisitesSites[court]; !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_court", "Квитанция есть для Арбитражного суда г. Москвы и Московской области")
+		return
+	}
+	st, err := s.Store.GetRequisites(r.Context(), court)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out := map[string]any{"available": st.Available(), "site": requisitesSites[court], "courtInvoiceUrl": courtInvoiceURL(court)}
+	if st.Available() {
+		checked := requisitesSeeded
+		if st.CheckedAt != nil {
+			checked = *st.CheckedAt
+		}
+		out["requisites"], out["checkedAt"] = st.Ours, checked
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+type adminRequisites struct {
+	store.RequisitesState
+	Available bool   `json:"available"`
+	Site      string `json:"site"`
+}
+
+// adminRequisitesList shows ours next to what the check last read.
+func (s *Server) adminRequisitesList(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.ListRequisites(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	courts := make([]adminRequisites, 0, len(list))
+	for _, st := range list {
+		courts = append(courts, adminRequisites{st, st.Available(), requisitesSites[st.Court]})
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"courts": courts})
+}
+
+// adminRequisitesConfirm takes what the check read on the court's slip as
+// ours, which turns our slip back on. Audited.
+func (s *Server) adminRequisitesConfirm(w http.ResponseWriter, r *http.Request) {
+	court := chi.URLParam(r, "court")
+	if _, ok := requisitesSites[court]; !ok {
+		httpx.Error(w, http.StatusNotFound, "not_found", "Нет такого суда")
+		return
+	}
+	actor := sessionFrom(r).User.ID
+	st, err := s.Store.ConfirmRequisites(r.Context(), court, actor)
+	switch {
+	case errors.Is(err, store.ErrNothingSeen):
+		httpx.Error(w, http.StatusConflict, "nothing_seen", "Проверка ещё ничего не прочитала на сайте суда")
+		return
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	if err := s.Store.AddAudit(r.Context(), actor, "duty_requisites.confirm", court, map[string]any{"oktmo": st.Ours.OKTMO, "kbk": st.Ours.KBK}); err != nil {
+		s.Log.Error("audit failed", "action", "duty_requisites.confirm", "err", err)
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"state": adminRequisites{st, st.Available(), requisitesSites[court]}})
+}

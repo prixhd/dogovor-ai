@@ -111,6 +111,7 @@ func (s *Server) Router() http.Handler {
 		})
 
 		r.Get("/support/config", s.supportConfig)
+		r.Get("/duty/requisites", s.dutyRequisites)
 		r.Post("/support/requests", s.supportCreate)
 		r.Get("/ai/quota", s.aiQuota)
 		r.Post("/calc/395", s.calc395)
@@ -171,6 +172,8 @@ func (s *Server) Router() http.Handler {
 				r.Get("/lawyer-requests/{id}", s.adminLawyerGet)
 				r.Post("/lawyer-requests/{id}/messages", s.adminLawyerReply)
 				r.Patch("/lawyer-requests/{id}", s.adminLawyerStatus)
+				r.Get("/duty-requisites", s.adminRequisitesList)
+				r.Post("/duty-requisites/{court}/confirm", s.adminRequisitesConfirm)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(requireRole(store.RoleEditor, store.RoleAdmin))

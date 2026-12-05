@@ -13,6 +13,8 @@ var adminRoutes = []struct{ method, path string }{
 	{"PATCH", "/admin/users/00000000-0000-0000-0000-000000000000"},
 	{"GET", "/admin/stats"},
 	{"GET", "/admin/audit"},
+	{"GET", "/admin/duty-requisites"},
+	{"POST", "/admin/duty-requisites/msk/confirm"},
 }
 
 // asRole registers a client and gives it the role; staff also enrol in 2FA
