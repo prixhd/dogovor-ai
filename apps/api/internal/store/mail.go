@@ -16,20 +16,31 @@ const (
 	MailYandexLinked   = "yandex_linked"
 	MailYandexTakeover = "yandex_takeover"
 	MailLawyerReply    = "lawyer_reply"
+	MailSupportReply   = "support_reply" // the staff reply, to a guest's email
+	MailStaffNotice    = "staff_notice"  // «new request» to the staff address (Telegram fallback)
 )
 
 // MailJob is a queued email: what to send and to whom. UserID is nil for a
 // reset asked for an unknown address.
 type MailJob struct {
-	ID       int64
-	Kind     string
-	UserID   *uuid.UUID
-	Attempts int
+	ID     int64
+	Kind   string
+	UserID *uuid.UUID
+	// RequestID: the help request a support_reply or staff_notice is about.
+	RequestID *uuid.UUID
+	Attempts  int
 }
 
 // EnqueueMail queues an email of a kind for a user (nil: none).
 func (s *Store) EnqueueMail(ctx context.Context, queue, kind string, userID *uuid.UUID) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, user_id) VALUES ($1, $2, $3)`, queue, kind, userID)
+	return err
+}
+
+// EnqueueRequestMail queues an email about a help request. Only the request
+// id is stored: the address and the text are read when the email is built.
+func (s *Store) EnqueueRequestMail(ctx context.Context, queue, kind string, requestID uuid.UUID) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, request_id) VALUES ($1, $2, $3)`, queue, kind, requestID)
 	return err
 }
 
@@ -44,7 +55,7 @@ func (s *Store) ClaimMail(ctx context.Context, queue string, lease time.Duration
 		WHERE id = (SELECT id FROM mail_jobs
 			WHERE queue = $1 AND failed_at IS NULL AND run_at <= now() AND (locked_until IS NULL OR locked_until < now())
 			ORDER BY run_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
-		RETURNING id, kind, user_id, attempts`, queue, lease.Milliseconds()).Scan(&j.ID, &j.Kind, &j.UserID, &j.Attempts)
+		RETURNING id, kind, user_id, request_id, attempts`, queue, lease.Milliseconds()).Scan(&j.ID, &j.Kind, &j.UserID, &j.RequestID, &j.Attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, ErrNotFound
 	}

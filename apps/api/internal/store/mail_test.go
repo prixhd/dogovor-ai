@@ -215,3 +215,23 @@ func TestCleanupRemovesOldFailedMail(t *testing.T) {
 		t.Fatalf("after cleanup: %v (had %v)", left, ids)
 	}
 }
+
+func TestRequestMailJob(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	r, err := s.CreateSupportRequest(ctx, SupportInput{GuestEmail: "q@b.test", Topic: TopicSupport, Category: "other", Title: "П", Message: "вопрос гостя"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnqueueRequestMail(ctx, "request-test", MailStaffNotice, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	j, err := s.ClaimMail(ctx, "request-test", time.Minute)
+	if err != nil {
+		t.Fatalf("job not found: %v", err)
+	}
+	_ = s.FinishMail(ctx, j.ID)
+	if j.Kind != MailStaffNotice || j.RequestID == nil || *j.RequestID != r.ID || j.UserID != nil {
+		t.Fatalf("%+v", j)
+	}
+}

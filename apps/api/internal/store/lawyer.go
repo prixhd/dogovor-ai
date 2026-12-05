@@ -18,6 +18,13 @@ const (
 	LawyerClosed   = "closed"
 )
 
+// Topics of a request: to the lawyer (signed-in users only) or to the site's
+// support (guests too).
+const (
+	TopicLawyer  = "lawyer"
+	TopicSupport = "support"
+)
+
 // ErrLawyerOpenExists: the saved document already has a request that is not
 // closed. The error is an OpenRequestError carrying that request's id.
 var ErrLawyerOpenExists = errors.New("open request exists")
@@ -32,7 +39,7 @@ func (e OpenRequestError) Is(t error) bool { return t == ErrLawyerOpenExists }
 // the snapshot at sending time (empty in lists).
 type LawyerRequest struct {
 	ID              uuid.UUID       `json:"id"`
-	UserID          uuid.UUID       `json:"-"`
+	UserID          *uuid.UUID      `json:"-"` // nil: a guest's support request
 	DocumentID      *uuid.UUID      `json:"documentId,omitempty"`
 	TemplateSlug    string          `json:"templateSlug"`
 	TemplateVersion int             `json:"templateVersion"`
@@ -41,6 +48,10 @@ type LawyerRequest struct {
 	Edits           json.RawMessage `json:"edits,omitempty"`
 	Complete        bool            `json:"complete"`
 	Status          string          `json:"status"`
+	Topic           string          `json:"topic"`
+	Category        string          `json:"category"`
+	// GuestEmail: the address a guest left for the reply (admin card only).
+	GuestEmail string `json:"guestEmail,omitempty"`
 	// Unread: user messages after the last staff message (admin lists).
 	Unread    int       `json:"unread"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -55,12 +66,20 @@ type LawyerMessage struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-const lawyerListCols = "r.id, r.user_id, r.document_id, r.template_slug, r.template_version, r.title, r.complete, r.status, r.created_at, r.updated_at"
+const lawyerListCols = "r.id, r.user_id, r.document_id, r.template_slug, r.template_version, r.title, r.complete, r.status, r.topic, r.category, r.created_at, r.updated_at"
 
 func scanLawyerListRow(row pgx.Row, extra ...any) (LawyerRequest, error) {
 	var r LawyerRequest
-	dst := append([]any{&r.ID, &r.UserID, &r.DocumentID, &r.TemplateSlug, &r.TemplateVersion, &r.Title, &r.Complete, &r.Status, &r.CreatedAt, &r.UpdatedAt}, extra...)
+	dst := append([]any{&r.ID, &r.UserID, &r.DocumentID, &r.TemplateSlug, &r.TemplateVersion, &r.Title, &r.Complete, &r.Status, &r.Topic, &r.Category, &r.CreatedAt, &r.UpdatedAt}, extra...)
 	return r, notFound(row.Scan(dst...))
+}
+
+// ownerKey is the owner part of a request's row key: uuid.Nil for a guest.
+func ownerKey(owner *uuid.UUID) uuid.UUID {
+	if owner == nil {
+		return uuid.Nil
+	}
+	return *owner
 }
 
 func (s *Store) sealText(k rowKey, text string) ([]byte, error) {
@@ -112,6 +131,75 @@ func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID 
 	return r, err
 }
 
+// SupportInput is a request from the help widget: no document. Owner nil is a
+// guest, who must leave GuestEmail (and may only write to support: the
+// database refuses anything else).
+type SupportInput struct {
+	Owner      *uuid.UUID
+	GuestEmail string
+	Topic      string
+	Category   string
+	Title      string
+	Message    string
+}
+
+// CreateSupportRequest stores a widget request with its first message.
+func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (LawyerRequest, error) {
+	id := newID()
+	k := rowKey{ownerKey(in.Owner), id}
+	empty, err := s.sealJSON(k, colLawyerData, []byte("{}"))
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	emptyEdits, err := s.sealJSON(k, colLawyerEdits, []byte("{}"))
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	msg, err := s.sealText(k, in.Message)
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	var email []byte
+	if in.GuestEmail != "" {
+		b, _ := json.Marshal(in.GuestEmail)
+		if email, err = s.sealJSON(k, colGuestEmail, b); err != nil {
+			return LawyerRequest{}, err
+		}
+	}
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, data_enc, edits_enc, complete, topic, category, guest_email_enc)
+			VALUES ($1, $2, '', 0, $3, $4, $5, true, $6, $7, $8)`, id, in.Owner, in.Title, empty, emptyEdits, in.Topic, in.Category, email); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, msg)
+		return err
+	})
+	if err != nil {
+		return LawyerRequest{}, err
+	}
+	r, _, err := s.getLawyer(ctx, nil, id)
+	r.Data, r.Edits, r.GuestEmail = nil, nil, ""
+	return r, err
+}
+
+// LastStaffMessage returns the latest staff message of a request (the reply
+// a guest gets by email).
+func (s *Store) LastStaffMessage(ctx context.Context, requestID uuid.UUID) (string, error) {
+	var owner *uuid.UUID
+	var enc []byte
+	err := s.DB.QueryRow(ctx, `SELECT r.user_id, m.text_enc FROM lawyer_messages m JOIN lawyer_requests r ON r.id = m.request_id
+		WHERE m.request_id = $1 AND m.author = 'staff' ORDER BY m.id DESC LIMIT 1`, requestID).Scan(&owner, &enc)
+	if err != nil {
+		return "", notFound(err)
+	}
+	raw, err := s.openJSON(rowKey{ownerKey(owner), requestID}, colLawyerMsg, enc, "")
+	if err != nil {
+		return "", err
+	}
+	var text string
+	return text, json.Unmarshal(raw, &text)
+}
+
 // OpenLawyerRequestForDoc returns the request for a saved document that is
 // not closed, or ErrNotFound.
 func (s *Store) OpenLawyerRequestForDoc(ctx context.Context, owner, docID uuid.UUID) (uuid.UUID, error) {
@@ -143,12 +231,22 @@ func (s *Store) ListLawyerRequests(ctx context.Context, owner uuid.UUID) ([]Lawy
 // any owner (admins).
 func (s *Store) getLawyer(ctx context.Context, owner *uuid.UUID, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
 	var encData, encEdits []byte
-	r, err := scanLawyerListRow(s.DB.QueryRow(ctx, `SELECT `+lawyerListCols+`, r.data_enc, r.edits_enc FROM lawyer_requests r
-		WHERE r.id = $1 AND ($2::uuid IS NULL OR r.user_id = $2)`, id, owner), &encData, &encEdits)
+	var encEmail []byte
+	r, err := scanLawyerListRow(s.DB.QueryRow(ctx, `SELECT `+lawyerListCols+`, r.data_enc, r.edits_enc, r.guest_email_enc FROM lawyer_requests r
+		WHERE r.id = $1 AND ($2::uuid IS NULL OR r.user_id = $2)`, id, owner), &encData, &encEdits, &encEmail)
 	if err != nil {
 		return r, nil, err
 	}
-	k := rowKey{r.UserID, r.ID}
+	k := rowKey{ownerKey(r.UserID), r.ID}
+	if encEmail != nil && owner == nil {
+		raw, err := s.openJSON(k, colGuestEmail, encEmail, `""`)
+		if err != nil {
+			return r, nil, err
+		}
+		if err := json.Unmarshal(raw, &r.GuestEmail); err != nil {
+			return r, nil, err
+		}
+	}
 	if r.Data, err = s.openJSON(k, colLawyerData, encData, "{}"); err != nil {
 		return r, nil, err
 	}
@@ -200,11 +298,11 @@ func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, autho
 	}
 	var prev string
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		var owner uuid.UUID
+		var owner *uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT user_id, status FROM lawyer_requests WHERE id = $1 FOR UPDATE`, requestID).Scan(&owner, &prev); err != nil {
 			return notFound(err)
 		}
-		enc, err := s.sealText(rowKey{owner, requestID}, text)
+		enc, err := s.sealText(rowKey{ownerKey(owner), requestID}, text)
 		if err != nil {
 			return err
 		}
@@ -229,13 +327,13 @@ func (s *Store) DeleteLawyerRequest(ctx context.Context, owner, id uuid.UUID) er
 	return nil
 }
 
-// AdminListLawyerRequests lists requests of a status ("" for all), newest
+// AdminListLawyerRequests lists requests of a status and topic ("" for all), newest
 // activity first, with the number of user messages after the last staff one.
-func (s *Store) AdminListLawyerRequests(ctx context.Context, status string) ([]LawyerRequest, error) {
+func (s *Store) AdminListLawyerRequests(ctx context.Context, status, topic string) ([]LawyerRequest, error) {
 	rows, err := s.DB.Query(ctx, `SELECT `+lawyerListCols+`,
 		(SELECT count(*) FROM lawyer_messages m WHERE m.request_id = r.id AND m.author = 'user'
 		   AND m.id > COALESCE((SELECT max(id) FROM lawyer_messages x WHERE x.request_id = r.id AND x.author = 'staff'), 0))
-		FROM lawyer_requests r WHERE ($1 = '' OR r.status = $1) ORDER BY r.updated_at DESC LIMIT 500`, status)
+		FROM lawyer_requests r WHERE ($1 = '' OR r.status = $1) AND ($2 = '' OR r.topic = $2) ORDER BY r.updated_at DESC LIMIT 500`, status, topic)
 	if err != nil {
 		return nil, err
 	}

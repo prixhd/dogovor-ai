@@ -26,7 +26,7 @@ func (s *Server) adminLawyerList(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_status", "Неизвестный статус")
 		return
 	}
-	list, err := s.Store.AdminListLawyerRequests(r.Context(), status)
+	list, err := s.Store.AdminListLawyerRequests(r.Context(), status, "")
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -90,8 +90,9 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
-	owner := req.UserID
-	s.enqueueMail(ctx, store.MailLawyerReply, &owner)
+	if req.UserID != nil {
+		s.enqueueMail(ctx, store.MailLawyerReply, req.UserID)
+	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "staff", Text: text}})
 }
 

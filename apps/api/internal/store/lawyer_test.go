@@ -154,7 +154,7 @@ func TestAdminListLawyerUnread(t *testing.T) {
 	_, _ = s.AddLawyerMessage(ctx, r.ID, "staff", &staff.ID, "Ответ")
 	_, _ = s.AddLawyerMessage(ctx, r.ID, "user", nil, "Ещё 1")
 	_, _ = s.AddLawyerMessage(ctx, r.ID, "user", nil, "Ещё 2")
-	list, err := s.AdminListLawyerRequests(ctx, "")
+	list, err := s.AdminListLawyerRequests(ctx, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,14 +167,14 @@ func TestAdminListLawyerUnread(t *testing.T) {
 	if found == nil || found.Unread != 2 || found.Data != nil {
 		t.Fatalf("found %+v", found)
 	}
-	answered, _ := s.AdminListLawyerRequests(ctx, LawyerAnswered)
+	answered, _ := s.AdminListLawyerRequests(ctx, LawyerAnswered, "")
 	for _, x := range answered {
 		if x.ID == r.ID {
 			t.Fatal("status filter")
 		}
 	}
 	full, msgs, err := s.AdminGetLawyerRequest(ctx, r.ID)
-	if err != nil || len(msgs) != 4 || full.UserID != u.ID {
+	if err != nil || len(msgs) != 4 || full.UserID == nil || *full.UserID != u.ID {
 		t.Fatalf("admin get %v %d", err, len(msgs))
 	}
 }
@@ -226,5 +226,92 @@ func TestLawyerReopenClosedDetachesDocument(t *testing.T) {
 		if err := s.SetLawyerStatus(ctx, fresh.ID, LawyerClosed); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestSupportRequestGuest(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	r, err := s.CreateSupportRequest(ctx, SupportInput{GuestEmail: "a@b.test", Topic: TopicSupport, Category: "login", Title: "Поддержка: Не могу войти", Message: "не могу войти уже час"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, msgs, err := s.AdminGetLawyerRequest(ctx, r.ID)
+	if err != nil || got.GuestEmail != "a@b.test" || got.Topic != TopicSupport || got.Category != "login" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if len(msgs) != 1 || msgs[0].Text != "не могу войти уже час" || msgs[0].Author != "user" {
+		t.Fatalf("%+v", msgs)
+	}
+	u := newUser(t, s)
+	if _, _, err := s.GetLawyerRequest(ctx, u.ID, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("guest request visible to a user: %v", err)
+	}
+	if _, _, err := s.GetLawyerRequest(ctx, uuid.Nil, r.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("guest request visible to nil owner: %v", err)
+	}
+}
+
+func TestSupportRequestRules(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	if _, err := s.CreateSupportRequest(ctx, SupportInput{GuestEmail: "a@b.test", Topic: TopicLawyer, Category: "draft", Title: "т", Message: "вопрос юристу без входа"}); err == nil {
+		t.Fatal("guest lawyer request stored")
+	}
+	if _, err := s.CreateSupportRequest(ctx, SupportInput{Topic: TopicSupport, Category: "login", Title: "т", Message: "вопрос без почты и входа"}); err == nil {
+		t.Fatal("guest request without email stored")
+	}
+	var n int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM lawyer_requests WHERE user_id IS NULL AND title = 'т'`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d rows", n)
+	}
+}
+
+func TestAdminListByTopic(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	law, err := s.CreateSupportRequest(ctx, SupportInput{Owner: &u.ID, Topic: TopicLawyer, Category: "court", Title: "Вопрос юристу", Message: "нужен иск в суд"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup, err := s.CreateSupportRequest(ctx, SupportInput{Owner: &u.ID, Topic: TopicSupport, Category: "billing", Title: "Поддержка", Message: "вопрос по тарифам"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(l []LawyerRequest, id uuid.UUID) bool {
+		for _, r := range l {
+			if r.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	only, _ := s.AdminListLawyerRequests(ctx, "", TopicSupport)
+	if !has(only, sup.ID) || has(only, law.ID) {
+		t.Fatal("topic filter")
+	}
+	all, _ := s.AdminListLawyerRequests(ctx, "", "")
+	if !has(all, sup.ID) || !has(all, law.ID) {
+		t.Fatal("no filter")
+	}
+	if mine, _ := s.ListLawyerRequests(ctx, u.ID); !has(mine, law.ID) || !has(mine, sup.ID) {
+		t.Fatal("owner list")
+	}
+}
+
+func TestLastStaffMessage(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	r, _ := s.CreateSupportRequest(ctx, SupportInput{Owner: &u.ID, Topic: TopicSupport, Category: "other", Title: "П", Message: "первый вопрос"})
+	for _, m := range []string{"ответ 1", "ответ 2"} {
+		if _, err := s.AddLawyerMessage(ctx, r.ID, "staff", nil, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.LastStaffMessage(ctx, r.ID); err != nil || got != "ответ 2" {
+		t.Fatalf("%q %v", got, err)
 	}
 }

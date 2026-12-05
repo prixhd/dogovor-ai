@@ -24,6 +24,7 @@ const (
 	colLawyerData   = "lawyer_requests.data"
 	colLawyerEdits  = "lawyer_requests.edits"
 	colLawyerMsg    = "lawyer_messages.text"
+	colGuestEmail   = "lawyer_requests.guest_email"
 )
 
 var errNoCipher = errors.New("store: user data cipher is not configured (DATA_KEY)")
