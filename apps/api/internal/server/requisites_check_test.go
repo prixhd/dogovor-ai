@@ -138,3 +138,37 @@ func TestRequisitesCheckOfAStubPage(t *testing.T) {
 		t.Fatalf("state %+v", st)
 	}
 }
+
+// A restart (or a second server) does not ask the court again within a
+// day: the last check time is in the database.
+func TestRequisitesCheckOncePerDay(t *testing.T) {
+	page, err := os.ReadFile("../calc/testdata/msk-invoice.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	hits := 0
+	court := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		_, _ = w.Write(page)
+	}))
+	defer court.Close()
+	saved := requisitesURLs
+	requisitesURLs = map[string]string{"msk": court.URL}
+	t.Cleanup(func() { requisitesURLs = saved })
+	_, s := newTestServer(t)
+	restoreMsk(t, s)
+	s.checkRequisitesOnce(context.Background())
+	s.checkRequisitesOnce(context.Background())
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 1 {
+		t.Fatalf("court asked %d times", hits)
+	}
+	st, _ := s.Store.GetRequisites(context.Background(), "msk")
+	if st.Status != store.RequisitesOK || st.CheckedAt == nil {
+		t.Fatalf("state %+v", st)
+	}
+}

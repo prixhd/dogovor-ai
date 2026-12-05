@@ -32,6 +32,7 @@ const (
 	requisitesMaxPage    = 2 << 20
 	requisitesFirstCheck = time.Minute
 	requisitesEvery      = 24 * time.Hour
+	requisitesWake       = time.Hour
 	requisitesMaxFails   = 3
 )
 
@@ -108,14 +109,18 @@ func readCourtSlip(ctx context.Context, url string) (calc.Requisites, error) {
 	return calc.ParseInvoice(page)
 }
 
-// checkRequisitesOnce checks every court once. Two servers may check at the
-// same time: they save the same state, and the shared notice claim lets
-// only one of them post.
+// checkRequisitesOnce checks each court not checked in the last day (the
+// time is in the database, so a restart or a second server does not ask
+// the court again). Two servers may still check at the same moment: they
+// save the same state, and the shared notice claim lets one of them post.
 func (s *Server) checkRequisitesOnce(ctx context.Context) {
 	for court, url := range requisitesURLs {
 		cur, err := s.Store.GetRequisites(ctx, court)
 		if err != nil {
 			s.Log.Error("requisites check", "court", court, "err", err)
+			continue
+		}
+		if cur.CheckedAt != nil && time.Since(*cur.CheckedAt) < requisitesEvery {
 			continue
 		}
 		read, readErr := readCourtSlip(ctx, url)
@@ -148,8 +153,8 @@ func (s *Server) checkRequisitesOnce(ctx context.Context) {
 	}
 }
 
-// RunRequisitesCheck checks the courts a minute after start and then once a
-// day, until ctx ends.
+// RunRequisitesCheck looks a minute after start and then every hour for
+// courts due a check (once a day each), until ctx ends.
 func (s *Server) RunRequisitesCheck(ctx context.Context) {
 	wait := requisitesFirstCheck
 	for {
@@ -159,6 +164,6 @@ func (s *Server) RunRequisitesCheck(ctx context.Context) {
 		case <-time.After(wait):
 		}
 		s.checkRequisitesOnce(ctx)
-		wait = requisitesEvery
+		wait = requisitesWake
 	}
 }
