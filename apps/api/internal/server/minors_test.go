@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/dogovor-ai/api/internal/store"
 )
 
 // A browser that left the page cancels its request: that is not a server
@@ -61,5 +63,30 @@ func TestLawyerCreateRefusedWhenSupportOff(t *testing.T) {
 	r := c.do("POST", "/lawyer/requests", map[string]any{"templateSlug": lawyerSlug, "partial": true})
 	if r.Code != 503 || !strings.Contains(r.Body, "support_off") {
 		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+// A signed-in user's request about the site is answered by support: the
+// email does not say the lawyer answered.
+func TestSiteRequestReplyMailHasNoLawyer(t *testing.T) {
+	_, s, _, ts := lawyerServerTS(t)
+	user := newClient(t, ts)
+	email := user.register()
+	var out struct {
+		Request struct{ ID string } `json:"request"`
+	}
+	r := user.do("POST", "/support/requests", map[string]any{"topic": "support", "category": "login", "message": "Не приходит письмо для входа уже час"})
+	r.JSON(t, &out)
+	if r.Code != 201 || out.Request.ID == "" {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	if r := admin.do("POST", "/admin/lawyer-requests/"+out.Request.ID+"/messages", map[string]any{"text": "Проверьте папку «Спам»"}); r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+	m := waitMailSubject(t, user, email, "Ответ на ваше обращение")
+	if strings.Contains(m.Subject+m.Text, "Юрист") || strings.Contains(m.Text, "Спам") || !strings.Contains(m.Text, "/account/lawyer") {
+		t.Fatalf("email: %s / %s", m.Subject, m.Text)
 	}
 }

@@ -16,7 +16,7 @@ import { ResendButton } from "@/components/auth/AccountFlows";
 const nav = [
   { href: "/account", label: "Документы", icon: FileText },
   { href: "/account/cards", label: "Карточки сторон", icon: IdCard },
-  { href: "/account/lawyer", label: "Обращения к юристу", icon: Scale },
+  { href: "/account/lawyer", label: "Обращения", icon: Scale },
   { href: "/account/settings", label: "Настройки", icon: Settings },
 ];
 

@@ -9,12 +9,12 @@ import { Skeleton, Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
-import { deleteRequest, listRequests, statusLabels, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
+import { deleteRequest, listRequests, statusLabel, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
 
 const tones: Record<LawyerStatus, "amber" | "green" | "gray"> = { new: "amber", answered: "green", closed: "gray" };
 const date = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
-/** «Обращения к юристу»: the user's requests and their conversations. */
+/** «Обращения»: the user's requests (to the lawyer and about the site) and their conversations. */
 export default function LawyerRequestsPage() {
   const [list, setList] = useState<LawyerRequest[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export default function LawyerRequestsPage() {
 
   return (
     <>
-      <PageHead crumbs={["Кабинет", "Обращения к юристу"]} title="Обращения к юристу" />
+      <PageHead crumbs={["Кабинет", "Обращения"]} title="Обращения" />
       <div className="grid gap-6 p-5 sm:p-8 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <section aria-label="Обращения" className="flex flex-col gap-2">
           {list === null && <Skeleton className="h-20" />}
@@ -70,7 +70,7 @@ export default function LawyerRequestsPage() {
             >
               <span className="font-semibold">{r.title}</span>
               <span className="text-caption text-text-2">{date(r.createdAt)}</span>
-              <Tag tone={tones[r.status]}>{statusLabels[r.status]}</Tag>
+              <Tag tone={tones[r.status]}>{statusLabel(r)}</Tag>
             </button>
           ))}
         </section>
@@ -86,7 +86,7 @@ export default function LawyerRequestsPage() {
         </section>
       </div>
       <Modal open={confirm} onClose={() => setConfirm(false)} title="Удалить обращение?" footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Отмена</Button><Button variant="danger" onClick={remove}>Удалить</Button></>}>
-        <p className="text-text-2">Удалить обращение и переписку? Юрист их больше не увидит.</p>
+        <p className="text-text-2">Удалить обращение и переписку? Мы их больше не увидим.</p>
       </Modal>
     </>
   );

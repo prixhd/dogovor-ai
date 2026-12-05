@@ -151,7 +151,9 @@ func (s *Server) saveResult(ctx context.Context, j store.MailJob, err error) {
 // buildMail makes the message for a job from the user's current record;
 // ok is false when the email is not needed any more.
 func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, bool, error) {
-	if j.RequestID != nil {
+	// Emails about a request to its address; lawyer_reply goes to the user
+	// (its request id only tells the topic).
+	if j.RequestID != nil && j.Kind != store.MailLawyerReply {
 		return s.requestMail(ctx, j)
 	}
 	if j.UserID == nil {
@@ -181,7 +183,13 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 	case store.MailYandexLinked, store.MailYandexTakeover:
 		m = yandexMail(j.Kind, u)
 	case store.MailLawyerReply:
-		m = s.lawyerReplyMail(u)
+		topic := store.TopicLawyer
+		if j.RequestID != nil {
+			if t, err := s.Store.LawyerRequestTopic(ctx, *j.RequestID); err == nil {
+				topic = t
+			}
+		}
+		m = s.lawyerReplyMail(u, topic)
 	default:
 		return mail.Message{}, false, nil
 	}

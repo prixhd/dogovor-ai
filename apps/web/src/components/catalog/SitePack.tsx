@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Globe } from "lucide-react";
 import { Tag } from "@/components/ui/Card";
@@ -10,8 +13,13 @@ import { sitePack } from "@/lib/sitePack";
  * compact plaque leads to that category. Only documents present in the catalog
  * are shown, so the block never links to a template that does not exist.
  */
-export function SitePack({ templates, compact, onOpen }: { templates: TemplateSummary[]; compact?: boolean; onOpen?: () => void }) {
+export function SitePack({ templates, compact, onOpen, focus }: { templates: TemplateSummary[]; compact?: boolean; onOpen?: () => void; focus?: boolean }) {
   const docs = sitePack(templates);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Opened from the plaque: its button is gone, so the focus moves here.
+  useEffect(() => {
+    if (focus) title.current?.focus();
+  }, [focus]);
   if (docs.length === 0) return null;
   const icon = <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-surface-2 text-text"><Globe className="size-5" aria-hidden /></span>;
   if (compact) {
@@ -20,7 +28,7 @@ export function SitePack({ templates, compact, onOpen }: { templates: TemplateSu
         <span className="hidden sm:block">{icon}</span>
         <div className="min-w-0 flex-1">
           <p className="font-display text-lg font-bold leading-snug">Набор для сайта</p>
-          <p className="text-sm text-text-2">{docs.map((d) => d.title).join(", ")}: реквизиты вводятся один раз и подставляются во все документы.</p>
+          <p className="text-sm text-text-2">{docs.map((d) => d.title).join(", ")}: заполните по порядку, реквизиты можно сохранить карточкой и подставить в следующие документы.</p>
         </div>
         <button type="button" onClick={onOpen} className="inline-flex h-11 shrink-0 items-center justify-center rounded-full border border-line-strong px-5 text-sm font-semibold transition-colors hover:bg-surface-2">
           Открыть набор
@@ -34,7 +42,7 @@ export function SitePack({ templates, compact, onOpen }: { templates: TemplateSu
         <span className="hidden sm:block">{icon}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id="site-pack-title" className="font-display text-xl font-bold">Набор для сайта</h2>
+            <h2 id="site-pack-title" ref={title} tabIndex={-1} className="font-display text-xl font-bold outline-none">Набор для сайта</h2>
             <Tag tone="amber">Черновики</Tag>
           </div>
           <p className="mt-1 text-sm text-text-2">Заполните документы по порядку. Сохраните реквизиты карточкой в первом документе — в следующих выберите её во вкладке «По карточке». Тексты пока не проверены юристом: перед публикацией на сайте покажите их специалисту.</p>

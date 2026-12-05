@@ -160,3 +160,15 @@ test("calculator: a claim price with kopecks is printed with them on the slip", 
   await expect(slip).toContainText("1 000 000 руб. 50 коп.");
   await expect(slip).toContainText("55 000 руб. 00 коп.");
 });
+
+test("calculator: the printed slip names the court and fits one page", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByLabel("Цена иска, ₽").fill("1 000 000");
+  await page.getByRole("radio", { name: "Арбитражный суд г. Москвы" }).check();
+  await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
+  await expect(page.locator(".print-slip")).toContainText("Арбитражный суд г. Москвы");
+  // Hidden page parts must not take room on paper (no blank pages).
+  const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page[^s]/g)?.length).toBe(1);
+});

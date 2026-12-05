@@ -8,7 +8,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { useAuth } from "@/lib/auth";
 import type { Contact } from "@/lib/siteInfo";
-import { categories, createSupportRequest, messageError, MESSAGE_MAX, widgetStep, type Topic } from "@/lib/support";
+import { categories, createSupportRequest, messageError, MESSAGE_MAX, sentAddress, widgetStep, type Topic } from "@/lib/support";
 import type { OpenOptions } from "./SupportProvider";
 
 const field = "rounded-xl border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10";
@@ -16,7 +16,7 @@ const field = "rounded-xl border border-line bg-bg px-3 py-2 text-sm outline-non
 /** The help widget: a topic, one filter question, then the question itself.
  *  Guests write to support with an email; the lawyer needs an account. */
 export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions; contacts: Contact[]; onClose: () => void }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const path = usePathname();
   const [topic, setTopic] = useState<Topic | "contacts" | null>(start.topic ?? null);
   const [category, setCategory] = useState<string | null>(start.category ?? null);
@@ -29,7 +29,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
-  const step = widgetStep({ topic, category, signedIn: !!user, requestId, sentTo });
+  const step = widgetStep({ topic, category, signedIn: !!user, authLoading: loading, requestId, sentTo });
   // The clicked step button leaves the page: keep the focus in the widget so
   // the keyboard (and Escape) still works.
   useEffect(() => {
@@ -52,7 +52,9 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
     try {
       const r = await createSupportRequest({ topic, category: category ?? "other", message: message.trim(), email: user ? undefined : email.trim(), website });
       if (r.request) setRequestId(r.request.id);
-      else setSentTo(email.trim().toLowerCase());
+      // No request back (a user caught by the trap field): the answer still
+      // names the address the reply would go to.
+      else setSentTo(sentAddress(user?.email ?? null, email));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось отправить");
     } finally {
@@ -73,7 +75,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          {(step === "category" || step === "login" || step === "compose" || step === "contacts") && (
+          {(step === "category" || step === "wait" || step === "login" || step === "compose" || step === "contacts") && (
             <button type="button" onClick={back} aria-label="Назад" className="grid size-8 place-items-center rounded-full hover:bg-surface-2">
               <ArrowLeft className="size-4" />
             </button>
@@ -107,6 +109,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
         </>
       )}
 
+      {step === "wait" && <p className="text-sm text-text-2" role="status">Загрузка…</p>}
       {step === "login" && (
         <>
           <p className="text-sm">Войдите, чтобы написать юристу: ответ придёт в кабинет и на почту.</p>

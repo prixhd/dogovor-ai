@@ -283,9 +283,11 @@ html { scroll-behavior: smooth; }
 .article-body th, .article-body td { border: 1px solid var(--line); padding: 0.4em 0.7em; text-align: left; }
 
 /* The duty payment slip prints alone (DutySlip: «Распечатать», «Скачать PDF»). */
+/* Printing the duty slip prints only the slip: everything that neither is
+   nor holds it is removed (display, not visibility, so hidden parts take no
+   room and add no blank pages). */
 @media print {
-  body:has(.print-slip) * { visibility: hidden; }
-  body:has(.print-slip) .print-slip,
-  body:has(.print-slip) .print-slip * { visibility: visible; }
-  body:has(.print-slip) .print-slip { position: absolute; top: 0; left: 0; width: 100%; }
+  body:has(.print-slip) *:not(:has(.print-slip)):not(.print-slip):not(.print-slip *) { display: none !important; }
+  body:has(.print-slip) :has(.print-slip) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; min-height: 0 !important; }
+  body:has(.print-slip) .print-slip { overflow: visible; }
 }

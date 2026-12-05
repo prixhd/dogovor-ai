@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
-import { adminGet, adminReply, adminSetStatus, statusLabels, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
+import { adminGet, adminReply, adminSetStatus, replyLabel, statusLabel, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
 import { categoryLabel } from "@/lib/support";
 import type { RenderedDoc } from "@/lib/template";
 
@@ -90,7 +90,7 @@ function RequestCard({ id }: { id: string }) {
         </section>
         <section aria-label="Переписка" className="flex flex-col gap-3 self-start rounded-2xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <Tag tone={req.status === "new" ? "amber" : req.status === "answered" ? "green" : "gray"}>{statusLabels[req.status]}</Tag>
+            <Tag tone={req.status === "new" ? "amber" : req.status === "answered" ? "green" : "gray"}>{statusLabel(req)}</Tag>
             <Tag tone="gray">{req.topic === "support" ? "Сайт" : "Юрист"} · {categoryLabel(req.topic, req.category)}</Tag>
             <span className="text-caption text-text-2">№{req.id.slice(0, 8)}</span>
           </div>
@@ -99,15 +99,15 @@ function RequestCard({ id }: { id: string }) {
             {msgs.map((m) => (
               <div key={m.id} className={cn("max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm", m.author === "staff" ? "self-end bg-accent/10" : "self-start bg-surface-2")}>
                 {m.text}
-                <span className="mt-1 block text-[11px] text-text-2">{m.author === "staff" ? "Юрист" : "Пользователь"} · {when(m.createdAt)}</span>
+                <span className="mt-1 block text-[11px] text-text-2">{m.author === "staff" ? (req.topic === "support" ? "Поддержка" : "Юрист") : "Пользователь"} · {when(m.createdAt)}</span>
               </div>
             ))}
           </div>
           <label className="flex flex-col gap-1.5 text-sm">
-            Ответ юриста
+            {replyLabel(req.topic)}
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 2000))} rows={4} className="resize-y rounded-xl border border-line bg-bg px-3 py-2 outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10" />
           </label>
-          <p className="text-caption text-text-2">{req.guestEmail ? "Ответ придёт гостю на почту целиком." : "Человеку придёт письмо «Юрист ответил» со ссылкой, без текста ответа."}</p>
+          <p className="text-caption text-text-2">{req.guestEmail ? "Ответ придёт гостю на почту целиком." : `Человеку придёт письмо «${req.topic === "support" ? "Ответ на ваше обращение" : "Юрист ответил"}» со ссылкой, без текста ответа.`}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={reply} loading={busy} disabled={!text.trim()}>Ответить</Button>
             {req.status !== "closed" ? (

@@ -39,6 +39,13 @@ func (s *Store) EnqueueMail(ctx context.Context, queue, kind string, userID *uui
 	return err
 }
 
+// EnqueueUserRequestMail queues an email to a user about one of their help
+// requests (the "answered" notice): the request id tells its topic.
+func (s *Store) EnqueueUserRequestMail(ctx context.Context, queue, kind string, userID, requestID uuid.UUID) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, user_id, request_id) VALUES ($1, $2, $3, $4)`, queue, kind, userID, requestID)
+	return err
+}
+
 // EnqueueRequestMail queues an email about a help request. Only the request
 // id is stored: the address and the text are read when the email is built.
 func (s *Store) EnqueueRequestMail(ctx context.Context, queue, kind string, requestID uuid.UUID) error {

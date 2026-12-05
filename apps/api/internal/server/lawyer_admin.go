@@ -98,7 +98,11 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
 	if req.UserID != nil {
-		s.enqueueMail(ctx, store.MailLawyerReply, req.UserID)
+		if err := s.Store.EnqueueUserRequestMail(context.WithoutCancel(ctx), s.mailQueue, store.MailLawyerReply, *req.UserID, id); err != nil {
+			s.Log.Error("email not queued", "kind", store.MailLawyerReply, "err", err)
+		} else {
+			s.wakeMail()
+		}
 	} else if err := s.Store.EnqueueReplyMail(context.WithoutCancel(ctx), s.mailQueue, id, msgID); err != nil {
 		s.Log.Error("guest reply not queued", "err", err)
 	} else {
@@ -127,8 +131,16 @@ func (s *Server) adminLawyerStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // lawyerReplyMail tells the user the lawyer answered: a link only, no text
-// and no document title (it may hold personal data).
-func (s *Server) lawyerReplyMail(u store.User) mail.Message {
+// and no document title (it may hold personal data). A request about the
+// site is answered by support, so its email names no lawyer.
+func (s *Server) lawyerReplyMail(u store.User, topic string) mail.Message {
+	if topic == store.TopicSupport {
+		return mail.Message{
+			To:      u.Email,
+			Subject: "Ответ на ваше обращение",
+			Text:    "Здравствуйте!\n\nМы ответили на ваше обращение. Открыть переписку: " + s.Cfg.AppURL + "/account/lawyer\n",
+		}
+	}
 	return mail.Message{
 		To:      u.Email,
 		Subject: "Юрист ответил на ваше обращение",

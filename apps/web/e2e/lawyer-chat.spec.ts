@@ -75,7 +75,7 @@ test("lawyer chat: requests in the account, and deleting one", async ({ page }) 
   expect(r.status()).toBe(201);
 
   await page.goto("/account");
-  await page.getByRole("navigation", { name: "Кабинет" }).getByRole("link", { name: "Обращения к юристу" }).click();
+  await page.getByRole("navigation", { name: "Кабинет" }).getByRole("link", { name: "Обращения", exact: true }).click();
   await expect(page).toHaveURL(/\/account\/lawyer/);
   const item = page.getByRole("button", { name: /Трудовой договор/ });
   await expect(item).toContainText("Ждёт ответа");
@@ -158,7 +158,7 @@ test("help requests: an admin filters site requests and answers a guest", async 
   await item.click();
   await expect(admin.getByText(`Почта для ответа: ${guestEmail}`)).toBeVisible();
   await expect(admin.getByText("Документ не прикреплён")).toBeVisible();
-  await admin.getByLabel("Ответ юриста").fill("Проверьте папку «Спам»");
+  await admin.getByLabel("Ответ", { exact: true }).fill("Проверьте папку «Спам»");
   await admin.getByRole("button", { name: "Ответить" }).click();
   await expect(admin.getByTestId("admin-thread")).toContainText("Проверьте папку «Спам»");
 });

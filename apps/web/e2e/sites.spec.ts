@@ -10,7 +10,10 @@ test("catalog: site documents — the category, the pack and an offer from a car
   await page.goto("/catalog");
   const plaque = page.getByTestId("site-pack");
   await expect(plaque).toContainText("Набор для сайта");
+  await expect(plaque).toContainText("реквизиты можно сохранить карточкой");
   await plaque.getByRole("button", { name: "Открыть набор" }).click();
+  // The button is gone: the focus goes to the block it opened.
+  await expect(page.getByRole("heading", { name: "Набор для сайта" })).toBeFocused();
   await expect(page).toHaveURL(/\/catalog\?cat=sites$/);
   await expect(page.getByRole("group", { name: "Категории" }).getByRole("button", { name: /Для сайтов/ })).toHaveAttribute("aria-pressed", "true");
 

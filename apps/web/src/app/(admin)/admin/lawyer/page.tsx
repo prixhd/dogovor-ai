@@ -7,7 +7,7 @@ import { SectionGuard } from "@/components/admin/AdminShell";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
-import { adminList, statusLabels, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
+import { adminList, statusLabel, type LawyerRequest, type LawyerStatus } from "@/lib/lawyer";
 import { categoryLabel } from "@/lib/support";
 
 const filters: [LawyerStatus | "", string][] = [["new", "Новые"], ["answered", "Отвечены"], ["closed", "Закрытые"], ["", "Все"]];
@@ -47,7 +47,7 @@ function Requests() {
 
   return (
     <>
-      <AdminPageHead title="Обращения к юристу" crumb="Обращения" />
+      <AdminPageHead title="Обращения" crumb="Обращения" />
       <div className="flex flex-col gap-4 p-5 sm:p-8">
         <div role="group" aria-label="Тема" className="flex flex-wrap gap-2">
           {topics.map(([v, l]) => (
@@ -71,7 +71,7 @@ function Requests() {
               <Link href={`/admin/lawyer/${r.id}`} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:bg-surface-2">
                 <span className="font-semibold">{r.title}</span>
                 <span className="text-caption text-text-2">№{r.id.slice(0, 8)} · {when(r.updatedAt)}</span>
-                <Tag tone={tones[r.status]}>{statusLabels[r.status]}</Tag>
+                <Tag tone={tones[r.status]}>{statusLabel(r)}</Tag>
                 <Tag tone="gray">{r.topic === "support" ? "Сайт" : "Юрист"} · {categoryLabel(r.topic, r.category)}</Tag>
                 {r.unread > 0 && <Tag tone="amber">Новых сообщений: {r.unread}</Tag>}
                 {!r.complete && <Tag tone="gray">Заполнен не полностью</Tag>}

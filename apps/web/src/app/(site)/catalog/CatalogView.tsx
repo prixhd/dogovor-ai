@@ -25,6 +25,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
   const router = useRouter();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [cat, setCat] = useState(params.get("cat") ?? "");
+  const [packOpened, setPackOpened] = useState(false); // from the plaque: focus the block
   const [view, setView] = useState<"grid" | "list">("grid");
 
   useEffect(() => {
@@ -85,7 +86,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
           <Chip key={k} active={cat === k} onClick={() => setCat(cat === k ? "" : k)} label={c.label} count={counts[k]} />
         ))}
       </div>
-      {cat === "sites" ? <SitePack templates={templates} /> : !cat && !q.trim() ? <SitePack templates={templates} compact onOpen={() => setCat("sites")} /> : null}
+      {cat === "sites" ? <SitePack templates={templates} focus={packOpened} /> : !cat && !q.trim() ? <SitePack templates={templates} compact onOpen={() => { setPackOpened(true); setCat("sites"); }} /> : null}
       <p className="text-sm text-text-2" aria-live="polite">Найдено: <b className="text-text">{list.length}</b></p>
       {list.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line bg-surface px-6 py-20 text-center">

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { categories, createSupportRequest, messageError, widgetStep } from "./support";
+import { categories, createSupportRequest, messageError, sentAddress, widgetStep } from "./support";
 
 describe("widgetStep", () => {
   const base = { topic: null, category: null, signedIn: false, requestId: null, sentTo: null } as Parameters<typeof widgetStep>[0];
@@ -11,6 +11,18 @@ describe("widgetStep", () => {
   it("lets a user write to the lawyer", () => expect(widgetStep({ ...base, topic: "lawyer", category: "court", signedIn: true })).toBe("compose"));
   it("confirms a guest's request", () => expect(widgetStep({ ...base, topic: "support", category: "login", sentTo: "a@b.ru" })).toBe("sent"));
   it("opens a user's thread", () => expect(widgetStep({ ...base, topic: "lawyer", category: "court", signedIn: true, requestId: "r1" })).toBe("thread"));
+  // Until the session is known a signed-in user must not see the guest step.
+  it("waits for the session before sign-in or the question", () => {
+    expect(widgetStep({ ...base, topic: "lawyer", category: "draft", authLoading: true })).toBe("wait");
+    expect(widgetStep({ ...base, topic: "support", category: "login", authLoading: true })).toBe("wait");
+    expect(widgetStep({ ...base, topic: "support", authLoading: true })).toBe("category");
+  });
+});
+
+// "Ответ придёт на …" always names an address, also for a signed-in user.
+describe("sentAddress", () => {
+  it("uses the account's email for a user", () => expect(sentAddress("User@Example.test", "")).toBe("user@example.test"));
+  it("uses the typed email for a guest", () => expect(sentAddress(null, " Guest@Example.test ")).toBe("guest@example.test"));
 });
 
 describe("messageError", () => {

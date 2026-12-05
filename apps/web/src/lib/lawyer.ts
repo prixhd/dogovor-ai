@@ -23,7 +23,16 @@ export type Missing = { id: string; label: string };
 
 export const LAWYER_POLL_MS = 20_000;
 
-export const statusLabels: Record<LawyerStatus, string> = { new: "Ждёт ответа", answered: "Юрист ответил", closed: "Закрыто" };
+const statusLabels: Record<LawyerStatus, string> = { new: "Ждёт ответа", answered: "Юрист ответил", closed: "Закрыто" };
+
+/** A request's status in words; requests about the site have no lawyer. */
+export function statusLabel(r: Pick<LawyerRequest, "topic" | "status">): string {
+  if (r.topic === "support" && r.status === "answered") return "Есть ответ";
+  return statusLabels[r.status];
+}
+
+/** The heading of the staff's answer box. */
+export const replyLabel = (topic: LawyerRequest["topic"]) => (topic === "support" ? "Ответ" : "Ответ юриста");
 
 /** A second send for a document whose request is still open. */
 export class OpenExistsError extends Error {

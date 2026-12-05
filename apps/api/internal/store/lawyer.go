@@ -283,6 +283,16 @@ func (s *Store) GetLawyerRequest(ctx context.Context, owner, id uuid.UUID) (Lawy
 }
 
 // AdminGetLawyerRequest returns any request (admins only: checked by the caller).
+// LawyerRequestTopic returns a request's topic (lawyer or support).
+func (s *Store) LawyerRequestTopic(ctx context.Context, id uuid.UUID) (string, error) {
+	var topic string
+	err := s.DB.QueryRow(ctx, `SELECT topic FROM lawyer_requests WHERE id = $1`, id).Scan(&topic)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return topic, err
+}
+
 func (s *Store) AdminGetLawyerRequest(ctx context.Context, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
 	return s.getLawyer(ctx, nil, id)
 }

@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkRequest, createRequest, nextStep, OpenExistsError, LAWYER_POLL_MS } from "./lawyer";
+import { checkRequest, createRequest, nextStep, OpenExistsError, LAWYER_POLL_MS, replyLabel, statusLabel } from "./lawyer";
+
+// Requests about the site are not answered by the lawyer: no lawyer words.
+describe("statusLabel", () => {
+  it("names the lawyer only for lawyer requests", () => {
+    expect(statusLabel({ topic: "lawyer", status: "answered" })).toBe("Юрист ответил");
+    expect(statusLabel({ topic: "support", status: "answered" })).toBe("Есть ответ");
+    expect(statusLabel({ topic: "support", status: "new" })).toBe("Ждёт ответа");
+    expect(replyLabel("lawyer")).toBe("Ответ юриста");
+    expect(replyLabel("support")).toBe("Ответ");
+  });
+});
 
 describe("nextStep", () => {
   const base = { signedIn: true, missing: [] as { id: string; label: string }[], partialOk: false, requestId: null as string | null };

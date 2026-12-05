@@ -23,18 +23,22 @@ export const categories: Record<Topic, { id: string; label: string }[]> = {
 export const categoryLabel = (topic: string, id: string) =>
   categories[topic as Topic]?.find((c) => c.id === id)?.label ?? (id === "document_chat" ? "По документу" : id);
 
-export type WidgetStep = "topic" | "category" | "login" | "compose" | "sent" | "thread" | "contacts";
+export type WidgetStep = "topic" | "category" | "wait" | "login" | "compose" | "sent" | "thread" | "contacts";
 
 /** Which screen the widget shows. */
-export function widgetStep(s: { topic: Topic | "contacts" | null; category: string | null; signedIn: boolean; requestId: string | null; sentTo: string | null }): WidgetStep {
+export function widgetStep(s: { topic: Topic | "contacts" | null; category: string | null; signedIn: boolean; authLoading?: boolean; requestId: string | null; sentTo: string | null }): WidgetStep {
   if (s.topic === null) return "topic";
   if (s.topic === "contacts") return "contacts";
   if (s.requestId) return "thread";
   if (s.sentTo) return "sent";
   if (!s.category) return "category";
+  if (s.authLoading) return "wait"; // the guest step must not flash for a user
   if (s.topic === "lawyer" && !s.signedIn) return "login";
   return "compose";
 }
+
+/** The address a reply goes to: the account's for a user, else the typed one. */
+export const sentAddress = (userEmail: string | null, typed: string) => (userEmail ?? typed).trim().toLowerCase();
 
 export const MESSAGE_MIN = 10;
 export const MESSAGE_MAX = 2000;
