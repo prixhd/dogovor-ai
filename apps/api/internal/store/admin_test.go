@@ -113,9 +113,20 @@ func TestAuditShowsTargetEmail(t *testing.T) {
 	if err := s.AddAudit(ctx, actor.ID, "template.publish", "arenda", nil); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.ListAudit(ctx, 2, 0)
-	if err != nil || len(list) != 2 {
-		t.Fatalf("audit: %v %+v", err, list)
+	// Other packages' tests write to the same journal at the same time:
+	// pick this test's two entries by their actor, newest first.
+	all, err := s.ListAudit(ctx, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []AuditEntry
+	for _, e := range all {
+		if e.ActorEmail == actor.Email {
+			list = append(list, e)
+		}
+	}
+	if len(list) != 2 {
+		t.Fatalf("audit: %+v", list)
 	}
 	if list[0].Action != "template.publish" || list[0].TargetEmail != "" {
 		t.Fatalf("a template target has no email: %+v", list[0])
