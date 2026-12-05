@@ -7,13 +7,9 @@ cd "$(dirname "$0")/.."
 compose() { docker compose --env-file .env -f infra/docker-compose.prod.yml "$@"; }
 # Only the two Telegram lines are read from .env (never sourced as a script:
 # values like "договор.ai <no-reply@…>" are not shell syntax).
-# envval NAME: a value from .env, without the quotes compose would strip too.
-envval() {
-  local v
-  v=$(grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true)
-  v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}
-  printf '%s' "$v"
-}
+# envval NAME: a value from .env as compose reads it (cwd is the repo root).
+# shellcheck source=lib/envval.sh
+. infra/lib/envval.sh
 notify() {
   TELEGRAM_BOT_TOKEN=$(envval TELEGRAM_BOT_TOKEN) TELEGRAM_CHAT_ID=$(envval TELEGRAM_CHAT_ID) infra/ops/notify.sh "$1" || true
 }
