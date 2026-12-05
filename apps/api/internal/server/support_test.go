@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/dogovor-ai/api/internal/store"
+	"github.com/google/uuid"
 )
 
 // supportServer: requests on (a Telegram group), notices captured per topic.
@@ -130,12 +131,13 @@ func TestSupportGuestLimits(t *testing.T) {
 	if r := ip.do("POST", "/support/requests", guestBody("ip6@b.test")); r.Code != 429 {
 		t.Fatalf("6th from one IP: %d", r.Code)
 	}
+	same := "same-" + uuid.NewString()[:8] + "@b.test" // daily counters outlive a test run
 	for i := 0; i < 3; i++ {
-		if r := newClient(t, ts).do("POST", "/support/requests", guestBody("same@b.test")); r.Code != 201 {
+		if r := newClient(t, ts).do("POST", "/support/requests", guestBody(same)); r.Code != 201 {
 			t.Fatalf("email %d: %d %s", i, r.Code, r.Body)
 		}
 	}
-	if r := newClient(t, ts).do("POST", "/support/requests", guestBody("SAME@b.test")); r.Code != 429 {
+	if r := newClient(t, ts).do("POST", "/support/requests", guestBody(strings.ToUpper(same))); r.Code != 429 {
 		t.Fatalf("4th per email: %d", r.Code)
 	}
 }
