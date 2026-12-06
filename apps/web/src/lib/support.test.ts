@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { categories, createSupportRequest, messageError, sentAddress, widgetStep } from "./support";
+import { categories, createSupportRequest, guestEmailOk, messageError, sentAddress, widgetStep } from "./support";
 
 describe("widgetStep", () => {
   const base = { topic: null, category: null, signedIn: false, requestId: null, sentTo: null } as Parameters<typeof widgetStep>[0];
@@ -26,6 +26,8 @@ describe("sentAddress", () => {
 });
 
 describe("messageError", () => {
+  it("treats invisible characters as nothing", () => expect(messageError("\u200b".repeat(12) + " \u2060\ufeff")).toBe("Напишите хотя бы 10 символов"));
+  it("keeps emoji joined by ZWJ", () => expect(messageError("вопрос 👨\u200d👩 тут")).toBeNull());
   it("wants at least 10 characters", () => expect(messageError("коротко")).toBe("Напишите хотя бы 10 символов"));
   it("allows 2000 at most", () => expect(messageError("я".repeat(2001))).toBe("Не длиннее 2000 символов"));
   it("accepts 10", () => expect(messageError("я".repeat(10))).toBeNull());
@@ -49,4 +51,12 @@ describe("createSupportRequest", () => {
     expect(String(f.mock.calls[0][0])).toMatch(/\/support\/requests$/);
     expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ topic: "support", category: "login", message: "не могу войти", email: "a@b.ru", website: "" });
   });
+});
+
+// The same rule as the server (net/mail, Latin only, as at sign-up).
+describe("guestEmailOk", () => {
+  it.each(["a@b.ru", "ivan.petrov+x@mail.example.com", " a@b.ru "])("accepts %s", (e) => expect(guestEmailOk(e)).toBe(true));
+  it.each(["", "нет", "a@b", "a,b@c.d", "a b@c.d", "Имя <a@b.c>", "ivan@почта.рф", ".a@b.ru", "a..b@c.ru", "a.@b.ru", "a@b..ru", "a@b.ru.", "x".repeat(250) + "@b.ru"])("refuses %s", (e) =>
+    expect(guestEmailOk(e)).toBe(false),
+  );
 });

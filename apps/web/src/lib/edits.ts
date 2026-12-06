@@ -44,18 +44,17 @@ export function undoBlock(e: Edits, id: string): Edits {
   return { replaced, inserted, deleted: [...(e.deleted ?? [])] };
 }
 
-/** Tells whether an accepted AI operation is still in the edits: the person
- *  may have removed the clause or put its text back since. */
-export function stillApplied(e: Edits, op: EditOp): boolean {
+/** What became of an accepted AI operation: still in the document as the AI
+ *  wrote it, rewritten by the person, or undone (the clause removed or its
+ *  template text put back). */
+export type AcceptedState = "applied" | "changed" | "undone";
+
+export function acceptedState(e: Edits, op: EditOp): AcceptedState {
+  if (op.op === "delete") return "applied"; // a deleted clause is not shown, so it cannot be undone
   const ins = (e.inserted ?? []).find((b) => b.id === op.id);
-  switch (op.op) {
-    case "insert":
-      return !!ins;
-    case "replace":
-      return !!ins || (e.replaced ?? {})[op.id] !== undefined;
-    case "delete":
-      return true; // a deleted clause is not shown, so it cannot be undone
-  }
+  const now = ins ? ins.text : op.op === "replace" ? (e.replaced ?? {})[op.id] : undefined;
+  if (now === undefined) return "undone";
+  return now.trim() === (op.text ?? "").trim() ? "applied" : "changed";
 }
 
 /** Pending inserts anchored to a clause that was removed between prev and

@@ -29,7 +29,9 @@ const (
 )
 
 // cleanMessage drops control characters (line breaks stay) and surrounding
-// spaces; an empty or too long message is an error.
+// spaces; an empty or too long message is an error. A message with nothing
+// to see (only spaces and format characters such as U+200B) is empty;
+// format characters inside text stay (ZWJ joins emoji).
 func cleanMessage(in string) (string, error) {
 	out := strings.Map(func(r rune) rune {
 		if r == '\n' {
@@ -44,13 +46,24 @@ func cleanMessage(in string) (string, error) {
 		return r
 	}, in)
 	out = strings.TrimSpace(out)
-	if out == "" {
+	if !hasVisible(out) {
 		return "", errors.New("empty message")
 	}
 	if utf8.RuneCountInString(out) > lawyerMessageMax {
 		return "", errors.New("message too long")
 	}
 	return out, nil
+}
+
+// hasVisible reports whether s has a rune other than a space or a format
+// character.
+func hasVisible(s string) bool {
+	for _, r := range s {
+		if !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // lawyerNo is the short request number used in notices.

@@ -33,6 +33,9 @@ func TestCleanMessageBoundaries(t *testing.T) {
 		{"tab becomes a space", "a\tb", true, 3},
 		{"line breaks kept", "a\nb", true, 3},
 		{"html kept as text", "<b>x</b>", true, 8},
+		{"invisible chars only", "\u200b\ufeff\u200b", false, 0},
+		{"invisible and spaces", " \u200b \u2060 ", false, 0},
+		{"emoji joined by ZWJ kept", "👨\u200d👩", true, 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -93,10 +96,12 @@ func TestValidEmailBoundaries(t *testing.T) {
 }
 
 // Support's guest email: its own simpler pattern, also capped at 254.
+// The guest address follows the sign-up rule: .рф is refused (mail there
+// cannot be delivered yet), as for sign-up.
 func TestSupportEmailFormat(t *testing.T) {
-	for in, ok := range map[string]bool{"a@b.ru": true, "a@b": false, "a b@c.ru": false, "@b.ru": false, "a@b.": false, "почта@пример.рф": true} {
-		if emailFormat.MatchString(in) != ok {
-			t.Errorf("emailFormat(%q) != %v", in, ok)
+	for in, ok := range map[string]bool{"a@b.ru": true, "a@b": false, "a b@c.ru": false, "@b.ru": false, "a@b.": false, "a,b@c.d": false, "почта@пример.рф": false} {
+		if validEmail(in) != ok {
+			t.Errorf("validEmail(%q) != %v", in, ok)
 		}
 	}
 }

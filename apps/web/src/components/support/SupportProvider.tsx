@@ -49,7 +49,7 @@ export function SupportProvider({ enabled, contacts, children }: { enabled: bool
             ref={floating}
             type="button"
             onClick={() => open()}
-            className="fixed bottom-4 right-4 z-50 flex h-12 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-lift hover:bg-accent-hover transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 print:hidden"
+            className="fixed bottom-[calc(1rem+var(--cookie-notice-h,0px))] right-4 z-50 flex h-12 items-center gap-2 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-lift hover:bg-accent-hover transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 print:hidden"
           >
             <LifeBuoy className="size-5" aria-hidden />
             Помощь

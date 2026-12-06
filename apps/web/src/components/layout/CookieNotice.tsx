@@ -1,17 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cookieNoticeSeen, markCookieNoticeSeen } from "@/lib/cookieNotice";
+
+// noticeVar holds the height the notice takes at the bottom of the screen
+// (with its gap): the help button and widget stand above it, so they never
+// cover «Понятно».
+const noticeVar = "--cookie-notice-h";
 
 /** Tells that only necessary cookies are used; shown until dismissed. */
 export function CookieNotice() {
   const [show, setShow] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => setShow(!cookieNoticeSeen()), []);
+  useEffect(() => {
+    const el = box.current;
+    const root = document.documentElement.style;
+    if (!show || !el) return;
+    const put = () => root.setProperty(noticeVar, `${el.offsetHeight + 12}px`);
+    put();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(put);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.removeProperty(noticeVar);
+    };
+  }, [show]);
   if (!show) return null;
   return (
-    <div role="region" aria-label="Уведомление о cookie" className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-2xl flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:flex-row sm:items-center">
+    <div ref={box} role="region" aria-label="Уведомление о cookie" className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-2xl flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:flex-row sm:items-center">
       <p className="flex-1 text-sm text-text-2">
         Мы используем только необходимые cookie: чтобы вы оставались в аккаунте, для защиты форм и для учёта бесплатных вопросов ИИ без входа. Аналитики и рекламы нет. <Link href="/legal/privacy" className="underline hover:text-text">Подробнее</Link>
       </p>

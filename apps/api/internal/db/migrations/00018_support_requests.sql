@@ -21,6 +21,19 @@ ALTER TABLE mail_jobs ADD CONSTRAINT mail_jobs_kind_check
     CHECK (kind IN ('verify', 'reset', 'yandex_linked', 'yandex_takeover', 'lawyer_reply', 'support_reply', 'staff_notice'));
 
 -- +goose Down
+-- Before 00018 every request was a lawyer request: dropping topic would turn
+-- signed-in users' support requests into lawyer requests. Stop instead and
+-- leave them to the operator (move or delete by hand); nothing is deleted
+-- here but guest requests, which cannot exist without 00018.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM lawyer_requests WHERE topic = 'support' AND user_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'rollback of 00018: signed-in users have support requests; move or delete them by hand first';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
 DELETE FROM mail_jobs WHERE kind IN ('support_reply', 'staff_notice');
 ALTER TABLE mail_jobs DROP CONSTRAINT mail_jobs_kind_check;
 ALTER TABLE mail_jobs ADD CONSTRAINT mail_jobs_kind_check

@@ -52,11 +52,30 @@ export function clipMessage(text: string): string {
 }
 
 /** What is wrong with a question, or null. */
+// visible: a character other than a space, a control or a format
+// character (U+200B and the like); the server counts a message without one
+// as empty. Format characters inside text (ZWJ in emoji) count as usual.
+const visible = /[^\s\p{Cc}\p{Cf}]/u;
+
 export function messageError(text: string): string | null {
   const n = [...text.trim()].length;
-  if (n < MESSAGE_MIN) return "Напишите хотя бы 10 символов";
+  if (n < MESSAGE_MIN || !visible.test(text)) return "Напишите хотя бы 10 символов";
   if (n > MESSAGE_MAX) return "Не длиннее 2000 символов";
   return null;
+}
+
+// atom: the dot-atom of RFC 5322, as Go's net/mail reads it.
+const atom = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const dotAtom = `${atom}(?:\\.${atom})*`;
+const addrSpec = new RegExp(`^${dotAtom}@${atom}(?:\\.${atom})+$`);
+
+// guestEmailOk is the server's rule for a guest's address (validEmail, as at
+// sign-up): a plain Latin address with a dot in the domain, at most 254
+// characters. Quoted local parts, which net/mail also takes, are refused
+// here: nobody types them into a help form.
+export function guestEmailOk(email: string): boolean {
+  const e = email.trim();
+  return e.length <= 254 && addrSpec.test(e);
 }
 
 export type SupportBody = { topic: Topic; category: string; message: string; email?: string; website?: string };

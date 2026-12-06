@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Scale, X } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { ApiError } from "@/lib/api";
 import { checkRequest, createRequest, nextStep, openRequestFor, OpenExistsError, type Missing } from "@/lib/lawyer";
 import type { Data, Edits } from "@/lib/template";
 import { LawyerThread } from "./LawyerThread";
+
+// The saved document was deleted (in another tab): the server answers
+// bad_document, and the window goes on as for an unsaved document.
+const docDeleted = (e: unknown) => e instanceof ApiError && e.code === "bad_document";
 
 type Props = {
   open: boolean;
@@ -33,19 +38,34 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [docGone, setDocGone] = useState(false);
+  const goneIds = useRef(new Set<string>());
   const box = useRef<HTMLDivElement>(null);
+  const doc = docGone ? null : docId;
 
   // A saved document with an open request shows the conversation at once.
   useEffect(() => {
-    if (!open || !signedIn || !docId || requestId) return;
+    if (!open || !signedIn || !doc || requestId) return;
     let cancelled = false;
-    openRequestFor(docId)
-      .then((id) => !cancelled && id && setRequestId(id))
+    openRequestFor(doc)
+      .then((id) => !cancelled && id && !goneIds.current.has(id) && setRequestId(id))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [open, signedIn, docId, requestId]);
+  }, [open, signedIn, doc, requestId]);
+
+  // The request was deleted in another tab: back to the start.
+  const gone = useCallback(() => {
+    if (requestId) goneIds.current.add(requestId);
+    setRequestId(null);
+    setAsked(false);
+    setMissing(null);
+    setPartialOk(false);
+    setJustSent(false);
+    setNote("Обращение удалено. Можно задать новый вопрос.");
+  }, [requestId]);
 
   useEffect(() => {
     if (open) box.current?.focus();
@@ -58,10 +78,17 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
   const yes = async () => {
     setAsked(true);
     setError("");
+    setNote("");
     if (!signedIn) return;
     setBusy(true);
     try {
-      setMissing(await checkRequest(slug, data, docId));
+      try {
+        setMissing(await checkRequest(slug, data, doc));
+      } catch (e) {
+        if (!doc || !docDeleted(e)) throw e;
+        setDocGone(true);
+        setMissing(await checkRequest(slug, data, null));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось проверить документ");
     } finally {
@@ -81,7 +108,15 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
     setBusy(true);
     setError("");
     try {
-      const r = await createRequest({ templateSlug: slug, documentId: docId, data, edits, title, message: message.trim() || undefined, partial: partialOk });
+      const body = { templateSlug: slug, documentId: doc, data, edits, title, message: message.trim() || undefined, partial: partialOk };
+      let r;
+      try {
+        r = await createRequest(body);
+      } catch (e) {
+        if (!doc || !docDeleted(e)) throw e;
+        setDocGone(true);
+        r = await createRequest({ ...body, documentId: null });
+      }
       setRequestId(r.id);
       setJustSent(true);
       setMessage("");
@@ -100,7 +135,7 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
       role="dialog"
       aria-label="Наш юрист"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="fixed inset-x-2 bottom-2 z-40 flex max-h-[80vh] flex-col gap-3 rounded-3xl border border-line bg-surface p-4 shadow-lift outline-none sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[380px] print:hidden"
+      className="fixed inset-x-2 bottom-[calc(0.5rem+var(--cookie-notice-h,0px))] z-40 flex max-h-[calc(80vh-var(--cookie-notice-h,0px))] flex-col gap-3 rounded-3xl border border-line bg-surface p-4 shadow-lift outline-none sm:inset-x-auto sm:bottom-[calc(1rem+var(--cookie-notice-h,0px))] sm:right-4 sm:w-[380px] print:hidden"
     >
       <div className="flex items-center justify-between">
         <p className="flex items-center gap-2 font-display font-bold"><Scale className="size-4 text-accent" />Наш юрист</p>
@@ -111,6 +146,7 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
 
       {step === "ask" && (
         <>
+          {note && <p className="rounded-2xl bg-surface-2 px-3 py-2 text-caption text-text-2">{note}</p>}
           <p className="text-sm">Нужна консультация юриста по документу «{title}»?</p>
           <div className="flex gap-2">
             <Button size="sm" onClick={yes} loading={busy}>Да</Button>
@@ -145,7 +181,7 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
       {step === "thread" && requestId && (
         <>
           {justSent && <p className="rounded-2xl bg-tag-green px-3 py-2 text-caption text-tag-green-fg">Отправлено. Юрист ответит здесь и пришлёт письмо на почту.</p>}
-          <LawyerThread requestId={requestId} className="h-[50vh] sm:h-[360px]" />
+          <LawyerThread requestId={requestId} onGone={gone} className="h-[50vh] sm:h-[360px]" />
         </>
       )}
 

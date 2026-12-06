@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Citation } from "@/lib/ai";
 import { cn } from "@/lib/cn";
 import { wordDiff } from "@/lib/diff";
-import { applyOp, retarget, stillApplied, type EditOp } from "@/lib/edits";
+import { acceptedState, applyOp, retarget, type EditOp } from "@/lib/edits";
 import Link from "next/link";
 import type { Edits, RenderedBlock, RenderedDoc, Role } from "@/lib/template";
 
@@ -31,6 +31,8 @@ type Props = {
 };
 
 type Proposal = EditOp & { status: "pending" | "accepted" | "rejected" };
+
+const acceptedLabel = { applied: "Принято", changed: "Изменено вами", undone: "Отменено" } as const;
 
 const quick = ["Добавь пункт о конфиденциальности", "Сделай договор в пользу моей стороны", "Смягчи ответственность", "Проверь, чего не хватает"];
 
@@ -191,7 +193,7 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
                       {p.op === "insert" ? "Новый пункт" : p.op === "replace" ? "Изменение" : "Удаление"}
                     </span>
                     <span className="flex items-center gap-3">
-                      {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "rejected" ? "Отклонено" : stillApplied(edits, p) ? "Принято" : "Отменено"}</span>}
+                      {p.status !== "pending" && <span className="text-xs text-text-2">{p.status === "rejected" ? "Отклонено" : acceptedLabel[acceptedState(edits, p)]}</span>}
                       {/* An explicit control (keyboard-reachable) instead of scrolling on hover or card click. */}
                       <button type="button" onClick={() => showClause(p.op === "insert" ? p.after : p.id)} className="text-xs font-medium text-ai-strong underline-offset-4 hover:underline">
                         Показать в документе

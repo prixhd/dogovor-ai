@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,8 +26,6 @@ const (
 	supportGuestPerEmail  = 3 // a day
 	supportUserPerDay     = 5
 )
-
-var emailFormat = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // supportConfig tells the site whether to show the help widget.
 func (s *Server) supportConfig(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +89,7 @@ func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		email := strings.ToLower(strings.TrimSpace(req.Email))
-		if len(email) > 254 || !emailFormat.MatchString(email) {
+		if !validEmail(email) {
 			httpx.Error(w, http.StatusBadRequest, "bad_email", "Укажите почту для ответа")
 			return
 		}

@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import { ApiError } from "@/lib/api";
 import { getRequest, LAWYER_POLL_MS, sendMessage, statusLabel, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
 
 const time = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** The conversation of one request: messages and a reply box. Polls while
- *  mounted and the tab is visible. */
-export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className }: { requestId: string; pollMs?: number; className?: string }) {
+ *  mounted and the tab is visible. `onGone`: the request was deleted (in
+ *  another tab, say); without it the 404 shows as an error. */
+export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className, onGone }: { requestId: string; pollMs?: number; className?: string; onGone?: () => void }) {
   const [req, setReq] = useState<LawyerRequest | null>(null);
   const [msgs, setMsgs] = useState<LawyerMessage[]>([]);
   const [text, setText] = useState("");
@@ -25,9 +27,10 @@ export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className }: 
       setMsgs(r.messages);
       setError("");
     } catch (e) {
+      if (onGone && e instanceof ApiError && e.status === 404) return onGone();
       setError(e instanceof Error ? e.message : "Не удалось загрузить переписку");
     }
-  }, [requestId]);
+  }, [requestId, onGone]);
 
   useEffect(() => {
     void load();
@@ -51,6 +54,7 @@ export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className }: 
       setText("");
       await load();
     } catch (e) {
+      if (onGone && e instanceof ApiError && e.status === 404) return onGone();
       setError(e instanceof Error ? e.message : "Не удалось отправить");
     } finally {
       setBusy(false);

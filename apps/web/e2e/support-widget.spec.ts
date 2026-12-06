@@ -1,4 +1,4 @@
-import { expect, signUp, test, type Page } from "./fixtures";
+import { expect, signUp, test, watchCsp, type Page } from "./fixtures";
 
 // Owner, 05.12: every help button opens one widget on the site; nobody is
 // sent to Telegram. The widget exists only when the API takes requests.
@@ -99,3 +99,29 @@ test("help widget: the keyboard keeps working between steps", async ({ page }) =
   // …and goes back to the button that opened it.
   await expect(page.getByRole("button", { name: "Помощь", exact: true })).toBeFocused();
 });
+
+// Review 05.12: the open widget covered the cookie notice, so «Понятно»
+// could not be pressed. Now the widget and the button stand above it.
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 740 }]) {
+  test(`help widget stands above the cookie notice (${size.width}px)`, async ({ browser }) => {
+    // A plain context: the notice is not pre-dismissed here.
+    const page = await (await browser.newContext({ viewport: size, locale: "ru-RU" })).newPage();
+    const violations = watchCsp(page);
+    test.skip(!(await supportOn(page)), "requests are off on this server");
+    await page.goto("/");
+    const notice = page.getByRole("region", { name: "Уведомление о cookie" });
+    await expect(notice).toBeVisible();
+    const button = page.getByRole("button", { name: "Помощь", exact: true });
+    const below = (await notice.boundingBox())!;
+    expect((await button.boundingBox())!.y + (await button.boundingBox())!.height).toBeLessThanOrEqual(below.y);
+    await openHelp(page);
+    const panel = (await widget(page).boundingBox())!;
+    expect(panel.y + panel.height).toBeLessThanOrEqual(below.y);
+    await notice.getByRole("button", { name: "Понятно" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(widget(page)).toBeVisible();
+    // The notice gone, the widget goes back to the bottom edge.
+    await expect.poll(async () => size.height - ((await widget(page).boundingBox())!.y + (await widget(page).boundingBox())!.height)).toBeLessThan(24);
+    expect(violations).toEqual([]);
+  });
+}

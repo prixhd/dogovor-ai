@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retarget, stillApplied, undoBlock, type EditOp } from "./edits";
+import { acceptedState, retarget, undoBlock, type EditOp } from "./edits";
 
 // Client's edits of 05.12: a clause added to the contract (own conditions or
 // an accepted AI insert) can be removed, and a changed clause gets its
@@ -50,20 +50,28 @@ describe("undoBlock keeps the order", () => {
   });
 });
 
-// The AI panel tells an accepted proposal the person undid since.
-describe("stillApplied", () => {
+// The AI panel tells an accepted proposal the person undid or rewrote since
+// (review 05.12: «Принято» stayed after the person's own edit).
+describe("acceptedState", () => {
   const e = { replaced: { p1: "Новый текст" }, inserted: [{ id: "ai-1", after: "p2", style: "clause", text: "Вставка" }], deleted: ["p3"] };
-  const op = (o: Partial<EditOp>) => ({ op: "replace", id: "p1", ...o }) as EditOp;
+  const op = (o: Partial<EditOp>) => ({ op: "replace", id: "p1", text: "Новый текст", ...o }) as EditOp;
+  const ins = op({ op: "insert", id: "ai-1", after: "p2", text: "Вставка" });
   it("sees what is in the document", () => {
-    expect(stillApplied(e, op({}))).toBe(true);
-    expect(stillApplied(e, op({ op: "insert", id: "ai-1", after: "p2" }))).toBe(true);
-    expect(stillApplied(e, op({ op: "delete", id: "p3" }))).toBe(true);
+    expect(acceptedState(e, op({}))).toBe("applied");
+    expect(acceptedState(e, ins)).toBe("applied");
+    expect(acceptedState(e, op({ op: "replace", id: "ai-1", text: "Вставка" }))).toBe("applied");
+    expect(acceptedState(e, op({ op: "delete", id: "p3", text: undefined }))).toBe("applied");
   });
   it("sees an undone change", () => {
-    expect(stillApplied(undoBlock(e, "p1"), op({}))).toBe(false);
-    expect(stillApplied(undoBlock(e, "ai-1"), op({ op: "insert", id: "ai-1", after: "p2" }))).toBe(false);
-    expect(stillApplied(undoBlock(e, "ai-1"), op({ op: "replace", id: "ai-1" }))).toBe(false);
+    expect(acceptedState(undoBlock(e, "p1"), op({}))).toBe("undone");
+    expect(acceptedState(undoBlock(e, "ai-1"), ins)).toBe("undone");
+    expect(acceptedState(undoBlock(e, "ai-1"), op({ op: "replace", id: "ai-1" }))).toBe("undone");
   });
+  it("sees the person's own text", () => {
+    expect(acceptedState({ ...e, replaced: { p1: "Мой текст" } }, op({}))).toBe("changed");
+    expect(acceptedState({ ...e, inserted: [{ ...e.inserted[0], text: "Своя вставка" }] }, ins)).toBe("changed");
+  });
+  it("ignores spaces at the ends", () => expect(acceptedState({ ...e, replaced: { p1: " Новый текст\n" } }, op({}))).toBe("applied"));
 });
 
 // A pending insert "after" a clause the person removed goes to its place,

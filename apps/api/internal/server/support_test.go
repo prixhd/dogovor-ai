@@ -110,6 +110,28 @@ func TestSupportGuestEmail(t *testing.T) {
 	}
 }
 
+// The guest address follows the sign-up rule (net/mail, Latin only): a
+// comma or a space inside is refused.
+func TestSupportGuestEmailStrict(t *testing.T) {
+	ts, _, _ := supportServer(t)
+	for _, e := range []string{"a,b@c.d", "a b@c.d", "Имя <a@b.c>", "ivan@почта.рф"} {
+		r := newClient(t, ts).do("POST", "/support/requests", guestBody(e))
+		if r.Code != 400 || !strings.Contains(r.Body, "bad_email") {
+			t.Fatalf("%q: %d %s", e, r.Code, r.Body)
+		}
+	}
+}
+
+// A message of control and invisible characters only is empty.
+func TestSupportInvisibleMessage(t *testing.T) {
+	ts, _, _ := supportServer(t)
+	body := guestBody(uniq("m"))
+	body["message"] = "\u0001\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u200b\u2060\ufeff"
+	if r := newClient(t, ts).do("POST", "/support/requests", body); r.Code != 400 || !strings.Contains(r.Body, "bad_message") {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
 func TestSupportMessageRules(t *testing.T) {
 	ts, _, _ := supportServer(t)
 	body := guestBody(uniq("m"))

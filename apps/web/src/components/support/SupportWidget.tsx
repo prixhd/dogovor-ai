@@ -8,7 +8,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { useAuth } from "@/lib/auth";
 import type { Contact } from "@/lib/siteInfo";
-import { categories, clipMessage, createSupportRequest, messageError, sentAddress, widgetStep, type Topic } from "@/lib/support";
+import { categories, clipMessage, createSupportRequest, guestEmailOk, messageError, sentAddress, widgetStep, type Topic } from "@/lib/support";
 import type { OpenOptions } from "./SupportProvider";
 
 const field = "rounded-xl border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10";
@@ -46,7 +46,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
     if (topic !== "lawyer" && topic !== "support") return;
     const bad = messageError(message);
     if (bad) return setError(bad);
-    if (!user && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Укажите почту для ответа");
+    if (!user && !guestEmailOk(email)) return setError("Укажите почту для ответа");
     setBusy(true);
     setError("");
     try {
@@ -71,7 +71,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
       role="dialog"
       aria-label="Помощь"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="fixed inset-x-2 bottom-2 z-50 flex max-h-[85vh] flex-col gap-3 overflow-y-auto rounded-3xl border border-line bg-surface p-4 shadow-lift outline-none sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[380px] print:hidden"
+      className="fixed inset-x-2 bottom-[calc(0.5rem+var(--cookie-notice-h,0px))] z-50 flex max-h-[calc(85vh-var(--cookie-notice-h,0px))] flex-col gap-3 overflow-y-auto rounded-3xl border border-line bg-surface p-4 shadow-lift outline-none sm:inset-x-auto sm:bottom-[calc(1rem+var(--cookie-notice-h,0px))] sm:right-4 sm:w-[380px] print:hidden"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
