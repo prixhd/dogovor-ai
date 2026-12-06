@@ -192,7 +192,10 @@ describe("Calculator (art. 395): payments list", () => {
     api();
     render(<Calculator />);
     const pays = screen.getByRole("group", { name: "Частичные оплаты" });
-    for (let i = 0; i < 99; i++) fireEvent.click(within(pays).getByRole("button", { name: "Добавить" }));
+    // getByRole rebuilds the accessibility tree on every call: 99 of them
+    // over a growing list took 9 s on CI. The text query is cheap.
+    const add = () => within(pays).getByText("Добавить", { selector: "button" });
+    for (let i = 0; i < 99; i++) fireEvent.click(add());
     expect(within(pays).getAllByPlaceholderText("Сумма, ₽")).toHaveLength(99);
     fireEvent.click(within(pays).getByRole("button", { name: "Добавить" }));
     expect(within(pays).getAllByPlaceholderText("Сумма, ₽")).toHaveLength(100);
