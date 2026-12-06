@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -53,7 +54,10 @@ var (
 	firstBandRe  = regexp.MustCompile(`^` + firstBand)
 	middleBandRe = regexp.MustCompile(middleBand)
 	lastBandRe   = regexp.MustCompile(lastBand + shares)
-	typeRe       = regexp.MustCompile(`\{id:\d+,title:"((?:\\.|[^"\\])*)"(?:,description:"(?:\\.|[^"\\])*")?,sum:` + jsNum + `,sum_u:` + jsNum + `\}`)
+	// The amount compared and counted over, and the result written to.
+	amountVarRe = regexp.MustCompile(`(?:([\w$]+)(?:<=|>)[\d.]|\(([\w$]+)-[\d.])`)
+	resultVarRe = regexp.MustCompile(`([\w$]+)\.calc_value`)
+	typeRe      = regexp.MustCompile(`\{id:\d+,title:"((?:\\.|[^"\\])*)"(?:,description:"(?:\\.|[^"\\])*")?,sum:` + jsNum + `,sum_u:` + jsNum + `\}`)
 )
 
 // CourtScriptURL finds the calculator's script on the calculator page. It
@@ -107,6 +111,9 @@ func ParseCourtCalc(js []byte) (CourtRates, error) {
 	locs := scaleRe.FindAllStringIndex(src, 2)
 	if len(locs) != 1 {
 		return CourtRates{}, fmt.Errorf("found %d duty scales on the court's page, want 1", len(locs))
+	}
+	if err := oneVariableEach(src[locs[0][0]:locs[0][1]]); err != nil {
+		return CourtRates{}, err
 	}
 	scale, err := parseScale(src[locs[0][0]:locs[0][1]])
 	if err != nil {
@@ -192,4 +199,34 @@ func parseFixed(list string) (map[string]map[string]float64, error) {
 		}
 	}
 	return out, validateFixed(out)
+}
+
+// oneVariableEach checks that every band of the scale compares and counts
+// the same amount and writes the same result: the pattern alone cannot
+// (Go's regexp has no backreferences).
+func oneVariableEach(scale string) error {
+	names := func(re *regexp.Regexp) map[string]bool {
+		set := map[string]bool{}
+		for _, m := range re.FindAllStringSubmatch(scale, -1) {
+			for _, g := range m[1:] {
+				if g != "" {
+					set[g] = true
+				}
+			}
+		}
+		return set
+	}
+	if a, r := names(amountVarRe), names(resultVarRe); len(a) != 1 || len(r) != 1 {
+		return fmt.Errorf("the duty scale uses several variables (amount %v, result %v)", keys(a), keys(r))
+	}
+	return nil
+}
+
+func keys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

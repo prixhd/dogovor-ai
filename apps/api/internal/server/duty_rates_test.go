@@ -216,6 +216,10 @@ func TestPublicDutyRates(t *testing.T) {
 	var a ratesAnswer
 	r := c.do("GET", "/duty/rates", nil)
 	r.JSON(t, &a)
+	// A minute: a warning, new rates show up within about two minutes.
+	if cc := r.Header.Get("Cache-Control"); cc != "public, max-age=60" {
+		t.Fatalf("cache: %q", cc)
+	}
 	if r.Code != 200 || a.Changed || a.CheckedAt == nil || a.CourtCalcURL != "https://msk.arbitr.ru/process/duty/calc" || !reflect.DeepEqual(a.Rates, calc.DefaultDutyRates()) {
 		t.Fatalf("%d %+v", r.Code, a)
 	}

@@ -7,7 +7,7 @@ import { parseRatesAnswer, type RatesAnswer } from "./duty";
 export async function fetchDutyRates(): Promise<RatesAnswer | null> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   try {
-    const r = await fetch(`${base}/duty/rates`, { next: { revalidate: 300 } });
+    const r = await fetch(`${base}/duty/rates`, { next: { revalidate: 60 } });
     if (!r.ok) return null;
     return parseRatesAnswer(await r.json());
   } catch {

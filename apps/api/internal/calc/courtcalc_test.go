@@ -137,3 +137,22 @@ func TestParseCourtCalcSharesBelongToTheirTypes(t *testing.T) {
 		t.Fatal("the order share of another type: no error")
 	}
 }
+
+// Every band must count the same amount into the same result: a band over
+// another variable is code we do not understand, so a failed read.
+func TestParseCourtCalcRefusesMixedVariables(t *testing.T) {
+	base := courtScript(t, "court-calc.js")
+	for name, swap := range map[string][2]string{
+		"amount":  {"t>1e5&&t<=1e6?e.calc_value=1e4+.05*(t-1e5):", "t>1e5&&t<=1e6?e.calc_value=1e4+.05*(n-1e5):"},
+		"compare": {"t>1e5&&t<=1e6?", "n>1e5&&t<=1e6?"},
+		"result":  {"t>1e5&&t<=1e6?e.calc_value=", "t>1e5&&t<=1e6?r.calc_value="},
+	} {
+		js := strings.Replace(base, swap[0], swap[1], 1)
+		if js == base {
+			t.Fatalf("%s: the fixture has no %q", name, swap[0])
+		}
+		if _, err := ParseCourtCalc([]byte(js)); err == nil {
+			t.Errorf("%s: read a scale over two variables", name)
+		}
+	}
+}

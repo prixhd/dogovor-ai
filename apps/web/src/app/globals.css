@@ -286,8 +286,10 @@ html { scroll-behavior: smooth; }
 /* Printing the duty slip prints only the slip: everything that neither is
    nor holds it is removed (display, not visibility, so hidden parts take no
    room and add no blank pages). */
+/* Only a slip on screen prints alone: one in a hidden tab panel (the
+   calculator's other tab) leaves the page to print as it is. */
 @media print {
-  body:has(.print-slip) *:not(:has(.print-slip)):not(.print-slip):not(.print-slip *) { display: none !important; }
-  body:has(.print-slip) :has(.print-slip) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; min-height: 0 !important; }
-  body:has(.print-slip) .print-slip { overflow: visible; }
+  body:has(.print-slip:not([hidden] *)) *:not(:has(.print-slip)):not(.print-slip):not(.print-slip *) { display: none !important; }
+  body:has(.print-slip:not([hidden] *)) :has(.print-slip) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; min-height: 0 !important; }
+  body:has(.print-slip:not([hidden] *)) .print-slip { overflow: visible; }
 }

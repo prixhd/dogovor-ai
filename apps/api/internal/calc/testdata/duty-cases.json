@@ -1015,5 +1015,41 @@
   "duty": 50000,
   "article": "ст. 333.21 НК РФ",
   "formula": "фиксированная ставка для организаций"
+ },
+ {
+  "court": "arbitration",
+  "kind": "claim",
+  "amount": 100010,
+  "duty": 10001,
+  "article": "ст. 333.21 НК РФ",
+  "formula": "10 000 ₽ + 5% от суммы свыше 100 000 ₽",
+  "party": "org"
+ },
+ {
+  "court": "arbitration",
+  "kind": "claim",
+  "amount": 100030,
+  "duty": 10002,
+  "article": "ст. 333.21 НК РФ",
+  "formula": "10 000 ₽ + 5% от суммы свыше 100 000 ₽",
+  "party": "person"
+ },
+ {
+  "court": "general",
+  "kind": "claim",
+  "amount": 100050,
+  "duty": 4002,
+  "article": "ст. 333.19 НК РФ",
+  "formula": "4 000 ₽ + 3% от суммы свыше 100 000 ₽",
+  "party": "person"
+ },
+ {
+  "court": "general",
+  "kind": "order",
+  "amount": 100100,
+  "duty": 2002,
+  "article": "ст. 333.19 НК РФ",
+  "formula": "50% от пошлины за иск (4 000 ₽ + 3% от суммы свыше 100 000 ₽)",
+  "party": "person"
  }
 ]

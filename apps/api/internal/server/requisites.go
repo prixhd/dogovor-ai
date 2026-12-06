@@ -42,7 +42,7 @@ func (s *Server) dutyRequisites(w http.ResponseWriter, r *http.Request) {
 		}
 		out["requisites"], out["checkedAt"] = st.Ours, checked
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Cache-Control", "public, max-age=60")
 	httpx.JSON(w, http.StatusOK, out)
 }
 

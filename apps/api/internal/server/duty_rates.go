@@ -204,7 +204,7 @@ func (s *Server) dutyRates(w http.ResponseWriter, r *http.Request) {
 	if st.MatchedAt != nil {
 		checked = *st.MatchedAt
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Cache-Control", "public, max-age=60")
 	httpx.JSON(w, http.StatusOK, map[string]any{"rates": st.Ours, "changed": st.Changed(), "checkedAt": checked, "courtCalcUrl": courtCalcURL})
 }
 

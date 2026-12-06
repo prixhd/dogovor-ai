@@ -38,7 +38,7 @@ func TestDutyRequisitesAvailable(t *testing.T) {
 	restoreMsk(t, s)
 	c := newClient(t, ts)
 	r := c.do("GET", "/duty/requisites?court=msk", nil)
-	if r.Code != 200 || !strings.Contains(r.Header.Get("Cache-Control"), "max-age=300") {
+	if r.Code != 200 || !strings.Contains(r.Header.Get("Cache-Control"), "max-age=60") {
 		t.Fatalf("%d %s %v", r.Code, r.Body, r.Header)
 	}
 	var a requisitesAnswer

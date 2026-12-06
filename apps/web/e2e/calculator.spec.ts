@@ -172,3 +172,21 @@ test("calculator: the printed slip names the court and fits one page", async ({ 
   const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
   expect(pdf.match(/\/Type\s*\/Page[^s]/g)?.length).toBe(1);
 });
+
+// A slip made on the duty tab must not blank out printing the other tab:
+// the slip-only print rule applies only while the slip is on screen.
+test("calculator: printing the interest tab with a slip on the duty tab prints the page", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  await page.getByRole("button", { name: "Арбитражный суд" }).click();
+  await page.getByLabel("Цена иска, ₽").fill("1 000 000");
+  await page.getByRole("radio", { name: "Арбитражный суд г. Москвы" }).check();
+  await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
+  await expect(page.locator(".print-slip")).toContainText("Арбитражный суд г. Москвы");
+  await page.getByRole("tab", { name: "Проценты по ст. 395 ГК РФ" }).click();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByLabel("Сумма долга, ₽")).toBeVisible();
+  await page.getByRole("tab", { name: "Госпошлина" }).click();
+  // Back on the duty tab, printing gives the slip alone, as before.
+  await expect(page.locator(".print-slip")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Калькуляторы для споров" })).toBeHidden();
+});
