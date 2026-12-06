@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AdminPageHead } from "@/components/admin/AdminPageHead";
 import { SectionGuard } from "@/components/admin/AdminShell";
+import { DutyRatesPanel } from "@/components/admin/DutyRatesPanel";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -146,6 +147,7 @@ function DutyRequisites() {
             );
           })
         )}
+        <DutyRatesPanel />
       </div>
       <Modal
         open={!!confirm}

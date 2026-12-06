@@ -21,7 +21,7 @@ type chatMessage struct {
 // withDutyCards puts the duty card back under the answers that had one. The
 // card is not stored: the same parse of the user's turns up to that answer
 // gives it again (questions are stored masked, as the chat saw them).
-func withDutyCards(msgs []store.AIMessage) []chatMessage {
+func withDutyCards(msgs []store.AIMessage, rates store.DutyRatesState) []chatMessage {
 	out := make([]chatMessage, len(msgs))
 	var turns []ai.Message
 	for i, m := range msgs {
@@ -31,7 +31,7 @@ func withDutyCards(msgs []store.AIMessage) []chatMessage {
 			continue
 		}
 		if i > 0 && msgs[i-1].Role == "user" {
-			_, out[i].Duty = dutyForChat(turns)
+			_, out[i].Duty = dutyForChat(turns, rates.Ours, rates.Changed())
 		}
 	}
 	return out
@@ -70,7 +70,12 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": msgs})
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": withDutyCards(msgs)})
+	rates, err := s.Store.GetDutyRates(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": withDutyCards(msgs, rates)})
 }
 
 func (s *Server) deleteConversation(w http.ResponseWriter, r *http.Request) {

@@ -66,3 +66,22 @@ func DataBox(t *testing.T) *seal.Box {
 	}
 	return b
 }
+
+// LockDutyRates holds a lock on the shared duty_rates row for the rest of
+// the test: the store and server packages run at the same time against
+// one test database, and tests that change the row take it in turn.
+func LockDutyRates(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	conn, err := pool.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_lock(7302001)`); err != nil {
+		conn.Release()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(7302001)`)
+		conn.Release()
+	})
+}

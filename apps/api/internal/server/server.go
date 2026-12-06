@@ -87,6 +87,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/ai/limits", s.aiLimits)
 	r.Get("/calc/rates", s.calcRates)
 	r.Get("/duty/requisites", s.dutyRequisites)
+	r.Get("/duty/rates", s.dutyRates)
 	r.Get("/articles", s.listArticles)
 	r.Get("/articles/{slug}", s.getArticle)
 	r.Get("/uploads/{name}", s.serveUpload)
@@ -174,6 +175,8 @@ func (s *Server) Router() http.Handler {
 				r.Post("/templates/{slug}/unpublish", s.adminTemplateUnpublish)
 				r.Get("/duty-requisites", s.adminRequisitesList)
 				r.Post("/duty-requisites/{court}/confirm", s.adminRequisitesConfirm)
+				r.Get("/duty-rates", s.adminDutyRates)
+				r.Post("/duty-rates/confirm", s.adminDutyRatesConfirm)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(requireRole(store.RoleEditor, store.RoleAdmin))

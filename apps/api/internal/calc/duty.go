@@ -1,13 +1,16 @@
 package calc
 
 // State duty by art. 333.19 (courts of general jurisdiction, magistrates)
-// and art. 333.21 (arbitration courts) of the Tax Code in the edition of
-// 08.09.2024 (Federal Law No. 259-FZ). The arbitration kinds follow the
-// court's own calculator (msk.arbitr.ru/process/duty/calc).
-// The same scale is in apps/web/src/lib/duty.ts; testdata/duty-cases.json
-// checks both, so the chat and the calculator page give the same sums.
+// and art. 333.21 (arbitration courts) of the Tax Code. The rates are data
+// (DutyRates, stored in the database and checked daily against the
+// arbitration court's calculator, msk.arbitr.ru/process/duty/calc, whose
+// kinds we follow). apps/web/src/lib/duty.ts counts the same way;
+// testdata/duty-cases.json checks both with the seed rates, so the chat
+// and the calculator page give the same sums.
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,40 +22,132 @@ import (
 	"unicode/utf8"
 )
 
-type dutyBand struct{ upTo, base, over, rate float64 }
-
-type dutyScale struct {
-	bands           []dutyBand
-	cap, orderFloor float64
-	article, label  string
+// DutyBand: amounts up to UpTo (nil: no upper bound) pay Base plus Rate of
+// the part over Over.
+type DutyBand struct {
+	UpTo *float64 `json:"upTo"`
+	Base float64  `json:"base"`
+	Over float64  `json:"over"`
+	Rate float64  `json:"rate"`
 }
 
-var dutyScales = map[string]dutyScale{
-	"general": {
-		bands: []dutyBand{
-			{100_000, 4_000, 0, 0},
-			{300_000, 4_000, 100_000, 0.03},
-			{500_000, 10_000, 300_000, 0.025},
-			{1_000_000, 15_000, 500_000, 0.02},
-			{3_000_000, 25_000, 1_000_000, 0.01},
-			{8_000_000, 45_000, 3_000_000, 0.007},
-			{24_000_000, 80_000, 8_000_000, 0.0035},
-			{50_000_000, 136_000, 24_000_000, 0.003},
-			{100_000_000, 214_000, 50_000_000, 0.002},
-			{math.Inf(1), 314_000, 100_000_000, 0.0015},
-		},
-		cap: 900_000, orderFloor: 0, article: "ст. 333.19 НК РФ", label: "Суд общей юрисдикции",
-	},
-	"arbitration": {
-		bands: []dutyBand{
-			{100_000, 10_000, 0, 0},
-			{1_000_000, 10_000, 100_000, 0.05},
-			{10_000_000, 55_000, 1_000_000, 0.03},
-			{50_000_000, 325_000, 10_000_000, 0.01},
-			{math.Inf(1), 725_000, 50_000_000, 0.005},
-		},
-		cap: 10_000_000, orderFloor: 8_000, article: "ст. 333.21 НК РФ", label: "Арбитражный суд",
-	},
+// DutyScale is one court's scale: the claim bands, the cap on a claim, and
+// the court order (OrderShare of the claim's duty, at least OrderFloor) and
+// writ (WritShare) shares.
+type DutyScale struct {
+	Bands      []DutyBand `json:"bands"`
+	Cap        float64    `json:"cap"`
+	OrderFloor float64    `json:"orderFloor"`
+	OrderShare float64    `json:"orderShare"`
+	WritShare  float64    `json:"writShare"`
+}
+
+// DutyRates are the rates the calculator counts by. They live in the
+// database (duty_rates) and are checked daily against the arbitration
+// court's own calculator; rates_default.json is the seed (the same JSON
+// the migration inserts, and the web tests read).
+type DutyRates struct {
+	General     DutyScale `json:"general"`
+	Arbitration DutyScale `json:"arbitration"`
+	// Fixed: the rate by who files ("person", "org") for kinds that do not
+	// depend on a sum (art. 333.21 subp. 4, 19, 20, 21).
+	Fixed map[string]map[string]float64 `json:"fixed"`
+}
+
+// FixedKinds are the arbitration kinds with a fixed rate.
+var FixedKinds = []string{"appeal", "cassation", "supreme", "nonproperty"}
+
+//go:embed rates_default.json
+var defaultRatesJSON []byte
+
+// DefaultDutyRates returns a fresh copy of the seed rates (the edition of
+// 08.09.2024, Federal Law No. 259-FZ).
+func DefaultDutyRates() DutyRates {
+	var r DutyRates
+	if err := json.Unmarshal(defaultRatesJSON, &r); err != nil {
+		panic("calc: rates_default.json: " + err.Error())
+	}
+	return r
+}
+
+// Validate checks that a scale is one piece: bands follow each other from
+// zero, each starts with the sum the previous one ends at (to the ruble),
+// only the last is unbounded, and the shares and rates are sane. A scale
+// read from a court's page that fails this was misread.
+func (s DutyScale) Validate() error {
+	if len(s.Bands) < 2 {
+		return errors.New("fewer than two bands")
+	}
+	if s.Bands[0].Over != 0 || s.Bands[0].Rate != 0 || s.Bands[0].Base <= 0 {
+		return errors.New("the first band is not a fixed sum from zero")
+	}
+	for i, b := range s.Bands {
+		last := i == len(s.Bands)-1
+		if (b.UpTo == nil) != last {
+			return fmt.Errorf("band %d: only the last band is unbounded", i+1)
+		}
+		if b.Rate < 0 || b.Rate >= 1 || math.IsNaN(b.Rate) {
+			return fmt.Errorf("band %d: rate %v", i+1, b.Rate)
+		}
+		if i > 0 && b.Rate == 0 {
+			return fmt.Errorf("band %d: no rate", i+1)
+		}
+		if !last && *b.UpTo <= b.Over {
+			return fmt.Errorf("band %d: ends before it starts", i+1)
+		}
+		if i == 0 {
+			continue
+		}
+		prev := s.Bands[i-1]
+		if b.Over != *prev.UpTo {
+			return fmt.Errorf("band %d does not start where band %d ends", i+1, i)
+		}
+		if math.Abs(prev.Base+prev.Rate*(*prev.UpTo-prev.Over)-b.Base) > 1 {
+			return fmt.Errorf("band %d does not start with the sum band %d ends at", i+1, i)
+		}
+	}
+	if s.Cap <= s.Bands[0].Base || s.OrderFloor < 0 {
+		return errors.New("bad cap or court order floor")
+	}
+	if s.OrderShare <= 0 || s.OrderShare > 1 || s.WritShare <= 0 || s.WritShare > 1 {
+		return errors.New("bad court order or writ share")
+	}
+	return nil
+}
+
+// Validate checks both scales and that every fixed rate is there.
+func (r DutyRates) Validate() error {
+	if err := r.General.Validate(); err != nil {
+		return fmt.Errorf("general: %w", err)
+	}
+	if err := r.Arbitration.Validate(); err != nil {
+		return fmt.Errorf("arbitration: %w", err)
+	}
+	return validateFixed(r.Fixed)
+}
+
+func validateFixed(f map[string]map[string]float64) error {
+	for _, k := range FixedKinds {
+		if f[k]["person"] <= 0 || f[k]["org"] <= 0 {
+			return fmt.Errorf("no fixed rate for %s", k)
+		}
+	}
+	return nil
+}
+
+func (r DutyRates) scale(court string) (DutyScale, bool) {
+	switch court {
+	case "general":
+		return r.General, true
+	case "arbitration":
+		return r.Arbitration, true
+	}
+	return DutyScale{}, false
+}
+
+var dutyCourts = map[string]struct{ article, label string }{
+	"general":     {"ст. 333.19 НК РФ", "Суд общей юрисдикции"},
+	"arbitration": {"ст. 333.21 НК РФ", "Арбитражный суд"},
 }
 
 // DutyResult is the duty in whole rubles, the article and how it was counted.
@@ -83,25 +178,19 @@ func pct(r float64) string {
 	return strings.Replace(strconv.FormatFloat(math.Round(r*100*1000)/1000, 'f', -1, 64), ".", ",", 1) + "%"
 }
 
-// fixedDuty is the rate by who files (art. 333.21 subp. 4, 19, 20, 21).
-var fixedDuty = map[string]map[string]float64{
-	"appeal":      {"person": 10_000, "org": 30_000},
-	"cassation":   {"person": 20_000, "org": 50_000},
-	"supreme":     {"person": 30_000, "org": 80_000},
-	"nonproperty": {"person": 15_000, "org": 50_000},
-}
-
-// StateDuty computes the duty for court "general" or "arbitration". Both
-// courts know kind "claim" (a property claim) and "order" (a court order);
-// arbitration also "writ" and "arbitral" (counted from the sum) and
-// "appeal", "cassation", "supreme", "nonproperty" (a fixed rate by party,
-// "person" or "org"; amount is ignored).
-func StateDuty(court, kind string, amount float64, party string) (DutyResult, error) {
-	s, ok := dutyScales[court]
+// StateDuty computes the duty by rates for court "general" or
+// "arbitration". Both courts know kind "claim" (a property claim) and
+// "order" (a court order); arbitration also "writ" and "arbitral" (counted
+// from the sum) and "appeal", "cassation", "supreme", "nonproperty" (a
+// fixed rate by party, "person" or "org"; amount is ignored).
+func StateDuty(rates DutyRates, court, kind string, amount float64, party string) (DutyResult, error) {
+	s, ok := rates.scale(court)
 	if !ok || party != "person" && party != "org" {
 		return DutyResult{}, errors.New("unknown court or party")
 	}
-	fixed, isFixed := fixedDuty[kind]
+	article := dutyCourts[court].article
+	fixed, isFixed := rates.Fixed[kind]
+	isFixed = isFixed && slices.Contains(FixedKinds, kind)
 	counted := kind == "claim" || kind == "order" || kind == "writ" || kind == "arbitral"
 	if !isFixed && !counted || court == "general" && kind != "claim" && kind != "order" {
 		return DutyResult{}, errors.New("unknown document kind for this court")
@@ -111,40 +200,48 @@ func StateDuty(court, kind string, amount float64, party string) (DutyResult, er
 		if party == "org" {
 			formula = "фиксированная ставка для организаций"
 		}
-		return DutyResult{Duty: int64(fixed[party]), Article: s.article, Formula: formula}, nil
+		return DutyResult{Duty: int64(math.Round(fixed[party])), Article: article, Formula: formula}, nil
 	}
 	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
 		return DutyResult{}, errors.New("claim amount must be positive")
 	}
-	var band dutyBand
-	for _, b := range s.bands {
-		if amount <= b.upTo {
+	if len(s.Bands) == 0 {
+		return DutyResult{}, errors.New("no rates")
+	}
+	band := s.Bands[len(s.Bands)-1]
+	for _, b := range s.Bands {
+		if b.UpTo != nil && amount <= *b.UpTo {
 			band = b
 			break
 		}
 	}
-	claim := band.base + band.rate*(amount-band.over)
-	formula := fmt.Sprintf("%s (цена иска до %s)", rub(band.base), rub(band.upTo))
-	if band.rate != 0 {
-		formula = fmt.Sprintf("%s + %s от суммы свыше %s", rub(band.base), pct(band.rate), rub(band.over))
+	claim := band.Base + band.Rate*(amount-band.Over)
+	var formula string
+	switch {
+	case band.Rate != 0:
+		formula = fmt.Sprintf("%s + %s от суммы свыше %s", rub(band.Base), pct(band.Rate), rub(band.Over))
+	case band.UpTo != nil:
+		formula = fmt.Sprintf("%s (цена иска до %s)", rub(band.Base), rub(*band.UpTo))
+	default:
+		formula = rub(band.Base)
 	}
-	if claim > s.cap {
-		claim = s.cap
-		formula += ", но не более " + rub(s.cap)
+	if claim > s.Cap {
+		claim = s.Cap
+		formula += ", но не более " + rub(s.Cap)
 	}
 	switch kind {
 	case "claim", "arbitral":
-		return DutyResult{Duty: int64(math.Round(claim)), Article: s.article, Formula: formula}, nil
+		return DutyResult{Duty: int64(math.Round(claim)), Article: article, Formula: formula}, nil
 	case "writ":
-		return DutyResult{Duty: int64(math.Round(claim * 0.3)), Article: s.article, Formula: "30% от пошлины за иск (" + formula + ")"}, nil
+		return DutyResult{Duty: int64(math.Round(claim * s.WritShare)), Article: article, Formula: pct(s.WritShare) + " от пошлины за иск (" + formula + ")"}, nil
 	}
-	order := claim / 2
-	orderFormula := "50% от пошлины за иск (" + formula + ")"
-	if order < s.orderFloor {
-		order = s.orderFloor
-		orderFormula += ", но не менее " + rub(s.orderFloor)
+	order := claim * s.OrderShare
+	orderFormula := pct(s.OrderShare) + " от пошлины за иск (" + formula + ")"
+	if order < s.OrderFloor {
+		order = s.OrderFloor
+		orderFormula += ", но не менее " + rub(s.OrderFloor)
 	}
-	return DutyResult{Duty: int64(math.Round(order)), Article: s.article, Formula: orderFormula}, nil
+	return DutyResult{Duty: int64(math.Round(order)), Article: article, Formula: orderFormula}, nil
 }
 
 // DutyQuery is what a chat question about the duty names. Court is "" when
@@ -355,9 +452,9 @@ func dutyFields(scope []string, topic string) DutyQuery {
 	return q
 }
 
-// Results gives the duty in the named court, or in both when none is named;
-// nil without an amount.
-func (q DutyQuery) Results() []DutyCourtResult {
+// Results gives the duty by rates in the named court, or in both when none
+// is named; nil without an amount.
+func (q DutyQuery) Results(rates DutyRates) []DutyCourtResult {
 	if !q.HasAmount {
 		return nil
 	}
@@ -367,11 +464,11 @@ func (q DutyQuery) Results() []DutyCourtResult {
 	}
 	var out []DutyCourtResult
 	for _, c := range courts {
-		r, err := StateDuty(c, q.Kind, q.Amount, "person")
+		r, err := StateDuty(rates, c, q.Kind, q.Amount, "person")
 		if err != nil {
 			return nil
 		}
-		out = append(out, DutyCourtResult{Court: c, Label: dutyScales[c].label, DutyResult: r})
+		out = append(out, DutyCourtResult{Court: c, Label: dutyCourts[c].label, DutyResult: r})
 	}
 	return out
 }

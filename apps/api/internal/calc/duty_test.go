@@ -25,7 +25,7 @@ func TestStateDutySharedCases(t *testing.T) {
 		t.Fatalf("only %d cases", len(cases))
 	}
 	for _, c := range cases {
-		got, err := StateDuty(c.Court, c.Kind, c.Amount, c.Party)
+		got, err := StateDuty(DefaultDutyRates(), c.Court, c.Kind, c.Amount, c.Party)
 		if err != nil {
 			t.Fatalf("%s %s %v: %v", c.Court, c.Kind, c.Amount, err)
 		}
@@ -40,11 +40,11 @@ func TestStateDutyRejectsBadInput(t *testing.T) {
 		court, kind string
 		amount      float64
 	}{{"general", "claim", 0}, {"general", "claim", -5}, {"moon", "claim", 100}, {"general", "appeal", 100}, {"arbitration", "writ", 0}, {"arbitration", "moon", 100}} {
-		if _, err := StateDuty(tc.court, tc.kind, tc.amount, "person"); err == nil {
+		if _, err := StateDuty(DefaultDutyRates(), tc.court, tc.kind, tc.amount, "person"); err == nil {
 			t.Errorf("%+v: no error", tc)
 		}
 	}
-	if _, err := StateDuty("arbitration", "appeal", 0, "nobody"); err == nil {
+	if _, err := StateDuty(DefaultDutyRates(), "arbitration", "appeal", 0, "nobody"); err == nil {
 		t.Error("unknown party: no error")
 	}
 }
@@ -52,7 +52,7 @@ func TestStateDutyRejectsBadInput(t *testing.T) {
 // Courts of general jurisdiction keep the claim and the court order only.
 func TestStateDutyGeneralRejectsArbitrationKinds(t *testing.T) {
 	for _, k := range []string{"appeal", "cassation", "supreme", "writ", "arbitral", "nonproperty"} {
-		if _, err := StateDuty("general", k, 100_000, "person"); err == nil {
+		if _, err := StateDuty(DefaultDutyRates(), "general", k, 100_000, "person"); err == nil {
 			t.Errorf("general %s: no error", k)
 		}
 	}
@@ -120,7 +120,7 @@ func TestParseDutyQuestion(t *testing.T) {
 
 func TestDutyQueryResultsAndLink(t *testing.T) {
 	q := DutyQuery{Amount: 500000, Kind: "claim", HasAmount: true}
-	rs := q.Results()
+	rs := q.Results(DefaultDutyRates())
 	if len(rs) != 2 || rs[0].Court != "general" || rs[0].Duty != 15000 || rs[1].Court != "arbitration" || rs[1].Duty != 30000 {
 		t.Fatalf("both courts when the court is not named: %+v", rs)
 	}
@@ -131,13 +131,67 @@ func TestDutyQueryResultsAndLink(t *testing.T) {
 		t.Fatalf("href %q", h)
 	}
 	q.Court = "arbitration"
-	if rs := q.Results(); len(rs) != 1 || rs[0].Duty != 30000 {
+	if rs := q.Results(DefaultDutyRates()); len(rs) != 1 || rs[0].Duty != 30000 {
 		t.Fatalf("one court when named: %+v", rs)
 	}
 	if h := q.CalculatorHref(); h != "/calculator?tab=duty&amount=500000&court=arbitration&kind=claim" {
 		t.Fatalf("href %q", h)
 	}
-	if rs := (DutyQuery{Kind: "claim"}).Results(); rs != nil {
+	if rs := (DutyQuery{Kind: "claim"}).Results(DefaultDutyRates()); rs != nil {
 		t.Fatalf("no amount, no results: %+v", rs)
+	}
+}
+
+// Rates come from the caller (the database): a changed scale changes the sum
+// and the formula, with nothing in the code.
+func TestStateDutyUsesGivenRates(t *testing.T) {
+	r := DefaultDutyRates()
+	r.Arbitration.Bands[1].Rate = 0.06
+	r.Arbitration.Bands[2].Base = 64_000
+	r.Arbitration.Bands[3].Base = 334_000
+	r.Arbitration.Bands[4].Base = 734_000
+	r.Fixed["appeal"]["org"] = 35_000
+	r.Arbitration.OrderShare, r.Arbitration.OrderFloor = 0.4, 9_000
+	got, err := StateDuty(r, "arbitration", "claim", 500_000, "person")
+	if err != nil || got.Duty != 34_000 || got.Formula != "10 000 ₽ + 6% от суммы свыше 100 000 ₽" {
+		t.Fatalf("claim: %+v %v", got, err)
+	}
+	if got, _ := StateDuty(r, "arbitration", "appeal", 0, "org"); got.Duty != 35_000 {
+		t.Fatalf("appeal: %+v", got)
+	}
+	if got, _ := StateDuty(r, "arbitration", "order", 50_000, "person"); got.Duty != 9_000 || got.Formula != "40% от пошлины за иск (10 000 ₽ (цена иска до 100 000 ₽)), но не менее 9 000 ₽" {
+		t.Fatalf("order: %+v", got)
+	}
+	if err := r.Validate(); err != nil {
+		t.Fatalf("a consistent changed scale is valid: %v", err)
+	}
+	if got, _ := StateDuty(DefaultDutyRates(), "arbitration", "claim", 500_000, "person"); got.Duty != 30_000 {
+		t.Fatalf("the defaults are a fresh copy each time: %+v", got)
+	}
+}
+
+func TestDutyRatesValidate(t *testing.T) {
+	if err := DefaultDutyRates().Validate(); err != nil {
+		t.Fatalf("defaults: %v", err)
+	}
+	for name, spoil := range map[string]func(r *DutyRates){
+		"a gap between bands":     func(r *DutyRates) { r.Arbitration.Bands[2].Over = 2_000_000 },
+		"a jump in the sum":       func(r *DutyRates) { r.Arbitration.Bands[2].Base = 60_000 },
+		"bands going down":        func(r *DutyRates) { u := 50_000.0; r.Arbitration.Bands[1].UpTo = &u },
+		"a bounded last band":     func(r *DutyRates) { u := 1e12; r.Arbitration.Bands[4].UpTo = &u },
+		"an unbounded middle":     func(r *DutyRates) { r.General.Bands[3].UpTo = nil },
+		"a rate of 300%":          func(r *DutyRates) { r.General.Bands[1].Rate = 3 },
+		"one band only":           func(r *DutyRates) { r.Arbitration.Bands = r.Arbitration.Bands[4:] },
+		"no cap":                  func(r *DutyRates) { r.Arbitration.Cap = 0 },
+		"an order share over 1":   func(r *DutyRates) { r.Arbitration.OrderShare = 1.5 },
+		"a missing fixed sum":     func(r *DutyRates) { delete(r.Fixed, "supreme") },
+		"a zero fixed sum":        func(r *DutyRates) { r.Fixed["cassation"]["org"] = 0 },
+		"a first band from 1 000": func(r *DutyRates) { r.General.Bands[0].Over = 1_000 },
+	} {
+		r := DefaultDutyRates()
+		spoil(&r)
+		if err := r.Validate(); err == nil {
+			t.Errorf("%s: valid", name)
+		}
 	}
 }

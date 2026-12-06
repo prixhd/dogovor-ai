@@ -8,8 +8,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"time"
@@ -93,25 +91,9 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 
 // readCourtSlip fetches and parses a court's slip page.
 func readCourtSlip(ctx context.Context, url string) (calc.Requisites, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	page, err := fetchCourt(ctx, url, requisitesMaxPage)
 	if err != nil {
 		return calc.Requisites{}, err
-	}
-	req.Header.Set("User-Agent", requisitesAgent)
-	res, err := requisitesClient.Do(req)
-	if err != nil {
-		return calc.Requisites{}, err
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusOK {
-		return calc.Requisites{}, fmt.Errorf("court answered %d", res.StatusCode)
-	}
-	page, err := io.ReadAll(io.LimitReader(res.Body, requisitesMaxPage+1))
-	if err != nil {
-		return calc.Requisites{}, err
-	}
-	if len(page) > requisitesMaxPage {
-		return calc.Requisites{}, errors.New("court page too large")
 	}
 	return calc.ParseInvoice(page)
 }
@@ -165,7 +147,8 @@ func (s *Server) checkRequisitesOnce(ctx context.Context) {
 }
 
 // RunRequisitesCheck looks a minute after start and then every hour for
-// courts due a check (once a day each), until ctx ends.
+// courts due a check of their requisites, and for the duty rates due a
+// check against the court's calculator (once a day each), until ctx ends.
 func (s *Server) RunRequisitesCheck(ctx context.Context) {
 	wait := requisitesFirstCheck
 	for {
@@ -175,6 +158,7 @@ func (s *Server) RunRequisitesCheck(ctx context.Context) {
 		case <-time.After(wait):
 		}
 		s.checkRequisitesOnce(ctx)
+		s.checkDutyRatesOnce(ctx)
 		wait = requisitesWake
 	}
 }

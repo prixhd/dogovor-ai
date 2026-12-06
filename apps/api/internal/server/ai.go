@@ -391,9 +391,15 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	// Only in the general chat: inside a document the talk is about it.
 	var dutyCard map[string]any
 	if req.Document == nil {
-		var dutyNote string
-		dutyNote, dutyCard = dutyForChat(msgs)
-		sys.WriteString(dutyNote)
+		// Without the rates (a database error) the chat goes on without the
+		// calculator's sums rather than with outdated ones.
+		if rates, err := s.Store.GetDutyRates(r.Context()); err != nil {
+			s.Log.Error("ai chat: duty rates", "err", err)
+		} else {
+			var dutyNote string
+			dutyNote, dutyCard = dutyForChat(msgs, rates.Ours, rates.Changed())
+			sys.WriteString(dutyNote)
+		}
 	}
 
 	flusher, _ := w.(http.Flusher)

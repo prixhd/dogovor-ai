@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Glider } from "@/components/ui/Glider";
 import { cn } from "@/lib/cn";
-import { arbitrationKinds, groupDigits, hasSlip, needsAmount, stateDuty, type Court, type Kind, type Party, type dutyParams } from "@/lib/duty";
+import { arbitrationKinds, groupDigits, hasSlip, needsAmount, stateDuty, type Court, type Kind, type Party, type RatesAnswer, type dutyParams } from "@/lib/duty";
 import { slipCourts, type SlipCourt } from "@/lib/dutySlip";
 import { DutySlip } from "./DutySlip";
 
@@ -31,8 +31,9 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 /** State duty (arts. 333.19 and 333.21 of the Tax Code): a claim or a
  *  court order in either court, and in an arbitration court the kinds of
  *  filing its own calculator has. The Moscow and Moscow region courts get
- *  a payment slip. */
-export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyParams> }) {
+ *  a payment slip. Rates come from the server; without them it does not
+ *  count. */
+export function DutyCalculator({ initial, rates }: { initial?: ReturnType<typeof dutyParams>; rates: RatesAnswer | null }) {
   const [court, setCourt] = useState<Court>(initial?.court ?? "general");
   const [kind, setKind] = useState<Kind>(initial?.kind ?? "claim");
   const [party, setParty] = useState<Party>(initial?.party ?? "person");
@@ -42,9 +43,9 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
   const amount = Number(raw.replace(/[\s ]/g, "").replace(",", "."));
   const counted = needsAmount(kind);
   const result = useMemo(() => {
-    if (counted && !(Number.isFinite(amount) && amount > 0)) return null;
-    return stateDuty(court, kind, counted ? amount : null, party);
-  }, [court, kind, amount, party, counted]);
+    if (!rates || (counted && !(Number.isFinite(amount) && amount > 0))) return null;
+    return stateDuty(rates.rates, court, kind, counted ? amount : null, party);
+  }, [rates, court, kind, amount, party, counted]);
   const changeCourt = (c: Court) => {
     setCourt(c);
     if (c === "general" && kind !== "claim" && kind !== "order") setKind("claim");
@@ -57,6 +58,14 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
       setSlipOpen(false);
     };
   const slipFits = court === "arbitration" && hasSlip(kind) && result !== null;
+  if (!rates) {
+    return (
+      <p role="alert" className="rounded-2xl border border-line bg-surface p-6 text-text-2">
+        Калькулятор госпошлины временно недоступен: не удалось загрузить ставки. Обновите страницу чуть позже.
+      </p>
+    );
+  }
+  const checked = rates.checkedAt ? new Date(rates.checkedAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -107,6 +116,12 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
             <p className="font-display text-4xl font-extrabold tabular-nums">{result.duty.toLocaleString("ru-RU")} ₽</p>
             <p className="text-sm text-text-2">{result.formula}</p>
             <p className="self-start rounded-full bg-tag-green px-2.5 py-1 text-xs font-semibold text-tag-green-fg">{result.article}</p>
+            {court === "arbitration" && rates.changed && (
+              <p role="status" className="rounded-xl bg-tag-amber px-3 py-2 text-sm text-tag-amber-fg">
+                На сайте арбитражного суда ставки изменились, мы их проверяем. Пока сверьте сумму с{" "}
+                <a href={rates.courtCalcUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">калькулятором суда</a>.
+              </p>
+            )}
           </>
         ) : (
           <p className="text-text-2">Введите цену иска, чтобы посчитать пошлину.</p>
@@ -129,7 +144,10 @@ export function DutyCalculator({ initial }: { initial?: ReturnType<typeof dutyPa
         )}
         <p className="mt-auto border-t border-line pt-3 text-xs leading-relaxed text-text-2">
           {court === "general" && "Иск неимущественного характера в суде общей юрисдикции: 3 000 ₽ для граждан и 20 000 ₽ для организаций. "}
-          Ставки — по редакции НК РФ с 08.09.2024. Льготы и особые случаи не учтены: проверьте сумму перед оплатой.
+          {court === "arbitration"
+            ? `Ставки сверяются с калькулятором арбитражного суда каждый день${checked ? ` (последнее совпадение — ${checked})` : ""}. `
+            : "Ставки — по редакции НК РФ с 08.09.2024. "}
+          Льготы и особые случаи не учтены: проверьте сумму перед оплатой.
         </p>
       </section>
       {slipFits && slipOpen && (slipCourt === "msk" || slipCourt === "mo") && result && (

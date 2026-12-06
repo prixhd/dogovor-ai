@@ -157,3 +157,33 @@ test("admin: duty requisites, a change found by the check is accepted", async ({
     devSql(`UPDATE duty_requisites SET ours = jsonb_set(ours, '{oktmo}', '"45914000"'), seen = NULL, status = 'ok', fail_count = 0 WHERE court = 'msk'`);
   }
 });
+
+// Owner, 06.12 (variant «А: с подтверждением»): the daily check read other
+// rates on the court's calculator; the calculator warns people until an
+// admin compares them and applies the court's.
+test("admin: duty rates, a change on the court's calculator is applied", async ({ browser }) => {
+  const email = `e2e-rates-${Date.now()}@example.test`;
+  const admin = await register(browser, email);
+  grantAdmin(email);
+  await admin.goto("/admin");
+  await enrollMfa(admin);
+  const before = devSql(`SELECT ours::text FROM duty_rates`).trim();
+  // The court "raised" the cassation fee for organisations to 60 000 ₽.
+  devSql(`UPDATE duty_rates SET seen = jsonb_build_object('arbitration', ours->'arbitration', 'fixed', jsonb_set(ours->'fixed', '{cassation,org}', '60000')), status = 'mismatch', checked_at = now()`);
+  try {
+    await admin.goto("/admin/duty-requisites");
+    const panel = admin.getByRole("region", { name: "Ставки арбитражного суда" });
+    await expect(panel).toContainText("Изменились — калькулятор предупреждает людей");
+    const cassation = panel.getByRole("row", { name: /Кассация/ });
+    await expect(cassation).toHaveAttribute("data-diff", "true");
+    await expect(cassation).toContainText("20 000 ₽ / 50 000 ₽");
+    await expect(cassation).toContainText("20 000 ₽ / 60 000 ₽");
+    await expect(panel.getByRole("row", { name: /Апелляция/ })).toHaveAttribute("data-diff", "false");
+    await panel.getByRole("button", { name: "Применить ставки суда" }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Применить" }).click();
+    await expect(panel).toContainText("Совпадают");
+    expect(devSql(`SELECT ours->'fixed'->'cassation'->>'org' FROM duty_rates`).trim()).toBe("60000");
+  } finally {
+    devSql(`UPDATE duty_rates SET ours = '${before}'::jsonb, seen = NULL, status = 'ok', fail_count = 0, confirmed_by = NULL, confirmed_at = NULL`);
+  }
+});

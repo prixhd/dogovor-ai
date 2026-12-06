@@ -38,6 +38,7 @@ const labels: Record<string, string> = {
   "lawyer_request.status": "Статус обращения",
   "lawyer_request.delete": "Обращение удалено пользователем",
   "duty_requisites.confirm": "Реквизиты пошлины приняты",
+  "duty_rates.confirm": "Ставки пошлины применены",
 };
 
 const tplStatus: Record<string, string> = { draft: "черновик", review: "на проверке", reviewed: "проверено юристом" };
