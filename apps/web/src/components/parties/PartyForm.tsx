@@ -1,12 +1,12 @@
 "use client";
 
 import { Building2, Store, User } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Field";
+import { Checkbox, Input } from "@/components/ui/Field";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { kindLabels, partySchema, type Party, type PartyKind } from "@/lib/parties";
+import { FOREIGN_FLAG, kindLabels, partySchema, type Party, type PartyKind } from "@/lib/parties";
 
 const kindIcons = { org: Building2, ip: Store, person: User };
 const digitTypes = new Set(["inn", "ogrn", "bik", "account"]);
@@ -21,6 +21,14 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const foreign = data[FOREIGN_FLAG] === "true";
+  const setForeign = (on: boolean) =>
+    setData((d) => {
+      const next = { ...d };
+      if (on) next[FOREIGN_FLAG] = "true";
+      else delete next[FOREIGN_FLAG];
+      return next;
+    });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +45,7 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
       if (err instanceof ApiError) {
         setMessage(err.message);
         setErrors(err.fields ?? {});
-      }
+      } else setMessage("Сеть недоступна. Попробуйте ещё раз.");
     } finally {
       setBusy(false);
     }
@@ -60,22 +68,31 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         {partySchema[kind].map((f) => (
-          <Input
-            key={f.key}
-            className={cn(f.wide && "sm:col-span-2")}
-            label={f.label}
-            placeholder={f.placeholder}
-            type={f.type === "date" ? "date" : f.type === "email" ? "email" : "text"}
-            inputMode={f.type && digitTypes.has(f.type) ? "numeric" : f.type === "phone" ? "tel" : undefined}
-            maxLength={f.type ? maxLen[f.type] : 500}
-            value={data[f.key] ?? ""}
-            error={errors[f.key]}
-            hint={f.sensitive ? "Не передаётся ИИ" : undefined}
-            onChange={(e) => {
-              const v = f.type && digitTypes.has(f.type) ? e.target.value.replace(/\D/g, "") : e.target.value;
-              setData((d) => ({ ...d, [f.key]: v }));
-            }}
-          />
+          <Fragment key={f.key}>
+            {f.foreign && (
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm text-text-2 sm:col-span-2">
+                <Checkbox checked={foreign} onChange={(e) => setForeign(e.target.checked)} />
+                Иностранный документ
+              </label>
+            )}
+            <Input
+              className={cn(f.wide && "sm:col-span-2")}
+              label={f.foreign && foreign ? f.foreign.label : f.label}
+              placeholder={f.foreign && foreign ? f.foreign.placeholder : f.placeholder}
+              type={f.type === "date" ? "date" : f.type === "email" ? "email" : "text"}
+              inputMode={f.type && digitTypes.has(f.type) ? "numeric" : f.type === "phone" ? "tel" : undefined}
+              // Digit fields cut after dropping non-digits: a native maxLength
+              // would cut a pasted «ИНН 7707083893» before the filter.
+              maxLength={f.type && digitTypes.has(f.type) ? undefined : 500}
+              value={data[f.key] ?? ""}
+              error={errors[f.key]}
+              hint={f.sensitive ? "Не передаётся ИИ" : undefined}
+              onChange={(e) => {
+                const v = f.type && digitTypes.has(f.type) ? e.target.value.replace(/\D/g, "").slice(0, maxLen[f.type]) : e.target.value;
+                setData((d) => ({ ...d, [f.key]: v }));
+              }}
+            />
+          </Fragment>
         ))}
       </div>
       {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}

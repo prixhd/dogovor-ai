@@ -4,7 +4,9 @@ package validate
 import (
 	"errors"
 	"net/mail"
+	"regexp"
 	"strings"
+	"time"
 )
 
 func digits(s string, n ...int) ([]int, error) {
@@ -24,6 +26,17 @@ func digits(s string, n ...int) ([]int, error) {
 	return nil, errors.New("неверная длина")
 }
 
+// allZero reports a number made only of zeros: it passes the checksums but
+// is never a real requisite.
+func allZero(d []int) bool {
+	for _, x := range d {
+		if x != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func weighted(d []int, w []int) int {
 	sum := 0
 	for i, k := range w {
@@ -37,6 +50,9 @@ func INN(s string) error {
 	d, err := digits(s, 10, 12)
 	if err != nil {
 		return errors.New("ИНН должен содержать 10 или 12 цифр")
+	}
+	if allZero(d) {
+		return errors.New("неверный ИНН")
 	}
 	if len(d) == 10 {
 		if weighted(d, []int{2, 4, 10, 3, 5, 9, 4, 6, 8}) != d[9] {
@@ -56,6 +72,9 @@ func OGRN(s string) error {
 	d, err := digits(s, 13, 15)
 	if err != nil {
 		return errors.New("ОГРН содержит 13 цифр, ОГРНИП 15 цифр")
+	}
+	if allZero(d) {
+		return errors.New("неверный ОГРН")
 	}
 	var n, mod int64
 	for _, x := range d[:len(d)-1] {
@@ -119,13 +138,50 @@ func Phone(s string) error {
 		switch {
 		case c >= '0' && c <= '9':
 			n++
-		case strings.ContainsRune("+()- ", c):
+		// No-break spaces arrive with numbers copied from sites and messengers.
+		case strings.ContainsRune("+()- \u00a0\u202f", c):
 		default:
 			return errors.New("неверный номер телефона")
 		}
 	}
 	if n < 10 || n > 11 {
 		return errors.New("неверный номер телефона")
+	}
+	return nil
+}
+
+// kppRe: 4 digits of the tax office, 2 digits or capital Latin letters of
+// the reason (letters allowed since 2013), 3 digits of the number.
+var kppRe = regexp.MustCompile(`^[0-9]{4}[0-9A-Z]{2}[0-9]{3}$`)
+
+// KPP validates a 9-character tax registration reason code.
+func KPP(s string) error {
+	if !kppRe.MatchString(strings.TrimSpace(s)) {
+		return errors.New("КПП: 9 знаков, например 773601001")
+	}
+	return nil
+}
+
+// Passport validates the series and number of a passport of the Russian
+// Federation: 10 digits; spaces and «№» between them are ignored.
+func Passport(s string) error {
+	clean := strings.NewReplacer(" ", "", "\u00a0", "", "№", "").Replace(strings.TrimSpace(s))
+	d, err := digits(clean, 10)
+	if err != nil || allZero(d) {
+		return errors.New("паспорт РФ: 4 цифры серии и 6 цифр номера, например 4510 123456")
+	}
+	return nil
+}
+
+// BirthDate validates an ISO date (YYYY-MM-DD) from 1900-01-01 to today.
+func BirthDate(s string, now time.Time) error {
+	d, err := time.Parse("2006-01-02", strings.TrimSpace(s))
+	if err != nil {
+		return errors.New("неверная дата рождения")
+	}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if d.Year() < 1900 || d.After(today) {
+		return errors.New("дата рождения: с 01.01.1900 по сегодня")
 	}
 	return nil
 }

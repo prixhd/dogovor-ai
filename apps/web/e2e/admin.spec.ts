@@ -102,7 +102,7 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await gotoRedirecting(user, "/account");
   await expect(user).toHaveURL(/\/login/);
   await user.getByLabel("Почта").fill(userEmail);
-  await user.getByLabel("Пароль").fill(password);
+  await user.getByLabel(/^Пароль/).fill(password);
   await user.getByRole("button", { name: "Войти" }).click();
   await expect(user.getByText("Аккаунт заблокирован. Напишите в поддержку")).toBeVisible();
 

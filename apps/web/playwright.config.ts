@@ -7,6 +7,11 @@ import { defineConfig, devices } from "@playwright/test";
  * pages only behave as in production there.
  */
 const base = process.env.E2E_BASE_URL;
+// Dev servers on other ports (e.g. a git worktree while the main checkout's
+// `make dev` holds 3000/8080): E2E_DEV_URL=http://localhost:3001
+// E2E_API_URL=http://localhost:8081. Start both first; they are reused.
+const dev = process.env.E2E_DEV_URL ?? "http://localhost:3000";
+const apiHealth = `${process.env.E2E_API_URL ?? "http://localhost:8080"}/healthz`;
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -18,10 +23,10 @@ export default defineConfig({
   // parallel workers made clicks land before hydration (flaky navigation).
   workers: 3,
   reporter: [["list"]],
-  use: { baseURL: base ?? "http://localhost:3000", trace: "retain-on-failure", locale: "ru-RU" },
+  use: { baseURL: base ?? dev, trace: "retain-on-failure", locale: "ru-RU" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: base ? undefined : [
-    { command: "cd ../api && go run ./cmd/api", url: "http://localhost:8080/healthz", reuseExistingServer: true, timeout: 120_000 },
-    { command: "npm run dev", url: "http://localhost:3000", reuseExistingServer: true, timeout: 120_000 },
+    { command: "cd ../api && go run ./cmd/api", url: apiHealth, reuseExistingServer: true, timeout: 120_000 },
+    { command: "npm run dev", url: dev, reuseExistingServer: true, timeout: 120_000 },
   ],
 });

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Glider } from "@/components/ui/Glider";
 import { cn } from "@/lib/cn";
 import { arbitrationKinds, groupDigits, hasSlip, needsAmount, stateDuty, type Court, type Kind, type Party, type RatesAnswer, type dutyParams } from "@/lib/duty";
+import { parseRubles } from "@/lib/money";
 import { slipCourts, type SlipCourt } from "@/lib/dutySlip";
 import { DutySlip } from "./DutySlip";
 
@@ -40,7 +41,9 @@ export function DutyCalculator({ initial, rates }: { initial?: ReturnType<typeof
   const [raw, setRaw] = useState(initial?.amount ? groupDigits(initial.amount) : "250 000");
   const [slipCourt, setSlipCourt] = useState<SlipCourt | "other" | null>(null);
   const [slipOpen, setSlipOpen] = useState(false);
-  const amount = Number(raw.replace(/[\s ]/g, "").replace(",", "."));
+  // The same reading as the 395 calculator and the server: «1e6» or «0x10»
+  // is not a sum (Number() took them as 1 000 000 and 16).
+  const amount = parseRubles(raw) ?? NaN;
   const counted = needsAmount(kind);
   const result = useMemo(() => {
     if (!rates || (counted && !(Number.isFinite(amount) && amount > 0))) return null;

@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input } from "@/components/ui/Field";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { nameError, passwordError } from "@/lib/credentials";
 
 const oauthErrors: Record<string, string> = {
   yandex_not_configured: "Вход через Яндекс пока не подключён. Войдите по почте и паролю.",
@@ -31,6 +33,21 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    // Sign-up rules the server checks too: no request for a value it refuses.
+    // Login checks nothing here: the server answers only «wrong password».
+    if (mode === "register") {
+      const local: Record<string, string> = {};
+      const pw = passwordError(form.password);
+      const nm = nameError(form.name);
+      if (pw) local.password = pw;
+      if (nm) local.name = nm;
+      if (Object.keys(local).length) {
+        setErrors(local);
+        setMessage("Проверьте поля формы");
+        return;
+      }
+    }
     setBusy(true);
     setErrors({});
     setMessage("");
@@ -71,9 +88,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {!isLogin && <Input label="Имя" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} placeholder="Как к вам обращаться" />}
         <Input label="Почта" type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} placeholder="you@example.ru" />
-        <Input
+        <PasswordInput
           label="Пароль"
-          type="password"
           autoComplete={isLogin ? "current-password" : "new-password"}
           required
           value={form.password}

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { PageHead } from "@/components/account/AccountShell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Field";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Modal } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -120,7 +120,7 @@ function Settings() {
         <div className="flex flex-col gap-4">
           <p className="text-text-2">Будут удалены аккаунт, все документы, карточки сторон и история ИИ. Восстановить их будет нельзя. Скачайте нужные документы заранее.</p>
           {user?.hasPassword ? (
-            <Input label="Пароль" type="password" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} />
+            <PasswordInput label="Пароль" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} />
           ) : needReauth ? (
             <div className="flex flex-col gap-2">
               <p role="alert" className="text-sm text-danger">{error}</p>

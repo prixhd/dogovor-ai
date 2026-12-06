@@ -166,7 +166,7 @@ export async function gotoRedirecting(page: Page, url: string) {
  */
 export async function signUp(page: Page, email: string, password: string) {
   const emailBox = page.getByLabel("Почта");
-  const passBox = page.getByLabel("Пароль");
+  const passBox = page.getByLabel(/^Пароль/);
   const consent = page.getByRole("checkbox", { name: /Принимаю/ });
   await expect(async () => {
     if ((await emailBox.inputValue()) !== email) await emailBox.fill(email);

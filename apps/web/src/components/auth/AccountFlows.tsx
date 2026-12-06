@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { passwordError } from "@/lib/credentials";
 import { announceSignOut } from "@/lib/drafts";
 
 function Heading({ title, text }: { title: string; text: string }) {
@@ -94,6 +96,8 @@ export function ResetForm() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const bad = passwordError(password);
+    if (bad) return setFieldError(bad);
     setBusy(true);
     setError("");
     setFieldError("");
@@ -123,7 +127,7 @@ export function ResetForm() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <Heading title="Новый пароль" text="Придумайте пароль для входа на договор.ai." />
-      <Input label="Новый пароль" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fieldError} hint="Не короче 8 символов" />
+      <PasswordInput label="Новый пароль" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} error={fieldError} hint="Не короче 8 символов" />
       <Alert text={token ? error : "В ссылке нет кода. Откройте ссылку из письма целиком или запросите новую."} />
       <Button type="submit" size="lg" loading={busy} disabled={!token}>Сохранить пароль</Button>
       <Link href="/forgot" className="text-center text-sm text-text-2 hover:text-text hover:underline">Запросить новую ссылку</Link>

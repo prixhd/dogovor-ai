@@ -36,7 +36,9 @@ func groupThousands(n int64) string {
 }
 
 func parseNumber(s string) (float64, bool) {
-	s = strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), " ", ""), ",", ".")
+	// Group separators as in the calculator's parseRub and the browser: a
+	// space, a no-break space and a narrow no-break space.
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", ",", ".").Replace(strings.TrimSpace(s))
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 		return 0, false

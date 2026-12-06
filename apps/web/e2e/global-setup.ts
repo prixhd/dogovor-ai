@@ -23,6 +23,9 @@ const pages = [
   "/account/chat",
   "/ai",
   "/c/zaym",
+  // A drafted document opens here; cold, it compiled in 21 s, longer than
+  // ai-section.spec's 20 s wait on a fresh dev build.
+  "/d/00000000-0000-0000-0000-000000000000",
 ];
 
 // node:http, not fetch: fetch always sends Sec-Fetch-Mode: cors, and the
@@ -30,7 +33,7 @@ const pages = [
 // the page (lib/csp.ts, isDataRequest).
 function load(path: string, timeout: number): Promise<number> {
   return new Promise((resolve, reject) => {
-    const req = get("http://localhost:3000" + path, { headers: { accept: "text/html" }, timeout }, (res) => {
+    const req = get((process.env.E2E_DEV_URL ?? "http://localhost:3000") + path, { headers: { accept: "text/html" }, timeout }, (res) => {
       res.resume();
       res.on("end", () => resolve(res.statusCode ?? 0));
     });
