@@ -306,3 +306,14 @@ func TestLawyerRequestUsesDocumentVersion(t *testing.T) {
 		t.Fatalf("request built against %+v, want %s v%d", out.Request, slug, v1)
 	}
 }
+
+// The optional message with nothing visible in it counts as no message: the
+// request goes through (review of batch 5).
+func TestLawyerCreateInvisibleMessageIsNone(t *testing.T) {
+	c, _, _ := lawyerServer(t)
+	body := map[string]any{"templateSlug": lawyerSlug, "data": map[string]any{}, "edits": map[string]any{}, "partial": true, "message": "\u200b\u2060 \ufeff"}
+	r := c.do("POST", "/lawyer/requests", body)
+	if r.Code != 201 {
+		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}

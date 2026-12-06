@@ -26,6 +26,7 @@ describe("sentAddress", () => {
 });
 
 describe("messageError", () => {
+  it("does not count control characters (the server drops them)", () => expect(messageError("абвгдежзи\u0007")).toBe("Напишите хотя бы 10 символов"));
   it("treats invisible characters as nothing", () => expect(messageError("\u200b".repeat(12) + " \u2060\ufeff")).toBe("Напишите хотя бы 10 символов"));
   it("keeps emoji joined by ZWJ", () => expect(messageError("вопрос 👨\u200d👩 тут")).toBeNull());
   it("wants at least 10 characters", () => expect(messageError("коротко")).toBe("Напишите хотя бы 10 символов"));

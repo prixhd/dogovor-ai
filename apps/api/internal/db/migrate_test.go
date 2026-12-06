@@ -35,18 +35,23 @@ func freshDB(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(admin.Close)
 	name := fmt.Sprintf("%s_mig_%d", strings.TrimPrefix(u.Path, "/"), time.Now().UnixNano())
+	if len(name) > 63 { // Postgres would cut the name, and DROP would miss it
+		t.Fatalf("database name too long: %s", name)
+	}
 	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
 		t.Skipf("cannot create a database: %v", err)
 	}
+	// Registered before Open: a failed migration still drops the database.
+	// Cleanups run last-in first-out, so the pool closes before the drop.
+	t.Cleanup(func() {
+		_, _ = admin.Exec(context.Background(), `DROP DATABASE IF EXISTS "`+name+`" WITH (FORCE)`)
+	})
 	u.Path = "/" + name
 	pool, err := Open(ctx, u.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, _ = admin.Exec(context.Background(), `DROP DATABASE IF EXISTS "`+name+`" WITH (FORCE)`)
-	})
+	t.Cleanup(pool.Close)
 	return pool
 }
 
@@ -90,8 +95,8 @@ func TestDown00018KeepsSupportRequests(t *testing.T) {
 	}
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
-	if err := goose.DownTo(sqlDB, "migrations", 17); err == nil {
-		t.Fatal("rollback went through")
+	if err := goose.DownTo(sqlDB, "migrations", 17); err == nil || !strings.Contains(err.Error(), "rollback of 00018") {
+		t.Fatalf("rollback: %v", err)
 	}
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM lawyer_requests WHERE topic = 'support'`).Scan(&n); err != nil || n != 1 {

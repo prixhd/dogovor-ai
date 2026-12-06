@@ -10,8 +10,11 @@ import type { Data, Edits } from "@/lib/template";
 import { LawyerThread } from "./LawyerThread";
 
 // The saved document was deleted (in another tab): the server answers
-// bad_document, and the window goes on as for an unsaved document.
+// bad_document. It is not sent as an unsaved one (the server would read it
+// against the published template version, not the document's own): the
+// person saves it again, and the new id works.
 const docDeleted = (e: unknown) => e instanceof ApiError && e.code === "bad_document";
+const docDeletedMsg = "Сохранённый документ удалён в другой вкладке. Сохраните документ ещё раз и отправьте снова.";
 
 type Props = {
   open: boolean;
@@ -39,10 +42,11 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [docGone, setDocGone] = useState(false);
+  const [goneDoc, setGoneDoc] = useState<string | null>(null);
   const goneIds = useRef(new Set<string>());
   const box = useRef<HTMLDivElement>(null);
-  const doc = docGone ? null : docId;
+  const docIsGone = !!docId && docId === goneDoc;
+  const doc = docIsGone ? null : docId;
 
   // A saved document with an open request shows the conversation at once.
   useEffect(() => {
@@ -80,16 +84,15 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
     setError("");
     setNote("");
     if (!signedIn) return;
+    if (docIsGone) return setError(docDeletedMsg);
     setBusy(true);
     try {
-      try {
-        setMissing(await checkRequest(slug, data, doc));
-      } catch (e) {
-        if (!doc || !docDeleted(e)) throw e;
-        setDocGone(true);
-        setMissing(await checkRequest(slug, data, null));
-      }
+      setMissing(await checkRequest(slug, data, doc));
     } catch (e) {
+      if (doc && docDeleted(e)) {
+        setGoneDoc(doc);
+        return setError(docDeletedMsg);
+      }
       setError(e instanceof Error ? e.message : "Не удалось проверить документ");
     } finally {
       setBusy(false);
@@ -108,21 +111,18 @@ export function LawyerChat({ open, onClose, slug, title, data, edits, docId, sig
     setBusy(true);
     setError("");
     try {
-      const body = { templateSlug: slug, documentId: doc, data, edits, title, message: message.trim() || undefined, partial: partialOk };
-      let r;
-      try {
-        r = await createRequest(body);
-      } catch (e) {
-        if (!doc || !docDeleted(e)) throw e;
-        setDocGone(true);
-        r = await createRequest({ ...body, documentId: null });
-      }
+      const r = await createRequest({ templateSlug: slug, documentId: doc, data, edits, title, message: message.trim() || undefined, partial: partialOk });
       setRequestId(r.id);
       setJustSent(true);
       setMessage("");
     } catch (e) {
       if (e instanceof OpenExistsError) setRequestId(e.id);
-      else setError(e instanceof Error ? e.message : "Не удалось отправить");
+      else if (doc && docDeleted(e)) {
+        setGoneDoc(doc);
+        setAsked(false);
+        setMissing(null);
+        setError(docDeletedMsg);
+      } else setError(e instanceof Error ? e.message : "Не удалось отправить");
     } finally {
       setBusy(false);
     }

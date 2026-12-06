@@ -58,8 +58,11 @@ export function clipMessage(text: string): string {
 const visible = /[^\s\p{Cc}\p{Cf}]/u;
 
 export function messageError(text: string): string | null {
-  const n = [...text.trim()].length;
-  if (n < MESSAGE_MIN || !visible.test(text)) return "Напишите хотя бы 10 символов";
+  // Counted as the server counts: control characters dropped (a line break
+  // stays, a tab is a space), spaces at the ends trimmed.
+  const clean = text.replace(/\t/g, " ").replace(/[^\P{Cc}\n]/gu, "").trim();
+  const n = [...clean].length;
+  if (n < MESSAGE_MIN || !visible.test(clean)) return "Напишите хотя бы 10 символов";
   if (n > MESSAGE_MAX) return "Не длиннее 2000 символов";
   return null;
 }

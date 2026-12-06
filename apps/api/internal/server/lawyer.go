@@ -55,11 +55,11 @@ func cleanMessage(in string) (string, error) {
 	return out, nil
 }
 
-// hasVisible reports whether s has a rune other than a space or a format
-// character.
+// hasVisible reports whether s has a rune other than a space, a control or
+// a format character.
 func hasVisible(s string) bool {
 	for _, r := range s {
-		if !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r) {
+		if !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.Is(unicode.Cf, r) {
 			return true
 		}
 	}
@@ -97,6 +97,10 @@ func (s *Server) lawyerTemplate(w http.ResponseWriter, ctx context.Context, user
 		return t, ok
 	}
 	doc, err := s.Store.GetDocument(ctx, user, *docID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) { // the database failed: the document may well exist
+		s.fail(w, err)
+		return nil, false
+	}
 	if err != nil || doc.TemplateSlug == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_document", "Документ не найден")
 		return nil, false
@@ -177,7 +181,7 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := ""
-	if strings.TrimSpace(req.Message) != "" {
+	if hasVisible(req.Message) { // nothing visible: no message
 		if msg, err = cleanMessage(req.Message); err != nil {
 			httpx.Error(w, http.StatusBadRequest, "bad_message", "Сообщение пустое или длиннее 2000 символов")
 			return
