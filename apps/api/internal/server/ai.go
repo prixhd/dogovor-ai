@@ -501,7 +501,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		done["duty"] = dutyCard
 	}
 	if keep {
-		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites); err == nil {
+		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites, dutyCard); err == nil {
 			done["conversationId"] = id
 		} else {
 			s.Log.Error("save chat history", "err", err)
@@ -533,11 +533,15 @@ func (s *Server) offTopicStream(w http.ResponseWriter, r *http.Request) {
 // saveChatTurn records a question and its answer in the user's conversation
 // (one transaction). The question is already masked; the answer is masked
 // here, so history never keeps passports or phones.
-func (s *Server) saveChatTurn(r *http.Request, owner uuid.UUID, convID *uuid.UUID, question, answer string, cites any) (uuid.UUID, error) {
+func (s *Server) saveChatTurn(r *http.Request, owner uuid.UUID, convID *uuid.UUID, question, answer string, cites any, duty map[string]any) (uuid.UUID, error) {
 	ctx, cancel := detached(r)
 	defer cancel()
 	cj, _ := json.Marshal(cites)
-	return s.Store.SaveAITurn(ctx, owner, convID, "chat", convTitle(question), nil, store.AITurn{Question: question, Answer: ai.MaskPII(answer), Citations: cj})
+	var dj json.RawMessage
+	if duty != nil {
+		dj, _ = json.Marshal(duty)
+	}
+	return s.Store.SaveAITurn(ctx, owner, convID, "chat", convTitle(question), nil, store.AITurn{Question: question, Answer: ai.MaskPII(answer), Citations: cj, Duty: dj})
 }
 
 // detached is a short context that survives the client disconnecting, for

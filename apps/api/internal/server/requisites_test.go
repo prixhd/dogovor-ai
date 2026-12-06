@@ -27,7 +27,7 @@ func markMskChanged(t *testing.T, s *Server) {
 	seen := st.Ours
 	seen.OKTMO = "1"
 	now := time.Now()
-	st.Seen, st.Status, st.CheckedAt = &seen, store.RequisitesMismatch, &now
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, store.RequisitesMismatch, &now, &now
 	if err := s.Store.SaveRequisitesCheck(context.Background(), st); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAdminConfirmRequisites(t *testing.T) {
 	}
 	admin := newClient(t, ts)
 	_, adminID := asRole(t, s, admin, store.RoleAdmin)
-	if r := admin.do("POST", "/admin/duty-requisites/msk/confirm", nil); r.Code != 409 {
+	if r := admin.do("POST", "/admin/duty-requisites/msk/confirm", map[string]any{"seenAt": time.Now()}); r.Code != 409 || !strings.Contains(r.Body, "nothing_seen") {
 		t.Fatalf("nothing read: %d %s", r.Code, r.Body)
 	}
 	markMskChanged(t, s)
@@ -106,11 +106,14 @@ func TestAdminConfirmRequisites(t *testing.T) {
 	if len(list.Courts) != 2 || list.Courts[1].Court != "msk" || list.Courts[1].Available || list.Courts[1].Seen == nil || list.Courts[1].Seen.OKTMO != "1" {
 		t.Fatalf("list %+v", list)
 	}
-	// Without the check the admin saw, or with an older one: stale.
-	if r := admin.do("POST", "/admin/duty-requisites/msk/confirm", nil); r.Code != 409 || !strings.Contains(r.Body, "requisites_stale") {
-		t.Fatalf("no checkedAt: %d %s", r.Code, r.Body)
+	// Without the read the admin saw: a plain error; with an older one: stale.
+	if r := admin.do("POST", "/admin/duty-requisites/msk/confirm", nil); r.Code != 400 || !strings.Contains(r.Body, "Не указано, какую проверку вы подтверждаете") {
+		t.Fatalf("no seenAt: %d %s", r.Code, r.Body)
 	}
-	r := admin.do("POST", "/admin/duty-requisites/msk/confirm", map[string]any{"checkedAt": list.Courts[1].CheckedAt})
+	if r := admin.do("POST", "/admin/duty-requisites/msk/confirm", map[string]any{"seenAt": list.Courts[1].SeenAt.Add(-time.Hour)}); r.Code != 409 || !strings.Contains(r.Body, "requisites_stale") {
+		t.Fatalf("an older read: %d %s", r.Code, r.Body)
+	}
+	r := admin.do("POST", "/admin/duty-requisites/msk/confirm", map[string]any{"seenAt": list.Courts[1].SeenAt})
 	if r.Code != 200 {
 		t.Fatalf("confirm: %d %s", r.Code, r.Body)
 	}

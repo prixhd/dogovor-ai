@@ -33,6 +33,9 @@ const (
 	ratesSite       = "msk.arbitr.ru"
 	ratesChangedMsg = "Ставки госпошлины в калькуляторе " + ratesSite + " изменились — проверьте и примените их в админке («Реквизиты пошлины»)"
 	ratesBrokenMsg  = "Проверка ставок госпошлины на " + ratesSite + " не работает — сайт считает по прежним ставкам"
+	// Reminders while nobody has acted on a change or a broken check.
+	ratesRemindChangedMsg = "Напоминание: ставки госпошлины в калькуляторе " + ratesSite + " всё ещё отличаются от наших — проверьте и примените их в админке («Реквизиты пошлины»)"
+	ratesRemindBrokenMsg  = "Напоминание: проверка ставок госпошлины на " + ratesSite + " по-прежнему не работает — сайт считает по прежним ставкам"
 )
 
 // ratesSeeded is when the seed rates were compared with the court's
@@ -51,28 +54,33 @@ func nextRatesState(cur store.DutyRatesState, read *calc.CourtRates, readErr err
 	next := cur
 	next.CheckedAt = &now
 	if readErr != nil || read == nil {
+		// Until someone acts, every check reminds: a notice Telegram did not
+		// take goes out with the next one.
 		if cur.Status == store.RequisitesMismatch {
-			return next, ""
+			return next, ratesRemindChangedMsg
 		}
 		next.FailCount = 1
 		if cur.Status == store.RequisitesCheckFailed {
 			next.FailCount = cur.FailCount + 1
 		}
 		next.Status = store.RequisitesCheckFailed
-		if next.FailCount == store.RequisitesMaxFails {
+		switch {
+		case next.FailCount == store.RequisitesMaxFails:
 			return next, ratesBrokenMsg
+		case next.FailCount > store.RequisitesMaxFails:
+			return next, ratesRemindBrokenMsg
 		}
 		return next, ""
 	}
 	seen := *read
-	next.Seen, next.FailCount = &seen, 0
+	next.Seen, next.SeenAt, next.FailCount = &seen, &now, 0
 	if reflect.DeepEqual(oursOnCourt(cur.Ours), seen) {
 		next.Status, next.MatchedAt = store.RequisitesOK, &now
 		return next, ""
 	}
 	next.Status = store.RequisitesMismatch
 	if cur.Status == store.RequisitesMismatch && cur.Seen != nil && reflect.DeepEqual(*cur.Seen, seen) {
-		return next, ""
+		return next, ratesRemindChangedMsg
 	}
 	return next, ratesChangedMsg
 }
@@ -212,20 +220,16 @@ func (s *Server) adminDutyRates(w http.ResponseWriter, r *http.Request) {
 // adminDutyRatesConfirm applies what the check read on the court's
 // calculator, exactly the check the admin saw. Audited.
 func (s *Server) adminDutyRatesConfirm(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		CheckedAt *time.Time `json:"checkedAt"`
-	}
-	if r.ContentLength != 0 {
-		if err := httpx.Decode(w, r, &body); err != nil {
-			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
-			return
-		}
-	}
-	var shown time.Time
-	if body.CheckedAt != nil {
-		shown = *body.CheckedAt
+	shown, ok := shownRead(w, r)
+	if !ok {
+		return
 	}
 	actor := sessionFrom(r).User.ID
+	before, err := s.Store.GetDutyRates(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	st, err := s.Store.ConfirmDutyRates(r.Context(), actor, shown)
 	switch {
 	case errors.Is(err, store.ErrNothingSeen):
@@ -238,7 +242,7 @@ func (s *Server) adminDutyRatesConfirm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.Store.AddAudit(r.Context(), actor, "duty_rates.confirm", "arbitration", map[string]any{"cap": st.Ours.Arbitration.Cap, "bands": len(st.Ours.Arbitration.Bands)}); err != nil {
+	if err := s.Store.AddAudit(r.Context(), actor, "duty_rates.confirm", "arbitration", map[string]any{"before": oursOnCourt(before.Ours), "after": oursOnCourt(st.Ours)}); err != nil {
 		s.Log.Error("audit failed", "action", "duty_rates.confirm", "err", err)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"state": st})

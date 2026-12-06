@@ -26,6 +26,10 @@ type AIMessage struct {
 	Content   string          `json:"content"`
 	Citations json.RawMessage `json:"citations"`
 	CreatedAt time.Time       `json:"createdAt"`
+	// Duty: the state duty card shown under a chat answer; DutySaved tells
+	// the answer was saved with its card (older answers were not).
+	Duty      json.RawMessage `json:"-"`
+	DutySaved bool            `json:"-"`
 }
 
 const convCols = "id, kind, title, document_id, created_at, updated_at"
@@ -73,13 +77,13 @@ func (s *Store) GetConversation(ctx context.Context, owner, id uuid.UUID) (Conve
 	if err != nil {
 		return c, nil, err
 	}
-	rows, err := s.DB.Query(ctx, `SELECT role, content, citations, created_at FROM ai_messages WHERE conversation_id = $1 ORDER BY created_at, id`, id)
+	rows, err := s.DB.Query(ctx, `SELECT role, content, citations, created_at, duty, duty_saved FROM ai_messages WHERE conversation_id = $1 ORDER BY created_at, id`, id)
 	if err != nil {
 		return c, nil, err
 	}
 	msgs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AIMessage, error) {
 		var m AIMessage
-		err := r.Scan(&m.Role, &m.Content, &m.Citations, &m.CreatedAt)
+		err := r.Scan(&m.Role, &m.Content, &m.Citations, &m.CreatedAt, &m.Duty, &m.DutySaved)
 		return m, err
 	})
 	return c, msgs, err
@@ -98,6 +102,8 @@ func (s *Store) DeleteConversation(ctx context.Context, owner, id uuid.UUID) err
 type AITurn struct {
 	Question, Answer string
 	Citations        json.RawMessage
+	// Duty: the state duty card shown under the answer, if any.
+	Duty json.RawMessage
 }
 
 // SaveAITurn records a turn in one transaction. It continues convID only when
@@ -131,7 +137,7 @@ func (s *Store) SaveAITurn(ctx context.Context, owner uuid.UUID, convID *uuid.UU
 	}
 	// The answer is inserted after the question: ordering is by created_at, id
 	// and UUIDv7 ids grow, so the pair keeps its order inside one transaction.
-	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, citations) VALUES ($1, $2, 'assistant', $3, $4)`, newID(), id, t.Answer, cites); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, citations, duty, duty_saved) VALUES ($1, $2, 'assistant', $3, $4, $5, true)`, newID(), id, t.Answer, cites, t.Duty); err != nil {
 		return uuid.Nil, err
 	}
 	return id, tx.Commit(ctx)

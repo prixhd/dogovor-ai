@@ -28,6 +28,8 @@ type DutyRatesState struct {
 	Status    string           `json:"status"`
 	FailCount int              `json:"failCount"`
 	CheckedAt *time.Time       `json:"checkedAt"`
+	// SeenAt: when the check read Seen; a failed check leaves it.
+	SeenAt *time.Time `json:"seenAt"`
 	// MatchedAt: the last check that found our rates on the court's site.
 	MatchedAt   *time.Time `json:"matchedAt"`
 	ConfirmedAt *time.Time `json:"confirmedAt"`
@@ -45,11 +47,11 @@ func ApplyCourtRates(ours calc.DutyRates, court calc.CourtRates) calc.DutyRates 
 	return ours
 }
 
-const dutyRatesCols = `ours, seen, status, fail_count, checked_at, matched_at, confirmed_at`
+const dutyRatesCols = `ours, seen, status, fail_count, checked_at, seen_at, matched_at, confirmed_at`
 
 func scanDutyRates(row pgx.Row) (DutyRatesState, error) {
 	var st DutyRatesState
-	err := row.Scan(&st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.MatchedAt, &st.ConfirmedAt)
+	err := row.Scan(&st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.SeenAt, &st.MatchedAt, &st.ConfirmedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, ErrNotFound
 	}
@@ -66,9 +68,9 @@ func (s *Store) GetDutyRates(ctx context.Context) (DutyRatesState, error) {
 // is what the check read: if an admin applied rates since, the outcome is
 // stale and ErrRatesChanged is returned.
 func (s *Store) SaveDutyRatesCheck(ctx context.Context, st DutyRatesState) error {
-	tag, err := s.DB.Exec(ctx, `UPDATE duty_rates SET seen = $1, status = $2, fail_count = $3, checked_at = $4, matched_at = $5
+	tag, err := s.DB.Exec(ctx, `UPDATE duty_rates SET seen = $1, status = $2, fail_count = $3, checked_at = $4, matched_at = $5, seen_at = $7
 		WHERE id = 'current' AND confirmed_at IS NOT DISTINCT FROM $6`,
-		st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt, st.ConfirmedAt)
+		st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt, st.ConfirmedAt, st.SeenAt)
 	if err == nil && tag.RowsAffected() == 0 {
 		if _, err := s.GetDutyRates(ctx); err != nil {
 			return err
@@ -78,10 +80,10 @@ func (s *Store) SaveDutyRatesCheck(ctx context.Context, st DutyRatesState) error
 	return err
 }
 
-// ConfirmDutyRates applies what the check of checkedAt read on the court's
-// calculator (ApplyCourtRates). checkedAt is the check the admin saw; if a
-// newer one has run since, nothing changes and ErrRatesStale is returned.
-func (s *Store) ConfirmDutyRates(ctx context.Context, actor uuid.UUID, checkedAt time.Time) (DutyRatesState, error) {
+// ConfirmDutyRates applies what the check read on the court's calculator
+// at seenAt (ApplyCourtRates). seenAt is the read the admin saw; if a newer
+// read has come since, nothing changes and ErrRatesStale is returned.
+func (s *Store) ConfirmDutyRates(ctx context.Context, actor uuid.UUID, seenAt time.Time) (DutyRatesState, error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return DutyRatesState{}, err
@@ -94,10 +96,10 @@ func (s *Store) ConfirmDutyRates(ctx context.Context, actor uuid.UUID, checkedAt
 	if cur.Seen == nil {
 		return cur, ErrNothingSeen
 	}
-	if cur.CheckedAt == nil || !cur.CheckedAt.Equal(checkedAt) {
+	if cur.SeenAt == nil || !cur.SeenAt.Equal(seenAt) {
 		return cur, ErrRatesStale
 	}
-	st, err := scanDutyRates(tx.QueryRow(ctx, `UPDATE duty_rates SET ours = $1, status = 'ok', fail_count = 0, matched_at = checked_at, confirmed_by = $2, confirmed_at = now()
+	st, err := scanDutyRates(tx.QueryRow(ctx, `UPDATE duty_rates SET ours = $1, status = 'ok', fail_count = 0, matched_at = seen_at, confirmed_by = $2, confirmed_at = now()
 		WHERE id = 'current' RETURNING `+dutyRatesCols, ApplyCourtRates(cur.Ours, *cur.Seen), actor))
 	if err != nil {
 		return st, err

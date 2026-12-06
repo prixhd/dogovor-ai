@@ -74,19 +74,9 @@ func (s *Server) adminRequisitesConfirm(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, http.StatusNotFound, "not_found", "Нет такого суда")
 		return
 	}
-	// The check the admin saw: confirming accepts exactly what was shown.
-	var body struct {
-		CheckedAt *time.Time `json:"checkedAt"`
-	}
-	if r.ContentLength != 0 {
-		if err := httpx.Decode(w, r, &body); err != nil {
-			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
-			return
-		}
-	}
-	var shown time.Time
-	if body.CheckedAt != nil {
-		shown = *body.CheckedAt
+	shown, ok := shownRead(w, r)
+	if !ok {
+		return
 	}
 	actor := sessionFrom(r).User.ID
 	st, err := s.Store.ConfirmRequisites(r.Context(), court, actor, shown)
@@ -105,4 +95,24 @@ func (s *Server) adminRequisitesConfirm(w http.ResponseWriter, r *http.Request) 
 		s.Log.Error("audit failed", "action", "duty_requisites.confirm", "err", err)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"state": adminRequisites{st, st.Available(), requisitesSites[court]}})
+}
+
+// shownRead is the read the admin confirms ({"seenAt": …}, as the admin
+// page showed it): confirming accepts exactly what was shown. Without it
+// the request is answered 400.
+func shownRead(w http.ResponseWriter, r *http.Request) (time.Time, bool) {
+	var body struct {
+		SeenAt *time.Time `json:"seenAt"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(w, r, &body); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
+			return time.Time{}, false
+		}
+	}
+	if body.SeenAt == nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Не указано, какую проверку вы подтверждаете")
+		return time.Time{}, false
+	}
+	return *body.SeenAt, true
 }

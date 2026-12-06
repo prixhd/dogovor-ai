@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -154,5 +155,26 @@ func TestHistoryKeepsTheDutyCard(t *testing.T) {
 	d := got.Messages[3].Duty
 	if d == nil || d.Amount != 500000 || len(d.Results) != 2 || d.Results[0].Duty != 15000 || d.Href == "" {
 		t.Fatalf("no card in history: %+v", d)
+	}
+}
+
+// The card is kept with the answer: after the rates change, history shows
+// the sums the chat showed, not a recount by the new rates.
+func TestHistoryKeepsTheCardAsShown(t *testing.T) {
+	ts, s := newTestServer(t)
+	restoreDutyRates(t, s)
+	c := newClient(t, ts)
+	c.register()
+	r := chatIn(c, "Какая госпошлина за иск на 500 000 рублей в арбитраж?", "")
+	m := convIDRe.FindStringSubmatch(r.Body)
+	if m == nil || !strings.Contains(r.Body, `"duty":30000`) {
+		t.Fatalf("chat: %s", r.Body)
+	}
+	if _, err := s.DB.Exec(context.Background(), `UPDATE duty_rates SET ours = jsonb_set(ours, '{arbitration,bands,1,rate}', '0.1')`); err != nil {
+		t.Fatal(err)
+	}
+	h := c.do("GET", "/ai/conversations/"+m[1], nil)
+	if !strings.Contains(h.Body, `"duty":30000`) || strings.Contains(h.Body, `"duty":50000`) {
+		t.Fatalf("history recounted the card: %s", h.Body)
 	}
 }

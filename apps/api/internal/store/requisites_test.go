@@ -18,7 +18,7 @@ func restoreRequisites(t *testing.T, s *Store, court string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $2, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = $1`, court, before.Ours)
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $2, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, seen_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = $1`, court, before.Ours)
 	})
 }
 
@@ -62,7 +62,7 @@ func TestConfirmRequisites(t *testing.T) {
 	seen := st.Ours
 	seen.OKTMO = "1"
 	read := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
-	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &read
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, RequisitesMismatch, &read, &read
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -93,14 +93,14 @@ func TestConfirmRequisitesStale(t *testing.T) {
 	seen := st.Ours
 	seen.OKTMO = "1"
 	shown := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
-	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &shown
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, RequisitesMismatch, &shown, &shown
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	newer := shown.Add(24 * time.Hour)
 	seen2 := seen
 	seen2.OKTMO = "2"
-	st.Seen, st.CheckedAt = &seen2, &newer
+	st.Seen, st.CheckedAt, st.SeenAt = &seen2, &newer, &newer
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestSaveCheckSkipsAfterConfirm(t *testing.T) {
 	seen := st.Ours
 	seen.OKTMO = "1"
 	at := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
-	st.Seen, st.Status, st.CheckedAt = &seen, RequisitesMismatch, &at
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, RequisitesMismatch, &at, &at
 	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +141,33 @@ func TestSaveCheckSkipsAfterConfirm(t *testing.T) {
 	}
 	if got, _ := s.GetRequisites(ctx, "mo"); got.Status != RequisitesOK {
 		t.Fatalf("confirmation overwritten: %+v", got)
+	}
+}
+
+// As with the rates: a failed check moves checked_at, not the read the
+// admin confirms.
+func TestConfirmRequisitesByTheReadTime(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreRequisites(t, s, "mo")
+	admin := newUser(t, s)
+	st, _ := s.GetRequisites(ctx, "mo")
+	seen := st.Ours
+	seen.OKTMO = "1"
+	read := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	failed := read.Add(24 * time.Hour)
+	st.Seen, st.Status, st.SeenAt, st.CheckedAt = &seen, RequisitesMismatch, &read, &failed
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, failed); !errors.Is(err, ErrRequisitesStale) {
+		t.Fatalf("the failed check's time is not a read: %v", err)
+	}
+	got, err := s.ConfirmRequisites(ctx, "mo", admin.ID, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Ours.OKTMO != "1" || got.MatchedAt == nil || !got.MatchedAt.Equal(read) {
+		t.Fatalf("got %+v", got)
 	}
 }

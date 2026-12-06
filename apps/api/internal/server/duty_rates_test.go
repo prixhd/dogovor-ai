@@ -20,6 +20,8 @@ import (
 const (
 	ratesNoticeChangedText = "Ставки госпошлины в калькуляторе msk.arbitr.ru изменились — проверьте и примените их в админке («Реквизиты пошлины»)"
 	ratesNoticeBrokenText  = "Проверка ставок госпошлины на msk.arbitr.ru не работает — сайт считает по прежним ставкам"
+	ratesRemindChanged     = "Напоминание: ставки госпошлины в калькуляторе msk.arbitr.ru всё ещё отличаются от наших — проверьте и примените их в админке («Реквизиты пошлины»)"
+	ratesRemindBroken      = "Напоминание: проверка ставок госпошлины на msk.arbitr.ru по-прежнему не работает — сайт считает по прежним ставкам"
 )
 
 // restoreDutyRates takes the shared rates row's lock (the store tests use
@@ -28,7 +30,7 @@ func restoreDutyRates(t *testing.T, s *Server) {
 	t.Helper()
 	testutil.LockDutyRates(t, s.DB)
 	reset := func() {
-		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_rates SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL`, calc.DefaultDutyRates())
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_rates SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, seen_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL`, calc.DefaultDutyRates())
 	}
 	reset()
 	t.Cleanup(reset)
@@ -70,18 +72,23 @@ func TestNextRatesState(t *testing.T) {
 		{"changed", st(store.RequisitesOK, 0, nil), &other, nil, store.RequisitesMismatch, 0, ratesNoticeChangedText},
 		{"first failure", st(store.RequisitesOK, 0, nil), nil, broken, store.RequisitesCheckFailed, 1, ""},
 		{"third failure", st(store.RequisitesCheckFailed, 2, nil), nil, broken, store.RequisitesCheckFailed, 3, ratesNoticeBrokenText},
-		{"fourth failure", st(store.RequisitesCheckFailed, 3, nil), nil, broken, store.RequisitesCheckFailed, 4, ""},
+		// Until someone acts, every check reminds (a notice Telegram did not
+		// take goes out with the next one).
+		{"fourth failure", st(store.RequisitesCheckFailed, 3, nil), nil, broken, store.RequisitesCheckFailed, 4, ratesRemindBroken},
 		{"back after failures", st(store.RequisitesCheckFailed, 3, nil), &same, nil, store.RequisitesOK, 0, ""},
-		{"the same change again", st(store.RequisitesMismatch, 0, &other), &other, nil, store.RequisitesMismatch, 0, ""},
-		{"failure while changed", st(store.RequisitesMismatch, 0, &other), nil, broken, store.RequisitesMismatch, 0, ""},
+		{"the same change again", st(store.RequisitesMismatch, 0, &other), &other, nil, store.RequisitesMismatch, 0, ratesRemindChanged},
+		{"failure while changed", st(store.RequisitesMismatch, 0, &other), nil, broken, store.RequisitesMismatch, 0, ratesRemindChanged},
 		{"court reverted", st(store.RequisitesMismatch, 0, &other), &same, nil, store.RequisitesOK, 0, ""},
 	} {
 		got, notice := nextRatesState(tc.cur, tc.read, tc.err, now)
 		if got.Status != tc.wantStatus || got.FailCount != tc.wantFails || notice != tc.wantNotice || got.CheckedAt == nil || !got.CheckedAt.Equal(now) {
 			t.Errorf("%s: got %s,%d %q", tc.name, got.Status, got.FailCount, notice)
 		}
-		if tc.read != nil && (got.Seen == nil || !reflect.DeepEqual(*got.Seen, *tc.read)) {
-			t.Errorf("%s: seen %+v", tc.name, got.Seen)
+		if tc.read != nil && (got.Seen == nil || !reflect.DeepEqual(*got.Seen, *tc.read) || got.SeenAt == nil || !got.SeenAt.Equal(now)) {
+			t.Errorf("%s: seen %+v at %v", tc.name, got.Seen, got.SeenAt)
+		}
+		if tc.read == nil && got.SeenAt != tc.cur.SeenAt {
+			t.Errorf("%s: a failed check moved seen_at to %v", tc.name, got.SeenAt)
 		}
 		if !reflect.DeepEqual(got.Ours, calc.DefaultDutyRates()) {
 			t.Errorf("%s: ours changed", tc.name)
@@ -195,7 +202,7 @@ func markRatesChanged(t *testing.T, s *Server) time.Time {
 	}
 	seen := raisedCourtRates()
 	now := time.Now().Truncate(time.Microsecond)
-	st.Seen, st.Status, st.CheckedAt = &seen, store.RequisitesMismatch, &now
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, store.RequisitesMismatch, &now, &now
 	if err := s.Store.SaveDutyRatesCheck(context.Background(), st); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +241,7 @@ func TestAdminConfirmDutyRates(t *testing.T) {
 	}
 	admin := newClient(t, ts)
 	_, adminID := asRole(t, s, admin, store.RoleAdmin)
-	if r := admin.do("POST", "/admin/duty-rates/confirm", map[string]any{"checkedAt": time.Now()}); r.Code != 409 || !strings.Contains(r.Body, "nothing_seen") {
+	if r := admin.do("POST", "/admin/duty-rates/confirm", map[string]any{"seenAt": time.Now()}); r.Code != 409 || !strings.Contains(r.Body, "nothing_seen") {
 		t.Fatalf("nothing read: %d %s", r.Code, r.Body)
 	}
 	markRatesChanged(t, s)
@@ -250,20 +257,22 @@ func TestAdminConfirmDutyRates(t *testing.T) {
 	if !strings.Contains(p.system, "ставки на сайте арбитражного суда изменились") {
 		t.Fatalf("no warning in the chat:\n%s", p.system)
 	}
-	if r := admin.do("POST", "/admin/duty-rates/confirm", nil); r.Code != 409 || !strings.Contains(r.Body, "rates_stale") {
-		t.Fatalf("no checkedAt: %d %s", r.Code, r.Body)
+	if r := admin.do("POST", "/admin/duty-rates/confirm", nil); r.Code != 400 || !strings.Contains(r.Body, "Не указано, какую проверку вы подтверждаете") {
+		t.Fatalf("no seenAt: %d %s", r.Code, r.Body)
 	}
-	if r := admin.do("POST", "/admin/duty-rates/confirm", map[string]any{"checkedAt": got.State.CheckedAt}); r.Code != 200 {
+	if r := admin.do("POST", "/admin/duty-rates/confirm", map[string]any{"seenAt": got.State.SeenAt}); r.Code != 200 {
 		t.Fatalf("confirm: %d %s", r.Code, r.Body)
 	}
 	st, _ := s.Store.GetDutyRates(context.Background())
 	if st.Status != store.RequisitesOK || st.Ours.Fixed["cassation"]["org"] != 60_000 || st.Changed() {
 		t.Fatalf("state %+v", st)
 	}
+	// The journal keeps the court's part of the rates before and after.
 	var n int
-	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM admin_audit WHERE action = 'duty_rates.confirm' AND actor_id::text = $1`, adminID).Scan(&n)
-	if n != 1 {
-		t.Fatalf("audit rows: %d", n)
+	var was, now string
+	_ = s.DB.QueryRow(context.Background(), `SELECT count(*), max(details->'before'->'fixed'->'cassation'->>'org'), max(details->'after'->'fixed'->'cassation'->>'org') FROM admin_audit WHERE action = 'duty_rates.confirm' AND actor_id::text = $1`, adminID).Scan(&n, &was, &now)
+	if n != 1 || was != "50000" || now != "60000" {
+		t.Fatalf("audit rows: %d, cassation %q → %q", n, was, now)
 	}
 	// The chat counts by the applied rates and no longer warns.
 	chat(newClient(t, ts), "Какая госпошлина за иск на 500 000 рублей в арбитраж?", nil)

@@ -127,6 +127,10 @@ function devSql(sql: string): string {
   return execFileSync("docker", ["compose", "-f", path.resolve(__dirname, "../../../infra/docker-compose.yml"), "exec", "-T", "postgres", "psql", "-U", "dogovor", "-d", "dogovor", "-Atc", sql], { stdio: "pipe" }).toString();
 }
 
+// The check's dates as SQL literals, to put back after a test that fakes a
+// check: «'2026-12-06 …', NULL, NULL».
+const checkDates = `quote_nullable(checked_at) || ', ' || quote_nullable(seen_at) || ', ' || quote_nullable(matched_at)`;
+
 // Alik's edits, part 2, item 6: the daily check found other requisites on
 // the court's slip; an admin compares them and accepts the court's.
 test("admin: duty requisites, a change found by the check is accepted", async ({ browser }) => {
@@ -136,8 +140,10 @@ test("admin: duty requisites, a change found by the check is accepted", async ({
   await admin.goto("/admin");
   await enrollMfa(admin);
   // The check "read" OKTMO 45000000 on the Moscow court's slip; checked_at
-  // now keeps the dev server's own check from asking the court meanwhile.
-  devSql(`UPDATE duty_requisites SET seen = jsonb_set(ours, '{oktmo}', '"45000000"'), status = 'mismatch', checked_at = now() WHERE court = 'msk'`);
+  // now keeps the dev server's own check from asking the court meanwhile,
+  // and the dates go back after, so it checks again on its own schedule.
+  const dates = devSql(`SELECT ${checkDates} FROM duty_requisites WHERE court = 'msk'`).trim();
+  devSql(`UPDATE duty_requisites SET seen = jsonb_set(ours, '{oktmo}', '"45000000"'), status = 'mismatch', checked_at = now(), seen_at = now() WHERE court = 'msk'`);
   try {
     await admin.goto("/admin/duty-requisites");
     const mo = admin.getByRole("region", { name: "Арбитражный суд Московской области" });
@@ -154,7 +160,7 @@ test("admin: duty requisites, a change found by the check is accepted", async ({
     await expect(msk).toContainText("Совпадают");
     expect(devSql(`SELECT ours->>'oktmo' FROM duty_requisites WHERE court = 'msk'`).trim()).toBe("45000000");
   } finally {
-    devSql(`UPDATE duty_requisites SET ours = jsonb_set(ours, '{oktmo}', '"45914000"'), seen = NULL, status = 'ok', fail_count = 0 WHERE court = 'msk'`);
+    devSql(`UPDATE duty_requisites SET ours = jsonb_set(ours, '{oktmo}', '"45914000"'), seen = NULL, status = 'ok', fail_count = 0, (checked_at, seen_at, matched_at) = (${dates}) WHERE court = 'msk'`);
   }
 });
 
@@ -168,8 +174,9 @@ test("admin: duty rates, a change on the court's calculator is applied", async (
   await admin.goto("/admin");
   await enrollMfa(admin);
   const before = devSql(`SELECT ours::text FROM duty_rates`).trim();
+  const dates = devSql(`SELECT ${checkDates} FROM duty_rates`).trim();
   // The court "raised" the cassation fee for organisations to 60 000 ₽.
-  devSql(`UPDATE duty_rates SET seen = jsonb_build_object('arbitration', ours->'arbitration', 'fixed', jsonb_set(ours->'fixed', '{cassation,org}', '60000')), status = 'mismatch', checked_at = now()`);
+  devSql(`UPDATE duty_rates SET seen = jsonb_build_object('arbitration', ours->'arbitration', 'fixed', jsonb_set(ours->'fixed', '{cassation,org}', '60000')), status = 'mismatch', checked_at = now(), seen_at = now()`);
   try {
     await admin.goto("/admin/duty-requisites");
     const panel = admin.getByRole("region", { name: "Ставки арбитражного суда" });
@@ -184,6 +191,6 @@ test("admin: duty rates, a change on the court's calculator is applied", async (
     await expect(panel).toContainText("Совпадают");
     expect(devSql(`SELECT ours->'fixed'->'cassation'->>'org' FROM duty_rates`).trim()).toBe("60000");
   } finally {
-    devSql(`UPDATE duty_rates SET ours = '${before}'::jsonb, seen = NULL, status = 'ok', fail_count = 0, confirmed_by = NULL, confirmed_at = NULL`);
+    devSql(`UPDATE duty_rates SET ours = '${before}'::jsonb, seen = NULL, status = 'ok', fail_count = 0, confirmed_by = NULL, confirmed_at = NULL, (checked_at, seen_at, matched_at) = (${dates})`);
   }
 });

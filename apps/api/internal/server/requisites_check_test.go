@@ -18,6 +18,8 @@ import (
 const (
 	noticeChanged = "Реквизиты госпошлины на msk.arbitr.ru изменились — квитанция отключена, проверьте в админке"
 	noticeBroken  = "Проверка реквизитов госпошлины на msk.arbitr.ru не работает — квитанция отключена"
+	remindChanged = "Напоминание: реквизиты госпошлины на msk.arbitr.ru всё ещё отличаются — квитанция отключена, проверьте в админке"
+	remindBroken  = "Напоминание: проверка реквизитов госпошлины на msk.arbitr.ru по-прежнему не работает — квитанция отключена"
 )
 
 func TestNextState(t *testing.T) {
@@ -48,18 +50,21 @@ func TestNextState(t *testing.T) {
 		{"first failure", st(store.RequisitesOK, 0, nil), nil, broken, store.RequisitesCheckFailed, 1, ""},
 		{"second failure", st(store.RequisitesCheckFailed, 1, nil), nil, broken, store.RequisitesCheckFailed, 2, ""},
 		{"third failure", st(store.RequisitesCheckFailed, 2, nil), nil, broken, store.RequisitesCheckFailed, 3, noticeBroken},
-		{"fourth failure", st(store.RequisitesCheckFailed, 3, nil), nil, broken, store.RequisitesCheckFailed, 4, ""},
+		{"fourth failure", st(store.RequisitesCheckFailed, 3, nil), nil, broken, store.RequisitesCheckFailed, 4, remindBroken},
 		{"back after failures", st(store.RequisitesCheckFailed, 3, nil), &same, nil, store.RequisitesOK, 0, ""},
-		{"the same change again", st(store.RequisitesMismatch, 0, &otherSeen), &other, nil, store.RequisitesMismatch, 0, ""},
-		{"failure while changed", st(store.RequisitesMismatch, 0, &otherSeen), nil, broken, store.RequisitesMismatch, 0, ""},
+		{"the same change again", st(store.RequisitesMismatch, 0, &otherSeen), &other, nil, store.RequisitesMismatch, 0, remindChanged},
+		{"failure while changed", st(store.RequisitesMismatch, 0, &otherSeen), nil, broken, store.RequisitesMismatch, 0, remindChanged},
 		{"court reverted", st(store.RequisitesMismatch, 0, &otherSeen), &same, nil, store.RequisitesOK, 0, ""},
 	} {
 		got, notice := nextState(tc.cur, tc.read, tc.err, now)
 		if got.Status != tc.wantStatus || got.FailCount != tc.wantFails || notice != tc.wantNotice || got.CheckedAt == nil || !got.CheckedAt.Equal(now) {
 			t.Errorf("%s: got %s,%d %q", tc.name, got.Status, got.FailCount, notice)
 		}
-		if tc.read != nil && (got.Seen == nil || got.Seen.OKTMO != tc.read.OKTMO) {
-			t.Errorf("%s: seen %+v", tc.name, got.Seen)
+		if tc.read != nil && (got.Seen == nil || got.Seen.OKTMO != tc.read.OKTMO || got.SeenAt == nil || !got.SeenAt.Equal(now)) {
+			t.Errorf("%s: seen %+v at %v", tc.name, got.Seen, got.SeenAt)
+		}
+		if tc.read == nil && got.SeenAt != tc.cur.SeenAt {
+			t.Errorf("%s: a failed check moved seen_at to %v", tc.name, got.SeenAt)
 		}
 		if got.Ours != ours {
 			t.Errorf("%s: ours changed", tc.name)
@@ -80,7 +85,7 @@ func restoreMsk(t *testing.T, s *Server) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = 'msk'`, before.Ours)
+		_, _ = s.DB.Exec(context.Background(), `UPDATE duty_requisites SET ours = $1, seen = NULL, status = 'ok', fail_count = 0, checked_at = NULL, seen_at = NULL, matched_at = NULL, confirmed_by = NULL, confirmed_at = NULL WHERE court = 'msk'`, before.Ours)
 	})
 }
 

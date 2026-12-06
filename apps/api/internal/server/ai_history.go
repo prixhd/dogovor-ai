@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -18,10 +19,11 @@ type chatMessage struct {
 	Duty map[string]any `json:"duty,omitempty"`
 }
 
-// withDutyCards puts the duty card back under the answers that had one. The
-// card is not stored: the same parse of the user's turns up to that answer
-// gives it again (questions are stored masked, as the chat saw them).
-func withDutyCards(msgs []store.AIMessage, rates store.DutyRatesState) []chatMessage {
+// withDutyCards puts the duty card back under the answers that had one: the
+// card saved with the answer, or, for answers saved before cards were kept,
+// the same parse of the user's turns up to that answer by the current rates
+// (questions are stored masked, as the chat saw them); none without rates.
+func withDutyCards(msgs []store.AIMessage, rates *store.DutyRatesState) []chatMessage {
 	out := make([]chatMessage, len(msgs))
 	var turns []ai.Message
 	for i, m := range msgs {
@@ -30,7 +32,13 @@ func withDutyCards(msgs []store.AIMessage, rates store.DutyRatesState) []chatMes
 			turns = append(turns, ai.Message{Role: "user", Content: m.Content})
 			continue
 		}
-		if i > 0 && msgs[i-1].Role == "user" {
+		if m.DutySaved {
+			if len(m.Duty) > 0 {
+				_ = json.Unmarshal(m.Duty, &out[i].Duty)
+			}
+			continue
+		}
+		if rates != nil && i > 0 && msgs[i-1].Role == "user" {
 			_, out[i].Duty = dutyForChat(turns, rates.Ours, rates.Changed())
 		}
 	}
@@ -70,10 +78,13 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": msgs})
 		return
 	}
-	rates, err := s.Store.GetDutyRates(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
+	// Answers saved before cards were kept get theirs recounted; without
+	// the rates (a database error) they are shown without one.
+	var rates *store.DutyRatesState
+	if st, err := s.Store.GetDutyRates(r.Context()); err != nil {
+		s.Log.Error("ai history: duty rates", "err", err)
+	} else {
+		rates = &st
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": withDutyCards(msgs, rates)})
 }

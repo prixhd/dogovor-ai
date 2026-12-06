@@ -53,6 +53,8 @@ type RequisitesState struct {
 	Status    string      `json:"status"`
 	FailCount int         `json:"failCount"`
 	CheckedAt *time.Time  `json:"checkedAt"`
+	// SeenAt: when the check read Seen; a failed check leaves it.
+	SeenAt *time.Time `json:"seenAt"`
 	// MatchedAt: the last check that found ours on the court's slip.
 	MatchedAt   *time.Time `json:"matchedAt"`
 	ConfirmedAt *time.Time `json:"confirmedAt"`
@@ -64,11 +66,11 @@ func (s RequisitesState) Available() bool {
 	return s.Status == RequisitesOK || s.Status == RequisitesCheckFailed && s.FailCount < RequisitesMaxFails
 }
 
-const requisitesCols = `court, ours, seen, status, fail_count, checked_at, matched_at, confirmed_at`
+const requisitesCols = `court, ours, seen, status, fail_count, checked_at, seen_at, matched_at, confirmed_at`
 
 func scanRequisites(row pgx.Row) (RequisitesState, error) {
 	var st RequisitesState
-	err := row.Scan(&st.Court, &st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.MatchedAt, &st.ConfirmedAt)
+	err := row.Scan(&st.Court, &st.Ours, &st.Seen, &st.Status, &st.FailCount, &st.CheckedAt, &st.SeenAt, &st.MatchedAt, &st.ConfirmedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, ErrNotFound
 	}
@@ -103,9 +105,9 @@ func (s *Store) ListRequisites(ctx context.Context) ([]RequisitesState, error) {
 // st.ConfirmedAt is what the check read: if an admin confirmed since, the
 // outcome is stale and ErrRequisitesChanged is returned.
 func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) error {
-	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5, matched_at = $6
+	tag, err := s.DB.Exec(ctx, `UPDATE duty_requisites SET seen = $2, status = $3, fail_count = $4, checked_at = $5, matched_at = $6, seen_at = $8
 		WHERE court = $1 AND confirmed_at IS NOT DISTINCT FROM $7`,
-		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt, st.ConfirmedAt)
+		st.Court, st.Seen, st.Status, st.FailCount, st.CheckedAt, st.MatchedAt, st.ConfirmedAt, st.SeenAt)
 	if err == nil && tag.RowsAffected() == 0 {
 		if _, err := s.GetRequisites(ctx, st.Court); err != nil {
 			return err
@@ -115,13 +117,12 @@ func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) err
 	return err
 }
 
-// ConfirmRequisites takes what the check of checkedAt read from the court
-// as ours: the slip works again. checkedAt is the check the admin saw; if a
-// newer one has run since, nothing changes and ErrRequisitesStale is
-// returned.
-func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID, checkedAt time.Time) (RequisitesState, error) {
-	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, matched_at = checked_at, confirmed_by = $2, confirmed_at = now()
-		WHERE court = $1 AND seen IS NOT NULL AND checked_at = $3 RETURNING `+requisitesCols, court, actor, checkedAt))
+// ConfirmRequisites takes what the check read from the court at seenAt as
+// ours: the slip works again. seenAt is the read the admin saw; if a newer
+// read has come since, nothing changes and ErrRequisitesStale is returned.
+func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID, seenAt time.Time) (RequisitesState, error) {
+	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, matched_at = seen_at, confirmed_by = $2, confirmed_at = now()
+		WHERE court = $1 AND seen IS NOT NULL AND seen_at = $3 RETURNING `+requisitesCols, court, actor, seenAt))
 	if errors.Is(err, ErrNotFound) {
 		cur, err := s.GetRequisites(ctx, court)
 		if err != nil {

@@ -16,6 +16,7 @@ type RatesState = {
   status: "ok" | "mismatch" | "check_failed";
   failCount: number;
   checkedAt: string | null;
+  seenAt: string | null;
   confirmedAt: string | null;
 };
 
@@ -56,7 +57,7 @@ export function DutyRatesPanel() {
     if (!state) return;
     setBusy(true);
     try {
-      await api("/admin/duty-rates/confirm", { method: "POST", json: { checkedAt: state.checkedAt } });
+      await api("/admin/duty-rates/confirm", { method: "POST", json: { seenAt: state.seenAt } });
       setConfirm(false);
       toast("Ставки суда применены: калькулятор и ИИ считают по ним", "success");
       await load();

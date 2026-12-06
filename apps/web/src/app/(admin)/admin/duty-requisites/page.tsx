@@ -22,6 +22,7 @@ type CourtState = {
   failCount: number;
   available: boolean;
   checkedAt: string | null;
+  seenAt: string | null;
   confirmedAt: string | null;
 };
 
@@ -79,7 +80,7 @@ function DutyRequisites() {
     setBusy(true);
     try {
       // The check the admin saw: a newer one makes the click stale.
-      await api(`/admin/duty-requisites/${c.court}/confirm`, { method: "POST", json: { checkedAt: c.checkedAt } });
+      await api(`/admin/duty-requisites/${c.court}/confirm`, { method: "POST", json: { seenAt: c.seenAt } });
       setConfirm(null);
       toast("Реквизиты суда приняты: квитанция снова выдаётся", "success");
       await load();

@@ -56,16 +56,21 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 	next.CheckedAt = &now
 	site := requisitesSites[cur.Court]
 	if readErr != nil || read == nil {
+		// Until someone acts, every check reminds: a notice Telegram did not
+		// take goes out with the next one.
 		if cur.Status == store.RequisitesMismatch {
-			return next, ""
+			return next, "Напоминание: реквизиты госпошлины на " + site + " всё ещё отличаются — квитанция отключена, проверьте в админке"
 		}
 		next.FailCount = 1
 		if cur.Status == store.RequisitesCheckFailed {
 			next.FailCount = cur.FailCount + 1
 		}
 		next.Status = store.RequisitesCheckFailed
-		if next.FailCount == store.RequisitesMaxFails {
+		switch {
+		case next.FailCount == store.RequisitesMaxFails:
 			return next, "Проверка реквизитов госпошлины на " + site + " не работает — квитанция отключена"
+		case next.FailCount > store.RequisitesMaxFails:
+			return next, "Напоминание: проверка реквизитов госпошлины на " + site + " по-прежнему не работает — квитанция отключена"
 		}
 		return next, ""
 	}
@@ -77,14 +82,14 @@ func nextState(cur store.RequisitesState, read *calc.Requisites, readErr error, 
 		read = &r
 	}
 	seen := fromCalcRequisites(*read)
-	next.Seen, next.FailCount = &seen, 0
+	next.Seen, next.SeenAt, next.FailCount = &seen, &now, 0
 	if calc.SameRequisites(toCalcRequisites(cur.Ours), *read) {
 		next.Status, next.MatchedAt = store.RequisitesOK, &now
 		return next, ""
 	}
 	next.Status = store.RequisitesMismatch
 	if cur.Status == store.RequisitesMismatch && cur.Seen != nil && calc.SameRequisites(toCalcRequisites(*cur.Seen), *read) {
-		return next, ""
+		return next, "Напоминание: реквизиты госпошлины на " + site + " всё ещё отличаются — квитанция отключена, проверьте в админке"
 	}
 	return next, "Реквизиты госпошлины на " + site + " изменились — квитанция отключена, проверьте в админке"
 }
