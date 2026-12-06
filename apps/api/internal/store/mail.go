@@ -78,22 +78,26 @@ func (s *Store) ClaimMail(ctx context.Context, queue string, lease time.Duration
 	return j, err
 }
 
+// FinishMail, RetryMail and FailMail write the result of the attempt j
+// claimed: a send that outlived its lease finds attempts moved on (another
+// worker has the job now) and changes nothing.
+
 // FinishMail removes a job that was sent or is not needed any more.
-func (s *Store) FinishMail(ctx context.Context, id int64) error {
-	_, err := s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE id = $1`, id)
+func (s *Store) FinishMail(ctx context.Context, j MailJob) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE id = $1 AND attempts = $2`, j.ID, j.Attempts)
 	return err
 }
 
 // RetryMail releases a job to run again after a pause; errKind names the
 // failure without its text (SMTP replies can quote the address).
-func (s *Store) RetryMail(ctx context.Context, id int64, after time.Duration, errKind string) error {
-	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET run_at = now() + $2 * interval '1 millisecond', locked_until = NULL, last_error = $3 WHERE id = $1`,
-		id, after.Milliseconds(), errKind)
+func (s *Store) RetryMail(ctx context.Context, j MailJob, after time.Duration, errKind string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET run_at = now() + $2 * interval '1 millisecond', locked_until = NULL, last_error = $3 WHERE id = $1 AND attempts = $4`,
+		j.ID, after.Milliseconds(), errKind, j.Attempts)
 	return err
 }
 
 // FailMail gives up on a job; it stays for 7 days for diagnosis.
-func (s *Store) FailMail(ctx context.Context, id int64, errKind string) error {
-	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET failed_at = now(), locked_until = NULL, last_error = $2 WHERE id = $1`, id, errKind)
+func (s *Store) FailMail(ctx context.Context, j MailJob, errKind string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET failed_at = now(), locked_until = NULL, last_error = $2 WHERE id = $1 AND attempts = $3`, j.ID, errKind, j.Attempts)
 	return err
 }

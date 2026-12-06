@@ -35,6 +35,20 @@ func TestFailOnCanceledIsQuiet(t *testing.T) {
 	}
 }
 
+// A request cut because the server is stopping (a deploy) is not «the
+// client left»: it is logged as a warning and answered 503.
+func TestFailOnShutdownIsNotAClientLeaving(t *testing.T) {
+	_, s := newTestServer(t)
+	var buf bytes.Buffer
+	s.Log = slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	s.Stopping()
+	w := httptest.NewRecorder()
+	s.fail(w, fmt.Errorf("query: %w", context.Canceled))
+	if w.Code != 503 || !strings.Contains(buf.String(), "level=WARN") || !strings.Contains(buf.String(), "server stopping") {
+		t.Fatalf("code %d log %q", w.Code, buf.String())
+	}
+}
+
 // Deleting a request is audited like every other action on it (ids only).
 func TestLawyerDeleteAudited(t *testing.T) {
 	c, s, _ := lawyerServer(t)
@@ -142,5 +156,14 @@ func TestLineContainingLongCitation(t *testing.T) {
 	}
 	if got := lineContaining("a\nb: ст. 999 ГК РФ\n", "999 ГК"); got != 2 {
 		t.Fatalf("short form: line %d, want 2", got)
+	}
+	// The number must be the article's, and the law come after it: a point
+	// 9 of article 6 is not article 9.
+	src = "a: по статье 6, пункт 9 закона № 152-ФЗ\nb: в силу статьи 9 Федерального закона № 152-ФЗ\n"
+	if got := lineContaining(src, "9 152-ФЗ"); got != 2 {
+		t.Fatalf("point 9 of article 6 matched: line %d, want 2", got)
+	}
+	if got := lineContaining("a: закон № 152-ФЗ, статья 9\n", "9 152-ФЗ"); got != 0 {
+		t.Fatalf("the law before the article matched: line %d", got)
 	}
 }

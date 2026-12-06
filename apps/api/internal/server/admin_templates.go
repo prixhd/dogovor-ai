@@ -67,22 +67,37 @@ func lineContaining(src, needle string) int {
 		}
 	}
 	// A reference written out in full («статья 9 Федерального закона
-	// № 152-ФЗ»): the line that has every word of the short one.
+	// № 152-ФЗ»): the line where the number follows «ст…» (the article's,
+	// not a point's) and the other words of the short one come after it,
+	// in order.
 	want := citeWords(needle)
+	if len(want) == 0 {
+		return 0
+	}
 	for i, l := range lines {
-		have := map[string]bool{}
-		for _, w := range citeWords(l) {
-			have[w] = true
-		}
-		all := len(want) > 0
-		for _, w := range want {
-			all = all && have[w]
-		}
-		if all {
+		if citesInOrder(citeWords(l), want) {
 			return i + 1
 		}
 	}
 	return 0
+}
+
+func citesInOrder(words, want []string) bool {
+	for i := 1; i < len(words); i++ {
+		if words[i] != want[0] || !strings.HasPrefix(strings.ToLower(words[i-1]), "ст") {
+			continue
+		}
+		rest := want[1:]
+		for _, w := range words[i+1:] {
+			if len(rest) > 0 && w == rest[0] {
+				rest = rest[1:]
+			}
+		}
+		if len(rest) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // citeWords splits text into words, keeping «152-ФЗ» and «9.1» whole.

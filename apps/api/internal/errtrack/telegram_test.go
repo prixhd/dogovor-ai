@@ -162,3 +162,91 @@ func TestTelegramThreadRetries(t *testing.T) {
 		t.Fatalf("400 retried: %d", calls.Load())
 	}
 }
+
+// telegramScale makes Telegram's seconds milliseconds and the client
+// timeout short for a test.
+func telegramScale(t *testing.T, timeout time.Duration) {
+	t.Helper()
+	quickRetries(t)
+	oldSec, oldTimeout := telegramSecond, telegramTimeout
+	telegramSecond, telegramTimeout = time.Millisecond, timeout
+	t.Cleanup(func() { telegramSecond, telegramTimeout = oldSec, oldTimeout })
+}
+
+// A 429 names how long to wait (parameters.retry_after): the next try
+// waits that long, not the shorter default pause.
+func TestTelegramWaitsRetryAfter(t *testing.T) {
+	telegramScale(t, 5*time.Second)
+	var mu sync.Mutex
+	var at []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		at = append(at, time.Now())
+		n := len(at)
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 100","parameters":{"retry_after":100}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	defer srv.Close()
+	failed := make(chan struct{}, 1)
+	TelegramRetrying("1:T", "-100", srv.URL, nil)("x", func() { failed <- struct{}{} })
+	time.Sleep(600 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(at) != 2 || len(failed) != 0 {
+		t.Fatalf("calls %d failed %d", len(at), len(failed))
+	}
+	if gap := at[1].Sub(at[0]); gap < 90*time.Millisecond {
+		t.Fatalf("waited %v, Telegram asked for 100", gap)
+	}
+}
+
+// A wait longer than telegramMaxRetryAfter is not sat out: the notice
+// fails at once (the next daily check reminds).
+func TestTelegramGivesUpOnALongRetryAfter(t *testing.T) {
+	telegramScale(t, 5*time.Second)
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, `{"ok":false,"error_code":429,"parameters":{"retry_after":100000}}`)
+	}))
+	defer srv.Close()
+	failed := make(chan struct{}, 1)
+	TelegramRetrying("1:T", "-100", srv.URL, nil)("x", func() { failed <- struct{}{} })
+	select {
+	case <-failed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("onFail not called")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("calls %d", calls.Load())
+	}
+}
+
+// A timeout may come after Telegram has delivered: trying again could post
+// the notice twice, so a timeout is not retried.
+func TestTelegramDoesNotRetryATimeout(t *testing.T) {
+	telegramScale(t, 50*time.Millisecond)
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		time.Sleep(200 * time.Millisecond)
+	}))
+	defer srv.Close()
+	failed := make(chan struct{}, 1)
+	TelegramRetrying("1:T", "-100", srv.URL, nil)("x", func() { failed <- struct{}{} })
+	select {
+	case <-failed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("onFail not called")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if calls.Load() != 1 {
+		t.Fatalf("timeout retried: %d calls", calls.Load())
+	}
+}

@@ -324,7 +324,7 @@ func TestStaffMessageByID(t *testing.T) {
 	if err != nil || j.Kind != MailSupportReply || j.MessageID == nil || *j.MessageID != first {
 		t.Fatalf("%+v %v", j, err)
 	}
-	_ = s.FinishMail(ctx, j.ID)
+	_ = s.FinishMail(ctx, j)
 }
 
 // Sending a message only needs to know the request is the user's and its

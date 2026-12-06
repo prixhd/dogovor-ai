@@ -49,6 +49,7 @@ func run(log *slog.Logger) error {
 	go func() {
 		defer close(shutdownDone)
 		<-ctx.Done()
+		srv.Stopping()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = httpSrv.Shutdown(shutdownCtx)

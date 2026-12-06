@@ -166,8 +166,14 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
+	// A deploy stopping the server cuts the request: say so.
 	// The browser left (closed the page, navigated away): not a server
 	// error, and nobody reads the answer. 499 as in nginx.
+	if errors.Is(err, context.Canceled) && s.stopping.Load() {
+		s.Log.Warn("request cut: server stopping")
+		httpx.Error(w, http.StatusServiceUnavailable, "unavailable", "Сервер перезапускается. Попробуйте ещё раз через минуту")
+		return
+	}
 	if errors.Is(err, context.Canceled) {
 		s.Log.Debug("request canceled by the client")
 		w.WriteHeader(499)

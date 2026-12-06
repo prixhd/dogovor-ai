@@ -7,9 +7,12 @@ package errtrack
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -473,6 +476,15 @@ func Telegram(token, chatID, base string, log *slog.Logger) func(string) {
 // notice (a var for tests).
 var telegramRetryDelays = []time.Duration{5 * time.Second, 30 * time.Second}
 
+// telegramSecond is Telegram's second (retry_after counts them; a var for
+// tests); telegramMaxRetryAfter is the longest wait sat out before a retry;
+// telegramTimeout bounds one request.
+var (
+	telegramSecond        = time.Second
+	telegramMaxRetryAfter = 120
+	telegramTimeout       = 10 * time.Second
+)
+
 // TelegramThread is Telegram for a topic of a forum group: the notice goes to
 // threadID (empty: the group itself), and onFail runs once if it was not
 // delivered (request error or a non-200 answer), so the caller can use
@@ -495,7 +507,7 @@ func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retr
 	if base == "" {
 		base = "https://api.telegram.org"
 	}
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: telegramTimeout}
 	endpoint := base + "/bot" + token + "/sendMessage"
 	return func(text string, onFail func()) {
 		go func() {
@@ -505,30 +517,55 @@ func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retr
 			}
 			for try := 0; ; try++ {
 				retry := false
+				var wait time.Duration
 				resp, err := client.PostForm(endpoint, form)
 				if err == nil {
+					after := retryAfter(resp)
 					_ = resp.Body.Close()
 					if resp.StatusCode == http.StatusOK {
 						return
 					}
 					retry = resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+					// Telegram names the wait for a 429: sit it out if it is
+					// short, else give up now (the next daily check reminds).
+					if after > telegramMaxRetryAfter {
+						retry = false
+					}
+					wait = time.Duration(after) * telegramSecond
 					if log != nil {
 						log.Warn("telegram notice not sent", "status", resp.StatusCode, "try", try+1)
 					}
 				} else {
-					retry = true
+					// A timeout may come after Telegram delivered: a retry could
+					// post the notice twice.
+					var ne net.Error
+					retry = !(errors.As(err, &ne) && ne.Timeout())
 					if log != nil {
-						log.Warn("telegram notice not sent: request failed", "try", try+1)
+						log.Warn("telegram notice not sent: request failed", "try", try+1, "timeout", !retry)
 					}
 				}
 				if !retry || try >= len(retries) {
 					break
 				}
-				time.Sleep(retries[try])
+				time.Sleep(max(retries[try], wait))
 			}
 			if onFail != nil {
 				onFail()
 			}
 		}()
 	}
+}
+
+// retryAfter is parameters.retry_after of a Telegram error answer (seconds),
+// 0 when absent.
+func retryAfter(resp *http.Response) int {
+	var body struct {
+		Parameters struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
+	}
+	if resp.StatusCode != http.StatusTooManyRequests || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&body) != nil {
+		return 0
+	}
+	return body.Parameters.RetryAfter
 }

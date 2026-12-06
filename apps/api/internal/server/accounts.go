@@ -238,8 +238,13 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	// The lookup and the insert run for every address, so the timing does not
 	// tell whether it is registered; an unknown one queues an empty job.
 	var id *uuid.UUID
-	if u, err := s.Store.UserByEmail(r.Context(), req.Email); err == nil {
+	u, err := s.Store.UserByEmail(r.Context(), req.Email)
+	switch {
+	case err == nil:
 		id = &u.ID
+	case !errors.Is(err, store.ErrNotFound) && !errors.Is(err, context.Canceled):
+		// The answer stays the same; the log has no address.
+		s.Log.Error("forgot password: user lookup", "err", err)
 	}
 	s.enqueueMail(r.Context(), store.MailReset, id)
 	w.WriteHeader(http.StatusNoContent)

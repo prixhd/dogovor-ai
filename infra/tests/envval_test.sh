@@ -20,7 +20,18 @@ printf '%s\n' \
   'NOSPACE=val#tail' \
   'EMPTY=' \
   'TWICE=1' \
-  'TWICE=2' > .env
+  'TWICE=2' \
+  'export EXPORTED=yes' \
+  'SPACED = around' \
+  'ESCAPED="say \"hi\" \\ ok" # c' \
+  'BASE=dogovor' \
+  'REF=${BASE}.ai' \
+  'REFQ="${BASE} site"' \
+  "REFSQ='\${BASE}'" \
+  'REFDEF=${NOPE:-fallback}' \
+  'REFMISSING=x${NOPE}y' \
+  'LOOP=${LOOP}' > .env
+printf 'TABBED=value\t# tab comment\n' >> .env
 printf 'CRLF=windows\r\nCRLFQ="quoted"\r\n' >> .env
 
 fails=0
@@ -45,4 +56,14 @@ check TWICE 2
 check CRLF windows
 check CRLFQ quoted
 check MISSING ""
+check EXPORTED yes
+check SPACED around
+check ESCAPED 'say "hi" \ ok'
+check REF dogovor.ai
+check REFQ "dogovor site"
+check REFSQ '${BASE}'
+check REFDEF fallback
+check REFMISSING xy
+check LOOP ""
+check TABBED value
 [ "$fails" -eq 0 ] && echo "envval: ok" || exit 1

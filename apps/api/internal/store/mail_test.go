@@ -37,7 +37,7 @@ func TestMailEnqueueAndClaim(t *testing.T) {
 	if _, err := s.ClaimMail(ctx, q, time.Minute); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a leased job must not be claimed again: %v", err)
 	}
-	if err := s.FinishMail(ctx, j.ID); err != nil {
+	if err := s.FinishMail(ctx, j); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -131,7 +131,7 @@ func TestMailRetryAndFail(t *testing.T) {
 	q := testQueue(t, s)
 	_ = s.EnqueueMail(ctx, q, MailReset, nil)
 	j, _ := s.ClaimMail(ctx, q, time.Minute)
-	if err := s.RetryMail(ctx, j.ID, time.Hour, "network"); err != nil {
+	if err := s.RetryMail(ctx, j, time.Hour, "network"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ClaimMail(ctx, q, time.Minute); !errors.Is(err, ErrNotFound) {
@@ -142,14 +142,14 @@ func TestMailRetryAndFail(t *testing.T) {
 	if lastErr != "network" {
 		t.Fatalf("last_error %q", lastErr)
 	}
-	if err := s.RetryMail(ctx, j.ID, 0, "network"); err != nil {
+	if err := s.RetryMail(ctx, j, 0, "network"); err != nil {
 		t.Fatal(err)
 	}
 	j2, err := s.ClaimMail(ctx, q, time.Minute)
 	if err != nil || j2.ID != j.ID || j2.Attempts != 2 {
 		t.Fatalf("due again: %+v %v", j2, err)
 	}
-	if err := s.FailMail(ctx, j.ID, "smtp 550"); err != nil {
+	if err := s.FailMail(ctx, j2, "smtp 550"); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = s.DB.Exec(ctx, `UPDATE mail_jobs SET run_at = now() - interval '1 hour', locked_until = NULL WHERE id = $1`, j.ID)
@@ -197,9 +197,9 @@ func TestCleanupRemovesOldFailedMail(t *testing.T) {
 		ids = append(ids, id)
 	}
 	rows.Close()
-	_ = s.FailMail(ctx, ids[0], "network")
+	_ = s.FailMail(ctx, MailJob{ID: ids[0]}, "network")
 	_, _ = s.DB.Exec(ctx, `UPDATE mail_jobs SET failed_at = now() - interval '8 days' WHERE id = $1`, ids[0])
-	_ = s.FailMail(ctx, ids[1], "network") // failed recently: kept
+	_ = s.FailMail(ctx, MailJob{ID: ids[1]}, "network") // failed recently: kept
 	if _, err := s.Cleanup(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -230,8 +230,44 @@ func TestRequestMailJob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("job not found: %v", err)
 	}
-	_ = s.FinishMail(ctx, j.ID)
+	_ = s.FinishMail(ctx, j)
 	if j.Kind != MailStaffNotice || j.RequestID == nil || *j.RequestID != r.ID || j.UserID != nil {
 		t.Fatalf("%+v", j)
+	}
+}
+
+// A send that outlived its lease writes no result over the job another
+// worker has claimed since (attempts moved on): the retry is not deleted.
+func TestMailResultOnlyForOwnAttempt(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	q := testQueue(t, s)
+	_ = s.EnqueueMail(ctx, q, MailReset, nil)
+	old, err := s.ClaimMail(ctx, q, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	cur, err := s.ClaimMail(ctx, q, time.Minute)
+	if err != nil || cur.ID != old.ID || cur.Attempts != old.Attempts+1 {
+		t.Fatalf("second claim: %+v %v", cur, err)
+	}
+	if err := s.FinishMail(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FailMail(ctx, old, "network"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM mail_jobs WHERE id = $1 AND failed_at IS NULL`, old.ID).Scan(&n)
+	if n != 1 {
+		t.Fatal("the stale attempt removed or failed the live one")
+	}
+	if err := s.FinishMail(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM mail_jobs WHERE id = $1`, old.ID).Scan(&n)
+	if n != 0 {
+		t.Fatal("the live attempt did not finish its job")
 	}
 }

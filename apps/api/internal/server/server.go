@@ -27,6 +27,9 @@ import (
 
 // Server holds shared dependencies of all handlers.
 type Server struct {
+	// stopping is set when shutdown starts (Stopping): a request cut then is
+	// the server's doing, not the client leaving.
+	stopping  atomic.Bool
 	Cfg       config.Config
 	DB        *pgxpool.Pool
 	Store     *store.Store
@@ -307,3 +310,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))
 	return s, nil
 }
+
+// Stopping marks the server as shutting down (main calls it at the signal,
+// before http.Server.Shutdown).
+func (s *Server) Stopping() { s.stopping.Store(true) }

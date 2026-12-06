@@ -134,14 +134,14 @@ func (s *Server) saveResult(ctx context.Context, j store.MailJob, err error) {
 	var res error
 	switch {
 	case err == nil, errors.Is(err, errNoAddress): // sent, or nothing to send
-		res = s.Store.FinishMail(ctx, j.ID)
+		res = s.Store.FinishMail(ctx, j)
 	case errors.Is(err, errMailNotConfigured):
-		res = s.Store.FailMail(ctx, j.ID, "not configured")
+		res = s.Store.FailMail(ctx, j, "not configured")
 	case j.Attempts >= mailAttempts:
 		s.Log.Error("email failed", "kind", j.Kind, "attempts", j.Attempts, "reason", mailErrKind(err))
-		res = s.Store.FailMail(ctx, j.ID, mailErrKind(err))
+		res = s.Store.FailMail(ctx, j, mailErrKind(err))
 	default:
-		res = s.Store.RetryMail(ctx, j.ID, mailBackoff[j.Attempts-1], mailErrKind(err))
+		res = s.Store.RetryMail(ctx, j, mailBackoff[j.Attempts-1], mailErrKind(err))
 	}
 	if res != nil {
 		s.Log.Error("email queue", "err", res) // the lease brings the job back
