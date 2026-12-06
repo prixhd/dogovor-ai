@@ -27,6 +27,13 @@ const (
 	supportUserPerDay     = 5
 )
 
+// guestSubject is the daily counter of a guest address: a hash, so the
+// counter never holds the address.
+func guestSubject(email string) string {
+	sum := sha256.Sum256([]byte(email))
+	return "support-email:" + hex.EncodeToString(sum[:])
+}
+
 // supportConfig tells the site whether to show the help widget.
 func (s *Server) supportConfig(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"enabled": s.supportEnabled()})
@@ -96,8 +103,7 @@ func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 		if !s.limit(w, r, "support-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), supportGuestPerHourIP, time.Hour) {
 			return
 		}
-		sum := sha256.Sum256([]byte(email)) // the counter never holds the address
-		subject, kind = "support-email:"+hex.EncodeToString(sum[:]), "support-request"
+		subject, kind = guestSubject(email), "support-request"
 		if !s.takeSupport(w, ctx, subject, kind, supportGuestPerEmail) {
 			return
 		}

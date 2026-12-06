@@ -82,8 +82,8 @@ func TestNoDirectStoreHit(t *testing.T) {
 	if hits := directStoreHits(t, "."); len(hits) > 0 {
 		t.Errorf("Store.Hit used directly (use s.limiter().Hit): %v", hits)
 	}
-	// The check sees a call through another variable and a method value.
-	if hits := directStoreHits(t, "./testdata/hitbypass"); len(hits) != 2 {
+	// The check sees a call through another variable, a method value and a call through an embedded field.
+	if hits := directStoreHits(t, "./testdata/hitbypass"); len(hits) != 3 {
 		t.Errorf("bypass not caught: %v", hits)
 	}
 }
@@ -105,15 +105,13 @@ func directStoreHits(t *testing.T, dir string) []string {
 			if !ok || se.Sel.Name != "Hit" {
 				return true
 			}
+			// The method itself, not the receiver's type: a call through an
+			// embedded field or a method expression is still (*store.Store).Hit.
 			sel := p.TypesInfo.Selections[se]
 			if sel == nil {
 				return true
 			}
-			recv := sel.Recv()
-			if ptr, ok := recv.(*types.Pointer); ok {
-				recv = ptr.Elem()
-			}
-			if named, ok := recv.(*types.Named); ok && named.Obj().Name() == "Store" && named.Obj().Pkg().Path() == "github.com/dogovor-ai/api/internal/store" {
+			if fn, ok := sel.Obj().(*types.Func); ok && fn.FullName() == "(*github.com/dogovor-ai/api/internal/store.Store).Hit" {
 				hits = append(hits, p.Fset.Position(se.Pos()).String())
 			}
 			return true

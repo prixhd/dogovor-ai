@@ -19,3 +19,10 @@ func (s *server) limit(ctx context.Context) (bool, error) {
 func (s *server) value() func(context.Context, string, int, time.Duration) (bool, error) {
 	return s.Store.Hit
 }
+
+// wrapped embeds the store: w.Hit is the store's method too.
+type wrapped struct{ *store.Store }
+
+func embedded(ctx context.Context, w wrapped) (bool, error) {
+	return w.Hit(ctx, "k", 1, time.Minute)
+}

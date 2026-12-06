@@ -169,6 +169,19 @@ func (m *Memory) Send(_ context.Context, msg Message) error {
 	return nil
 }
 
+// All returns the messages to an address, oldest first.
+func (m *Memory) All(to string) []Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Message
+	for _, msg := range m.Sent {
+		if msg.To == to {
+			out = append(out, msg)
+		}
+	}
+	return out
+}
+
 // Last returns the latest message to an address.
 func (m *Memory) Last(to string) (Message, bool) {
 	m.mu.Lock()

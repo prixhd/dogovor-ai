@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,12 +104,26 @@ func TestTelegramThreadSendsThreadAndReportsFailure(t *testing.T) {
 // Telegram out of reach (connection refused): the help request's notice is
 // not retried, and onFail (the staff email) runs once.
 func TestTelegramThreadNetworkError(t *testing.T) {
-	quickRetries(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	base := srv.URL
-	srv.Close() // nothing listens there now
+	// A listener that drops every connection: the request fails with a
+	// network error (not a timeout), and the accepts count the attempts.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	var accepts atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepts.Add(1)
+			_ = c.Close()
+		}
+	}()
 	failed := make(chan struct{}, 2)
-	TelegramThread("1:T", "-100", "7", base, nil)("x", func() { failed <- struct{}{} })
+	TelegramThread("1:T", "-100", "7", "http://"+ln.Addr().String(), nil)("x", func() { failed <- struct{}{} })
 	select {
 	case <-failed:
 	case <-time.After(5 * time.Second):
@@ -118,6 +133,9 @@ func TestTelegramThreadNetworkError(t *testing.T) {
 	case <-failed:
 		t.Fatal("onFail called twice")
 	case <-time.After(100 * time.Millisecond):
+	}
+	if n := accepts.Load(); n != 1 {
+		t.Fatalf("attempts %d, want 1", n)
 	}
 }
 

@@ -2,14 +2,13 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
 )
@@ -48,9 +47,8 @@ func guestRequestsFrom(t *testing.T, s *Server, email string) int {
 // guestDailyCount is today's request counter of a guest address.
 func guestDailyCount(t *testing.T, s *Server, email string) int {
 	t.Helper()
-	sum := sha256.Sum256([]byte(email))
 	var n int
-	err := s.DB.QueryRow(context.Background(), `SELECT COALESCE(sum(count), 0) FROM usage_counters WHERE subject = $1`, "support-email:"+hex.EncodeToString(sum[:])).Scan(&n)
+	err := s.DB.QueryRow(context.Background(), `SELECT COALESCE(sum(count), 0) FROM usage_counters WHERE subject = $1`, guestSubject(email)).Scan(&n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,17 +255,19 @@ func TestAdminReplyToGuestMailsText(t *testing.T) {
 	if !strings.Contains(m.Text, "Попробуйте сбросить пароль") || strings.Contains(m.Text, "/account/lawyer") {
 		t.Fatalf("email: %s", m.Text)
 	}
-	// A guest has no account: no lawyer_reply (it links to the cabinet)
-	// follows the support reply. Sent jobs leave the queue, so the last
-	// email to the address is checked after the queue had time to run.
+	// A guest has no account: exactly one email (the support reply), and
+	// nothing that links to the cabinet. Both replies share the subject, so
+	// every email to the address is read after the queue had time to run.
 	time.Sleep(500 * time.Millisecond)
-	if last := admin.mailTo(replyTo); last.Subject != "Ответ на ваше обращение" {
-		t.Fatalf("another email to the guest: %q", last.Subject)
+	v, _ := mailers.Load(admin.base)
+	all := v.(*mail.Memory).All(replyTo)
+	if len(all) != 1 {
+		t.Fatalf("%d emails to the guest", len(all))
 	}
-	var queued int
-	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM mail_jobs WHERE request_id = $1 AND kind = $2`, id, store.MailLawyerReply).Scan(&queued)
-	if queued != 0 {
-		t.Fatalf("lawyer_reply queued for a guest: %d", queued)
+	for _, m := range all {
+		if strings.Contains(m.Text, "/account/") {
+			t.Fatalf("an email to the guest links to the cabinet: %s", m.Text)
+		}
 	}
 }
 
