@@ -57,7 +57,7 @@ func TestCheckValueNumberBoundaries(t *testing.T) {
 	for _, c := range []struct {
 		v  string
 		ok bool
-	}{{"0", true}, {"0,01", true}, {"-0,01", false}, {"1 000 000,50", true}, {"1\u00a0000", false}} {
+	}{{"0", true}, {"0,01", true}, {"-0,01", false}, {"1 000 000,50", true}, {"1\u00a0000", true}, {"1\u202f000", true}, {"1\t000", false}} {
 		if msg := checkValue(money, c.v); (msg == "") != c.ok {
 			t.Errorf("money %q: %q, want ok=%v", c.v, msg, c.ok)
 		}

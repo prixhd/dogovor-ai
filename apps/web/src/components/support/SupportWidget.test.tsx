@@ -104,14 +104,19 @@ describe("SupportWidget: the message", () => {
     expect((box() as HTMLTextAreaElement).value).toHaveLength(kept);
   });
 
-  // Finding: the cut counts UTF-16 units, so an emoji at the edge is split
-  // into half a surrogate pair (sent as U+FFFD), and 2000 emoji become 1000.
-  it("the 2000 cut can split an emoji at the edge", () => {
+  // Was a finding: the cut counted UTF-16 units, split an emoji at the edge
+  // and kept 1000 of 2000 emoji. Now it counts characters, as the server.
+  it("the 2000 cut keeps whole emoji", () => {
     compose();
-    fireEvent.change(box(), { target: { value: "a".repeat(1999) + "😀" } });
-    const v = (box() as HTMLTextAreaElement).value;
-    expect(v).toHaveLength(2000);
-    expect(v.codePointAt(1999)).toBe(0xd83d); // a lone high surrogate
+    fireEvent.change(box(), { target: { value: "a".repeat(1999) + "😀😀" } });
+    expect([...(box() as HTMLTextAreaElement).value]).toHaveLength(2000);
+    expect((box() as HTMLTextAreaElement).value.endsWith("a😀")).toBe(true);
+  });
+
+  it("2000 emoji are kept in full, the 2001st is cut", () => {
+    compose();
+    fireEvent.change(box(), { target: { value: "😀".repeat(2001) } });
+    expect((box() as HTMLTextAreaElement).value).toBe("😀".repeat(2000));
   });
 
   it("trims the message, keeps HTML as plain text, type=email drops the spaces", async () => {

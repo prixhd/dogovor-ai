@@ -122,6 +122,14 @@ func TestValidatePartyBoundaries(t *testing.T) {
 		{"emoji and html kept", partyReq{Kind: "person", Data: map[string]string{"name": "Иван 👋 <b>"}}, nil},
 		{"phone 9 digits", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "phone": "999123456"}}, []string{"phone"}},
 		{"bad email", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "email": "a@b"}}, []string{"email"}},
+		{"passport 10 digits", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "passport": "4510 123456"}}, nil},
+		{"passport 9 digits", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "passport": "4510 12345"}}, []string{"passport"}},
+		{"kpp 9", partyReq{Kind: "org", Data: map[string]string{"name": "ООО", "kpp": "773601001"}}, nil},
+		{"kpp 8", partyReq{Kind: "org", Data: map[string]string{"name": "ООО", "kpp": "77360100"}}, []string{"kpp"}},
+		{"birth date in the future", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "birth_date": "2999-01-01"}}, []string{"birth_date"}},
+		{"birth date as text", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "birth_date": "вчера"}}, []string{"birth_date"}},
+		{"birth date ok", partyReq{Kind: "person", Data: map[string]string{"name": "Иван", "birth_date": "1990-05-17"}}, nil},
+		{"zero INN", partyReq{Kind: "org", Data: map[string]string{"name": "ООО", "inn": "0000000000"}}, []string{"inn"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -165,8 +173,7 @@ func TestParseRubBoundaries(t *testing.T) {
 		{"1e5", 0, false},
 		{"١٢٣", 0, false},
 		{"", 0, false},
-		// The browser also takes a tab as a group separator (/\s/); the server
-		// does not. Listed in the matrix as a known small mismatch.
+		// A tab is not a group separator, here and in the browser (lib/money.ts).
 		{"1\t000", 0, false},
 	}
 	for _, c := range cases {

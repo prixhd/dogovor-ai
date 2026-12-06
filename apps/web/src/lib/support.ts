@@ -43,6 +43,14 @@ export const sentAddress = (userEmail: string | null, typed: string) => (userEma
 export const MESSAGE_MIN = 10;
 export const MESSAGE_MAX = 2000;
 
+/** Cuts a question to MESSAGE_MAX characters (code points, as the server
+ *  counts runes): String.slice counted UTF-16 units, split an emoji at the
+ *  edge in half and kept only 1000 emoji. */
+export function clipMessage(text: string): string {
+  if (text.length <= MESSAGE_MAX) return text; // fewer units means fewer characters
+  return [...text].slice(0, MESSAGE_MAX).join("");
+}
+
 /** What is wrong with a question, or null. */
 export function messageError(text: string): string | null {
   const n = [...text.trim()].length;

@@ -157,7 +157,9 @@ func TestDeleteAccount(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
 	email := c.register()
-	c.do("POST", "/parties", map[string]any{"kind": "person", "title": "Я", "data": map[string]string{"passport": "4510 1"}})
+	if r := c.do("POST", "/parties", map[string]any{"kind": "person", "title": "Я", "data": map[string]string{"passport": "4510 123456"}}); r.Code != 201 {
+		t.Fatalf("party: %d %s", r.Code, r.Body)
+	}
 	if r := c.do("DELETE", "/auth/account", map[string]string{"password": "не тот"}); r.Code != 422 {
 		t.Fatalf("wrong password: %d", r.Code)
 	}

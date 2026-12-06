@@ -8,7 +8,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { useAuth } from "@/lib/auth";
 import type { Contact } from "@/lib/siteInfo";
-import { categories, createSupportRequest, messageError, MESSAGE_MAX, sentAddress, widgetStep, type Topic } from "@/lib/support";
+import { categories, clipMessage, createSupportRequest, messageError, sentAddress, widgetStep, type Topic } from "@/lib/support";
 import type { OpenOptions } from "./SupportProvider";
 
 const field = "rounded-xl border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-accent/60 focus:ring-4 focus:ring-accent/10";
@@ -121,7 +121,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
         <>
           <label className="flex flex-col gap-1.5 text-sm">
             Опишите вопрос
-            <textarea value={message} onChange={(e) => setMessage(e.target.value.slice(0, MESSAGE_MAX))} rows={4} className={`resize-none ${field}`} />
+            <textarea value={message} onChange={(e) => setMessage(clipMessage(e.target.value))} rows={4} className={`resize-none ${field}`} />
           </label>
           {!user && (
             <label className="flex flex-col gap-1.5 text-sm">

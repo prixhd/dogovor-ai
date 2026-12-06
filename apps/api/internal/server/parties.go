@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -71,6 +72,9 @@ func validateParty(req *partyReq) map[string]string {
 	check("bik", validate.BIK)
 	check("email", validate.Email)
 	check("phone", validate.Phone)
+	check("kpp", validate.KPP)
+	check("passport", validate.Passport)
+	check("birth_date", func(v string) error { return validate.BirthDate(v, time.Now()) })
 	if inn, ok := clean["inn"]; ok && errs["inn"] == "" {
 		if req.Kind == "org" && len(inn) != 10 {
 			errs["inn"] = "ИНН организации содержит 10 цифр"

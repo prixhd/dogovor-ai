@@ -122,7 +122,7 @@ describe("AuthForm: register", () => {
     render(<AuthForm mode="register" />);
     const u = user();
     await u.type(email(), "почта@пример.рф");
-    await u.type(password(), "1234567");
+    await u.type(password(), "12345678");
     await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Проверьте поля формы");
     expect(email()).toHaveAttribute("aria-invalid", "true");
@@ -136,6 +136,7 @@ describe("AuthForm: register", () => {
     mockFetch(json(422, { error: "validation", message: "Проверьте поля формы", fields: { password: "Слишком короткий" } }), json(200, {}));
     render(<AuthForm mode="register" />);
     const u = user();
+    await u.type(password(), "долгий-пароль");
     await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
     expect(await screen.findByText("Слишком короткий")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
@@ -156,13 +157,82 @@ describe("AuthForm: register", () => {
     expect(sentBody(fetch)).toEqual({ email: "a@b.ru", password: "пароль🔐-8", name: "Анна 👩‍⚖️", consent: true });
   });
 
-  // Finding (docs/qa-test-matrix.md): the client sets no length limits; the
-  // server checks the password (8..128 runes) and the name (≤100). The form
-  // lets any length through and shows the server's answer.
-  it("sets no client-side length limits on name and password", () => {
+  // The browser checks the server's rules first (8..128 characters, name
+  // ≤100): a value the server refuses sends no request.
+  it.each([
+    ["ж".repeat(7), "Пароль должен быть не короче 8 символов"],
+    ["a".repeat(129), "Пароль слишком длинный: не больше 128 символов"],
+    ["🔐".repeat(7), "Пароль должен быть не короче 8 символов"], // 14 UTF-16 units, 7 characters
+  ])("password %j is refused before the request", async (pw, msg) => {
+    const fetch = mockFetch(json(200, {}));
     render(<AuthForm mode="register" />);
-    expect(password()).not.toHaveAttribute("maxlength");
-    expect(password()).not.toHaveAttribute("minlength");
-    expect(screen.getByLabelText("Имя")).not.toHaveAttribute("maxlength");
+    const u = user();
+    await u.type(email(), "a@b.ru");
+    await u.click(password());
+    await u.paste(pw);
+    await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+    expect(password()).toHaveAccessibleDescription(msg);
+    expect(password()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("Проверьте поля формы");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["8 Cyrillic", "ж".repeat(8)],
+    ["128 emoji", "🔐".repeat(128)],
+  ])("password of %s goes to the server", async (_, pw) => {
+    const fetch = mockFetch(json(200, {}));
+    render(<AuthForm mode="register" />);
+    const u = user();
+    await u.click(password());
+    await u.paste(pw);
+    await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  });
+
+  it("a name of 101 characters is refused before the request, 100 goes", async () => {
+    const fetch = mockFetch(json(200, {}));
+    render(<AuthForm mode="register" />);
+    const u = user();
+    await u.type(password(), "долгий-пароль");
+    await u.click(screen.getByLabelText("Имя"));
+    await u.paste("Я".repeat(101));
+    await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+    expect(screen.getByLabelText("Имя")).toHaveAccessibleDescription("Слишком длинное имя: не больше 100 символов");
+    expect(fetch).not.toHaveBeenCalled();
+    await u.type(screen.getByLabelText("Имя"), "{End}{Backspace}");
+    expect(screen.getByLabelText("Имя")).toHaveValue("Я".repeat(100));
+    await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("AuthForm: show password", () => {
+  it.each(["login", "register"] as const)("%s: the eye button shows and hides the text", async (mode) => {
+    render(<AuthForm mode={mode} />);
+    const toggle = screen.getByRole("button", { name: "Показать пароль" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user().type(password(), "секрет-123");
+    await user().click(toggle);
+    expect(password()).toHaveAttribute("type", "text");
+    expect(password()).toHaveValue("секрет-123");
+    expect(screen.getByRole("button", { name: "Скрыть пароль" })).toHaveAttribute("aria-pressed", "true");
+    await user().click(screen.getByRole("button", { name: "Скрыть пароль" }));
+    expect(password()).toHaveAttribute("type", "password");
+  });
+
+  it("the eye button does not submit the form", async () => {
+    const fetch = mockFetch(json(200, {}));
+    render(<AuthForm mode="login" />);
+    await user().click(screen.getByRole("button", { name: "Показать пароль" }));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("login does not check the length: an old short password still reaches the server", async () => {
+    const fetch = mockFetch(json(401, { error: "invalid_credentials", message: "Неверная почта или пароль" }));
+    render(<AuthForm mode="login" />);
+    await user().type(password(), "123");
+    await user().click(screen.getByRole("button", { name: "Войти" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 });

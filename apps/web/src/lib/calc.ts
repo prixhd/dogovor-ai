@@ -1,3 +1,5 @@
+import { parseRubles } from "./money";
+
 /** Art. 395 calculator: response of POST /calc/395 (amounts are "1234.56"). */
 export type CalcPeriod = { from: string; to: string; days: number; yearDays: number; rate: string; debt: string; interest: string };
 export type CalcResult = { periods: CalcPeriod[]; interest: string; debtEnd: string };
@@ -21,8 +23,8 @@ export function formatDate(v: string): string {
 
 /** Same rule as the server: digits, at most 2 decimals, spaces allowed, up to 10 bn ₽. */
 export function isRub(v: string): boolean {
-  const s = v.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
-  return /^\d{1,13}(\.\d{1,2})?$/.test(s) && Number(s) > 0 && Number(s) <= 10_000_000_000;
+  const n = parseRubles(v);
+  return n !== null && n > 0 && n <= 10_000_000_000;
 }
 
 /** The rate in effect on a day (ignores rates announced for later dates). */

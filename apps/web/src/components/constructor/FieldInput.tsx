@@ -43,7 +43,7 @@ export function FieldInput({ field: f, value, error, onChange, onBlur }: Props) 
           onChange={(e) => {
             const raw = e.target.value;
             const max = maxLen[f.type];
-            onChange(max ? raw.replace(/\D/g, "").slice(0, max) : f.type === "money" ? raw.replace(/[^\d.,\s]/g, "") : raw);
+            onChange(max ? raw.replace(/\D/g, "").slice(0, max) : f.type === "money" ? raw.replace(/[^\d., \u00a0\u202f]/g, "") : raw);
           }}
         />
       );

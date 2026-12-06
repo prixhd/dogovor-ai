@@ -19,13 +19,21 @@ async function countRequests(page: Page, method: string, path: string, fn: () =>
 test("sign-up: password 7 and 129 characters refused under the field, 8 Cyrillic accepted", async ({ page }) => {
   await page.goto("/register");
   const email = `e2e-qa-${Date.now()}@example.test`;
-  const password = page.getByLabel("Пароль");
-  await signUp(page, email, "ж".repeat(7));
-  await expect(password).toHaveAttribute("aria-invalid", "true");
+  const password = page.getByLabel(/^Пароль/);
+  const sent = await countRequests(page, "POST", "/api/auth/register", async () => {
+    await signUp(page, email, "ж".repeat(7));
+    await expect(password).toHaveAttribute("aria-invalid", "true");
+  });
+  expect(sent).toBe(0); // refused in the browser, before the request
   await expect(page.getByText("Пароль должен быть не короче 8 символов")).toBeVisible();
   await expect(page).toHaveURL(/\/register/);
   await signUp(page, email, "a".repeat(129));
   await expect(page.getByText("Пароль слишком длинный")).toBeVisible();
+  // The eye button shows the text and hides it again.
+  await page.getByRole("button", { name: "Показать пароль" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Скрыть пароль" }).click();
+  await expect(password).toHaveAttribute("type", "password");
   await signUp(page, email, "ж".repeat(8));
   await expect(page).toHaveURL(/\/account/);
 });
@@ -39,11 +47,11 @@ test("login: wrong password, then a double click on «Войти» sends one req
   const guest = await (await browser.newContext()).newPage();
   await guest.goto("/login");
   await guest.getByLabel("Почта").fill(email);
-  await guest.getByLabel("Пароль").fill("надёжный-пароль ");
+  await guest.getByLabel(/^Пароль/).fill("надёжный-пароль ");
   await guest.getByRole("button", { name: "Войти" }).click();
   await expect(guest.getByText("Неверная почта или пароль")).toBeVisible();
   await expect(guest).toHaveURL(/\/login/);
-  await guest.getByLabel("Пароль").fill("надёжный-пароль");
+  await guest.getByLabel(/^Пароль/).fill("надёжный-пароль");
   const sent = await countRequests(guest, "POST", "/api/auth/login", async () => {
     await guest.getByRole("button", { name: "Войти" }).dblclick();
     await expect(guest).toHaveURL(/\/account/);
@@ -112,4 +120,14 @@ test("calculator 395: a double click on «Рассчитать» sends one reque
   await page.getByLabel("Сумма долга, ₽").fill("10000000000,01");
   await page.getByRole("button", { name: "Рассчитать" }).click();
   await expect(page.getByText(/Укажите сумму долга от 0,01 до 10 000 000 000/)).toBeVisible();
+});
+
+test("state duty: «1e6» is not a claim price, «250 000» with no-break spaces is", async ({ page }) => {
+  await page.goto("/calculator?tab=duty");
+  const sum = page.getByTestId("duty-result");
+  const box = page.getByRole("tabpanel", { name: "Госпошлина" }).getByRole("textbox");
+  await box.fill("1e6");
+  await expect(sum).toContainText("Введите цену иска");
+  await box.fill("250\u00a0000");
+  await expect(sum).toContainText("8 500 ₽");
 });

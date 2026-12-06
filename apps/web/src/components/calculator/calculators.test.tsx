@@ -83,6 +83,7 @@ describe("Calculator (art. 395): the debt sum", () => {
     ["99999999999999", false],
     ["-100", false],
     ["1e5", false],
+    ["1\t000", false], // a tab is not a group separator (as on the server)
     ["abc", false],
     ["١٢٣", false], // Arabic-Indic digits
     ["<b>1</b>", false],
@@ -249,15 +250,22 @@ describe("DutyCalculator", () => {
     expect(resultBox()).toHaveTextContent("Введите цену иска");
   });
 
-  // Finding: the field reads the sum with Number(), so «1e6» and «0x10» are
-  // taken as 1 000 000 and 16. The 395 calculator refuses both.
-  it.each([
-    ["1e6", "15 000 ₽"],
-    ["0x10", "4 000 ₽"],
-  ])("Number() quirk: %j is counted (%s)", async (value, want) => {
+  // Was a finding: Number() took «1e6» and «0x10» as 1 000 000 and 16. Now
+  // the field reads sums like the 395 calculator and the server.
+  it.each(["1e6", "0x10", "1\t000", "Infinity", "+5"])("sum %j → asks for the claim price", async (value) => {
     render(<DutyCalculator />);
     await userEvent.clear(sum());
     await userEvent.type(sum(), value);
+    expect(resultBox()).toHaveTextContent("Введите цену иска");
+  });
+
+  it.each([
+    ["250\u00a0000", "8 500 ₽"],
+    ["250\u202f000", "8 500 ₽"],
+    ["100 000,50", "4 000 ₽"],
+  ])("sum %j with group separators → %s", (value, want) => {
+    render(<DutyCalculator />);
+    fireEvent.change(sum(), { target: { value } });
     expect(resultBox()).toHaveTextContent(want);
   });
 

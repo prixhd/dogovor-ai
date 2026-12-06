@@ -23,7 +23,7 @@ export const partySchema: Record<PartyKind, PartyField[]> = {
     { key: "name", label: "Полное наименование", placeholder: "Общество с ограниченной ответственностью «Ромашка»", wide: true },
     { key: "short_name", label: "Краткое наименование", placeholder: "ООО «Ромашка»" },
     { key: "inn", label: "ИНН", type: "inn" },
-    { key: "kpp", label: "КПП" },
+    { key: "kpp", label: "КПП", placeholder: "773601001" },
     { key: "ogrn", label: "ОГРН", type: "ogrn" },
     { key: "address", label: "Юридический адрес", wide: true },
     { key: "signer_name", label: "ФИО подписанта", placeholder: "Иванов Иван Иванович" },

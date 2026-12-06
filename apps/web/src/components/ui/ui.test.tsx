@@ -115,7 +115,7 @@ describe("Modal", () => {
     expect(dialog()).toHaveAttribute("open");
     expect(dialog()).toHaveAccessibleName("Карточка стороны");
     await userEvent.click(screen.getByRole("button", { name: "Закрыть", hidden: true }));
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(dialog()).not.toHaveAttribute("open");
   });
 
@@ -127,10 +127,29 @@ describe("Modal", () => {
     expect(onClose).not.toHaveBeenCalled();
     // A click on the <dialog> itself is a click on the backdrop.
     await userEvent.click(dialog());
-    // The click reports once, then the native close event reports again:
-    // every onClose in the app must be idempotent (all are setState(false)).
-    expect(onClose).toHaveBeenCalled();
+    // Was a finding: the click reported, then the native close event again.
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(dialog()).not.toHaveAttribute("open");
+  });
+
+  it("a parent closing it (open=false) reports once too", async () => {
+    function Parent({ onClose }: { onClose: () => void }) {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button onClick={() => setOpen(false)}>Готово</button>
+          <Modal open={open} onClose={onClose} title="Окно">
+            <p>Текст</p>
+          </Modal>
+        </>
+      );
+    }
+    const onClose = vi.fn();
+    render(<Parent onClose={onClose} />);
+    expect(dialog()).toHaveAttribute("open");
+    await userEvent.click(screen.getByRole("button", { name: "Готово", hidden: true }));
+    expect(dialog()).not.toHaveAttribute("open");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("Escape: the browser fires close on the dialog, and the modal reports it", async () => {

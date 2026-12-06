@@ -8,7 +8,7 @@ test("accounts: confirm the address, reset the password, delete the account", as
   // Registration needs the consent.
   await page.goto("/register");
   await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill(password);
+  await page.getByLabel(/^Пароль/).fill(password);
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
   await expect(page.getByText("Нужно согласие с условиями")).toBeVisible();
   await page.getByRole("checkbox", { name: /Принимаю/ }).check();
@@ -42,14 +42,14 @@ test("accounts: confirm the address, reset the password, delete the account", as
   await page.getByRole("button", { name: "Отправить ссылку" }).click();
   await expect(page.getByRole("heading", { name: "Проверьте почту" })).toBeVisible();
   await page.goto(`/reset?token=${await mailToken(email, /Сброс пароля/, started)}`);
-  await page.getByLabel("Новый пароль").fill("e2e-accounts-new-password");
+  await page.getByLabel(/^Новый пароль/).fill("e2e-accounts-new-password");
   await page.getByRole("button", { name: "Сохранить пароль" }).click();
   await expect(page.getByRole("heading", { name: "Пароль изменён" })).toBeVisible();
   await page.getByRole("link", { name: "Войти" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await hydrated(page);
   await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-accounts-new-password");
+  await page.getByLabel(/^Пароль/).fill("e2e-accounts-new-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page).toHaveURL(/\/account/);
 
@@ -57,12 +57,12 @@ test("accounts: confirm the address, reset the password, delete the account", as
   await page.goto("/account/settings");
   await page.getByRole("button", { name: "Удалить аккаунт" }).click();
   const dialog = page.getByRole("dialog", { name: "Удалить аккаунт навсегда?" });
-  await dialog.getByLabel("Пароль").fill("e2e-accounts-new-password");
+  await dialog.getByLabel(/^Пароль/).fill("e2e-accounts-new-password");
   await dialog.getByRole("button", { name: "Удалить навсегда" }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/login");
   await page.getByLabel("Почта").fill(email);
-  await page.getByLabel("Пароль").fill("e2e-accounts-new-password");
+  await page.getByLabel(/^Пароль/).fill("e2e-accounts-new-password");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page.getByText("Неверная почта или пароль")).toBeVisible();
 });
