@@ -134,7 +134,7 @@ func TestValidatePartyBoundaries(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req := c.req
-			errs := validateParty(&req)
+			errs := validateParty(&req, nil)
 			if len(errs) != len(c.errKeys) {
 				t.Fatalf("errors %v, want keys %v", errs, c.errKeys)
 			}
@@ -145,6 +145,78 @@ func TestValidatePartyBoundaries(t *testing.T) {
 			}
 			if _, ok := req.Data["is_admin"]; ok {
 				t.Fatal("a key outside the whitelist was kept")
+			}
+		})
+	}
+}
+
+// A foreign identity document is free text; the RF passport rule applies only
+// while the «foreign document» flag is off. The flag keeps only "true".
+func TestValidatePartyForeignDocument(t *testing.T) {
+	cases := []struct {
+		name    string
+		data    map[string]string
+		errKeys []string
+		flag    string
+	}{
+		{"foreign passport with the flag", map[string]string{"name": "John Smith", "passport": "AB 1234567, выдан 01.02.2020", "passport_foreign": "true"}, nil, "true"},
+		{"foreign passport without the flag", map[string]string{"name": "John Smith", "passport": "AB 1234567"}, []string{"passport"}, ""},
+		{"flag other than true is dropped", map[string]string{"name": "John Smith", "passport": "AB 1234567", "passport_foreign": "yes"}, []string{"passport"}, ""},
+		{"flag still limits length", map[string]string{"name": "John Smith", "passport": strings.Repeat("Ж", 501), "passport_foreign": "true"}, []string{"passport"}, "true"},
+		{"flag on an org is dropped", map[string]string{"name": "ООО", "passport_foreign": "true"}, nil, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			kind := "person"
+			if c.data["name"] == "ООО" {
+				kind = "org"
+			}
+			req := partyReq{Kind: kind, Data: c.data}
+			errs := validateParty(&req, nil)
+			if len(errs) != len(c.errKeys) || (len(c.errKeys) == 1 && errs[c.errKeys[0]] == "") {
+				t.Fatalf("errors %v, want keys %v", errs, c.errKeys)
+			}
+			if len(errs) == 0 && req.Data["passport_foreign"] != c.flag {
+				t.Fatalf("flag = %q, want %q", req.Data["passport_foreign"], c.flag)
+			}
+		})
+	}
+}
+
+// Cards saved before the KPP, passport and birth date rules keep their old
+// values: a value equal to the stored one is not checked again; a changed or
+// new one is. Switching the foreign flag off re-checks the passport.
+func TestValidatePartyUnchangedLegacyValues(t *testing.T) {
+	prevPerson := map[string]string{"name": "Иван", "passport": "45 10 12345", "birth_date": "01.02.1990"}
+	prevOrg := map[string]string{"name": "ООО", "kpp": "7736-01-001"}
+	cases := []struct {
+		name    string
+		kind    string
+		data    map[string]string
+		prev    map[string]string
+		errKeys []string
+	}{
+		{"person unchanged, other field edited", "person", map[string]string{"name": "Иван Петров", "passport": "45 10 12345", "birth_date": "01.02.1990"}, prevPerson, nil},
+		{"surrounding spaces do not count as a change", "person", map[string]string{"name": "Иван", "passport": " 45 10 12345 ", "birth_date": "01.02.1990"}, prevPerson, nil},
+		{"passport changed to another invalid", "person", map[string]string{"name": "Иван", "passport": "45 10 1234", "birth_date": "01.02.1990"}, prevPerson, []string{"passport"}},
+		{"birth date changed to another invalid", "person", map[string]string{"name": "Иван", "passport": "45 10 12345", "birth_date": "02.02.1990"}, prevPerson, []string{"birth_date"}},
+		{"org kpp unchanged", "org", map[string]string{"name": "ООО «Новое»", "kpp": "7736-01-001"}, prevOrg, nil},
+		{"org kpp changed", "org", map[string]string{"name": "ООО", "kpp": "7736-01-00"}, prevOrg, []string{"kpp"}},
+		{"new card checks everything", "person", map[string]string{"name": "Иван", "passport": "45 10 12345"}, nil, []string{"passport"}},
+		{"foreign flag switched off re-checks", "person", map[string]string{"name": "John", "passport": "AB 1234567"}, map[string]string{"name": "John", "passport": "AB 1234567", "passport_foreign": "true"}, []string{"passport"}},
+		{"INN is always checked", "person", map[string]string{"name": "Иван", "inn": "123"}, map[string]string{"name": "Иван", "inn": "123"}, []string{"inn"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := partyReq{Kind: c.kind, Data: c.data}
+			errs := validateParty(&req, c.prev)
+			if len(errs) != len(c.errKeys) {
+				t.Fatalf("errors %v, want keys %v", errs, c.errKeys)
+			}
+			for _, k := range c.errKeys {
+				if errs[k] == "" {
+					t.Fatalf("errors %v, want key %q", errs, k)
+				}
 			}
 		})
 	}

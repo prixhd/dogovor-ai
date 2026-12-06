@@ -22,7 +22,7 @@ describe("PartyForm: kind", () => {
     expect(person).toHaveAttribute("aria-checked", "true");
     expect(org).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByLabelText("КПП")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Паспорт: серия и номер")).toHaveAccessibleDescription("Не передаётся ИИ");
+    expect(screen.getByLabelText("Паспорт РФ: серия и номер")).toHaveAccessibleDescription("Не передаётся ИИ");
     await userEvent.click(ip);
     expect(screen.getByLabelText("ОГРНИП")).toBeInTheDocument();
   });
@@ -84,6 +84,45 @@ describe("PartyForm: text fields", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(sentBody(fetch)).toMatchObject({ kind: "org", title: "", data: { name: "ООО «Ёлка 🎄» <b>x</b>" } });
     expect(document.querySelector("b")).toBeNull();
+  });
+});
+
+describe("PartyForm: foreign document", () => {
+  it("the checkbox swaps the RF passport field for a free-text document and sends the flag", async () => {
+    const fetch = mockFetch(json(201, saved));
+    form({ allowedKinds: ["person"] });
+    const flag = screen.getByRole("checkbox", { name: "Иностранный документ" });
+    expect(flag).not.toBeChecked();
+    expect(screen.queryByLabelText("Документ, удостоверяющий личность")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("ФИО"), "John Smith");
+    await userEvent.type(screen.getByLabelText("Паспорт РФ: серия и номер"), "AB 1234567");
+    await userEvent.click(flag);
+    // Same value, new label: the text typed so far is kept.
+    const doc = screen.getByLabelText("Документ, удостоверяющий личность");
+    expect(doc).toHaveValue("AB 1234567");
+    expect(doc).toHaveAccessibleDescription("Не передаётся ИИ");
+    expect(doc).toHaveAttribute("maxLength", "500");
+    await userEvent.click(screen.getByRole("button", { name: "Создать карточку" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(sentBody(fetch)).toMatchObject({ kind: "person", data: { passport: "AB 1234567", passport_foreign: "true" } });
+  });
+
+  it("unchecking drops the flag from the request", async () => {
+    const fetch = mockFetch(json(200, saved));
+    const initial = { id: "p2", kind: "person" as const, title: "John", data: { name: "John", passport: "AB 1", passport_foreign: "true" }, createdAt: "", updatedAt: "" };
+    form({ initial });
+    const flag = screen.getByRole("checkbox", { name: "Иностранный документ" });
+    expect(flag).toBeChecked();
+    await userEvent.click(flag);
+    expect(screen.getByLabelText("Паспорт РФ: серия и номер")).toHaveValue("AB 1");
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect((sentBody(fetch) as { data: Record<string, string> }).data).not.toHaveProperty("passport_foreign");
+  });
+
+  it("organizations have no such checkbox", () => {
+    form({ allowedKinds: ["org"] });
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 });
 

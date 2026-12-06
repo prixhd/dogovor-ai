@@ -131,3 +131,23 @@ test("state duty: «1e6» is not a claim price, «250 000» with no-break spaces
   await box.fill("250\u00a0000");
   await expect(sum).toContainText("8 500 ₽");
 });
+
+test("person card: a foreign passport is refused as an RF passport, saved as a foreign document", async ({ page }) => {
+  await page.goto("/register");
+  await signUp(page, `e2e-qa-foreign-${Date.now()}@example.test`, "надёжный-пароль");
+  await expect(page).toHaveURL(/\/account/);
+  await page.goto("/account/cards");
+  await page.getByRole("button", { name: "Новая карточка" }).click();
+  const dialog = page.getByRole("dialog", { name: "Новая карточка" });
+  await dialog.getByRole("radio", { name: "Физическое лицо" }).click();
+  await dialog.getByLabel("ФИО").fill("John Smith");
+  await dialog.getByLabel("Паспорт РФ: серия и номер").fill("AB 1234567");
+  await dialog.getByRole("button", { name: "Создать карточку" }).click();
+  // The server's error lands under the field.
+  await expect(dialog.getByLabel("Паспорт РФ: серия и номер")).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByRole("checkbox", { name: "Иностранный документ" }).check();
+  await expect(dialog.getByLabel("Документ, удостоверяющий личность")).toHaveValue("AB 1234567");
+  await dialog.getByRole("button", { name: "Создать карточку" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("John Smith")).toBeVisible();
+});

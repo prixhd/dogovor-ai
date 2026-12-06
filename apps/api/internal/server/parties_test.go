@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,39 @@ func TestPartiesCRUDAndValidation(t *testing.T) {
 	}
 	if r := alice.do("DELETE", "/parties/"+id, nil); r.Code != 204 {
 		t.Fatalf("delete: %d", r.Code)
+	}
+}
+
+// A card saved before the passport rule existed: editing its other fields
+// keeps working; changing the passport to another invalid value is refused.
+func TestUpdatePartyKeepsUnchangedLegacyPassport(t *testing.T) {
+	ts, srv := newTestServer(t)
+	c := newClient(t, ts)
+	email := c.register()
+	u, err := srv.Store.UserByEmail(context.Background(), email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{"name": "Иван", "passport": "45 10 12345"}
+	p, err := srv.Store.CreateParty(context.Background(), u.ID, "person", "Иван", old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/parties/" + p.ID.String()
+	if r := c.do("PUT", path, map[string]any{"kind": "person", "data": map[string]string{"name": "Иван Петров", "passport": "45 10 12345"}}); r.Code != 200 {
+		t.Fatalf("unchanged legacy passport: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("PUT", path, map[string]any{"kind": "person", "data": map[string]string{"name": "Иван", "passport": "45 10 1234"}}); r.Code != 422 || !strings.Contains(r.Body, "passport") {
+		t.Fatalf("changed invalid passport: %d %s", r.Code, r.Body)
+	}
+	if r := c.do("PUT", path, map[string]any{"kind": "person", "data": map[string]string{"name": "John", "passport": "AB 1234567", "passport_foreign": "true"}}); r.Code != 200 || !strings.Contains(r.Body, `"passport_foreign":"true"`) {
+		t.Fatalf("foreign document: %d %s", r.Code, r.Body)
+	}
+	// Another user's id still reads as missing, before any validation.
+	other := newClient(t, ts)
+	other.register()
+	if r := other.do("PUT", path, map[string]any{"kind": "person", "data": map[string]string{"name": "x", "passport": "1"}}); r.Code != 404 {
+		t.Fatalf("other user: %d", r.Code)
 	}
 }
 

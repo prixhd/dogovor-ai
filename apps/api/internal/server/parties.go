@@ -17,7 +17,7 @@ import (
 var partyKeys = map[string][]string{
 	"org":    {"name", "short_name", "inn", "kpp", "ogrn", "address", "signer_name", "signer_position", "signer_basis", "bank", "bik", "account", "corr_account", "phone", "email"},
 	"ip":     {"name", "inn", "ogrn", "address", "bank", "bik", "account", "corr_account", "phone", "email"},
-	"person": {"name", "birth_date", "passport", "passport_issued", "address", "inn", "phone", "email"},
+	"person": {"name", "birth_date", "passport", "passport_foreign", "passport_issued", "address", "inn", "phone", "email"},
 }
 
 type partyReq struct {
@@ -26,8 +26,14 @@ type partyReq struct {
 	Data  map[string]string `json:"data"`
 }
 
-// validateParty cleans card data and returns field errors (Russian).
-func validateParty(req *partyReq) map[string]string {
+// recheckKeys are fields whose rules came after cards were already saved:
+// a value equal to the stored one is not checked again, so an old card can
+// still be edited; a new or changed value is.
+var recheckKeys = map[string]bool{"kpp": true, "passport": true, "birth_date": true}
+
+// validateParty cleans card data and returns field errors (Russian). prev is
+// the stored card data on update, nil on create.
+func validateParty(req *partyReq, prev map[string]string) map[string]string {
 	errs := map[string]string{}
 	keys, ok := partyKeys[req.Kind]
 	if !ok {
@@ -46,6 +52,10 @@ func validateParty(req *partyReq) map[string]string {
 		}
 		clean[k] = v
 	}
+	// The «foreign document» flag: only "true" is kept.
+	if clean["passport_foreign"] != "true" {
+		delete(clean, "passport_foreign")
+	}
 	req.Data = clean
 	req.Title = strings.TrimSpace(req.Title)
 	if req.Title == "" {
@@ -60,8 +70,15 @@ func validateParty(req *partyReq) map[string]string {
 	if utf8.RuneCountInString(req.Title) > 200 {
 		errs["title"] = "Слишком длинное название"
 	}
+	unchanged := func(key string) bool {
+		if prev == nil || !recheckKeys[key] || prev[key] != clean[key] {
+			return false
+		}
+		// Switching the foreign flag changes the passport rule.
+		return key != "passport" || prev["passport_foreign"] == clean["passport_foreign"]
+	}
 	check := func(key string, fn func(string) error) {
-		if v, ok := clean[key]; ok {
+		if v, ok := clean[key]; ok && !unchanged(key) {
 			if err := fn(v); err != nil {
 				errs[key] = capitalize(err.Error())
 			}
@@ -73,7 +90,9 @@ func validateParty(req *partyReq) map[string]string {
 	check("email", validate.Email)
 	check("phone", validate.Phone)
 	check("kpp", validate.KPP)
-	check("passport", validate.Passport)
+	if clean["passport_foreign"] != "true" {
+		check("passport", validate.Passport)
+	}
 	check("birth_date", func(v string) error { return validate.BirthDate(v, time.Now()) })
 	if inn, ok := clean["inn"]; ok && errs["inn"] == "" {
 		if req.Kind == "org" && len(inn) != 10 {
@@ -100,13 +119,13 @@ func (s *Server) partyID(w http.ResponseWriter, r *http.Request) (uuid.UUID, boo
 	return id, true
 }
 
-func (s *Server) decodeParty(w http.ResponseWriter, r *http.Request) (*partyReq, bool) {
+func (s *Server) decodeParty(w http.ResponseWriter, r *http.Request, prev map[string]string) (*partyReq, bool) {
 	var req partyReq
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return nil, false
 	}
-	if errs := validateParty(&req); len(errs) > 0 {
+	if errs := validateParty(&req, prev); len(errs) > 0 {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте реквизиты", "fields": errs})
 		return nil, false
 	}
@@ -124,7 +143,7 @@ func (s *Server) listParties(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createParty(w http.ResponseWriter, r *http.Request) {
-	req, ok := s.decodeParty(w, r)
+	req, ok := s.decodeParty(w, r, nil)
 	if !ok {
 		return
 	}
@@ -141,11 +160,18 @@ func (s *Server) updateParty(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	req, ok := s.decodeParty(w, r)
+	owner := sessionFrom(r).User.ID
+	// The stored card first: someone else's id reads as missing before any
+	// validation, and unchanged legacy values are not re-checked.
+	old, err := s.Store.GetParty(r.Context(), owner, id)
+	if s.storeErr(w, err, "Карточка не найдена") {
+		return
+	}
+	req, ok := s.decodeParty(w, r, old.Data)
 	if !ok {
 		return
 	}
-	p, err := s.Store.UpdateParty(r.Context(), sessionFrom(r).User.ID, id, req.Kind, req.Title, req.Data)
+	p, err := s.Store.UpdateParty(r.Context(), owner, id, req.Kind, req.Title, req.Data)
 	if s.storeErr(w, err, "Карточка не найдена") {
 		return
 	}

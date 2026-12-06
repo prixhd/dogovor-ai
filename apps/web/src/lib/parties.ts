@@ -3,7 +3,19 @@
 export type PartyKind = "org" | "ip" | "person";
 export type Party = { id: string; kind: PartyKind; title: string; data: Record<string, string>; createdAt: string; updatedAt: string };
 
-type PartyField = { key: string; label: string; placeholder?: string; type?: "inn" | "ogrn" | "bik" | "account" | "phone" | "email" | "date"; sensitive?: boolean; wide?: boolean };
+type PartyField = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  type?: "inn" | "ogrn" | "bik" | "account" | "phone" | "email" | "date";
+  sensitive?: boolean;
+  wide?: boolean;
+  /** Label and placeholder while the «foreign document» flag is on. */
+  foreign?: { label: string; placeholder: string };
+};
+
+/** Card key of the «foreign document» flag: "true" or absent. */
+export const FOREIGN_FLAG = "passport_foreign";
 
 export const kindLabels: Record<PartyKind, string> = { org: "Организация", ip: "ИП", person: "Физическое лицо" };
 
@@ -44,7 +56,13 @@ export const partySchema: Record<PartyKind, PartyField[]> = {
     { key: "name", label: "ФИО", placeholder: "Петров Пётр Петрович", wide: true },
     { key: "birth_date", label: "Дата рождения", type: "date" },
     { key: "inn", label: "ИНН (если есть)", type: "inn" },
-    { key: "passport", label: "Паспорт: серия и номер", placeholder: "4510 123456", sensitive: true },
+    {
+      key: "passport",
+      label: "Паспорт РФ: серия и номер",
+      placeholder: "4510 123456",
+      sensitive: true,
+      foreign: { label: "Документ, удостоверяющий личность", placeholder: "гражданина Республики Казахстан N12345678" },
+    },
     { key: "passport_issued", label: "Кем и когда выдан", sensitive: true, wide: true },
     { key: "address", label: "Адрес регистрации", wide: true, sensitive: true },
     ...contacts,
