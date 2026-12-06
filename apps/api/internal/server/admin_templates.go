@@ -82,9 +82,15 @@ func lineContaining(src, needle string) int {
 	return 0
 }
 
+// articleWord: «ст», «ст.» (the full stop is trimmed) or a form of «статья».
+func articleWord(w string) bool {
+	w = strings.ToLower(w)
+	return w == "ст" || strings.HasPrefix(w, "стать")
+}
+
 func citesInOrder(words, want []string) bool {
 	for i := 1; i < len(words); i++ {
-		if words[i] != want[0] || !strings.HasPrefix(strings.ToLower(words[i-1]), "ст") {
+		if words[i] != want[0] || !articleWord(words[i-1]) {
 			continue
 		}
 		rest := want[1:]

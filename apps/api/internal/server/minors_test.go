@@ -163,6 +163,9 @@ func TestLineContainingLongCitation(t *testing.T) {
 	if got := lineContaining(src, "9 152-ФЗ"); got != 2 {
 		t.Fatalf("point 9 of article 6 matched: line %d, want 2", got)
 	}
+	if got := lineContaining("a: стоимость 9 по закону № 152-ФЗ\nb: ст 9 закона № 152-ФЗ\n", "9 152-ФЗ"); got != 2 {
+		t.Fatalf("«стоимость 9» taken for an article: line %d, want 2", got)
+	}
 	if got := lineContaining("a: закон № 152-ФЗ, статья 9\n", "9 152-ФЗ"); got != 0 {
 		t.Fatalf("the law before the article matched: line %d", got)
 	}

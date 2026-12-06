@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -44,15 +45,14 @@ func run(log *slog.Logger) error {
 	go srv.RunRequisitesCheck(ctx)
 	mailDone := make(chan struct{})
 	go func() { srv.RunMail(ctx); close(mailDone) }()
-	httpSrv := newHTTPServer(cfg.Addr, srv.Router())
+	base, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
+	httpSrv := newHTTPServer(cfg.Addr, srv.Router(), base)
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)
 		<-ctx.Done()
-		srv.Stopping()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		_ = httpSrv.Shutdown(shutdownCtx)
+		shutdown(httpSrv, srv.Stopping, cancelBase, 12*time.Second, 15*time.Second)
 	}()
 	log.Info("api listening", "addr", cfg.Addr, "llm", cfg.LLMProvider)
 	if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
@@ -76,11 +76,28 @@ func run(log *slog.Logger) error {
 // answers, contract checks and drafting run for up to a few minutes. No
 // WriteTimeout for the same reason. Body sizes are limited per handler and by
 // Caddy in front.
-func newHTTPServer(addr string, h http.Handler) *http.Server {
+// Request contexts derive from base, so shutdown can cut them.
+func newHTTPServer(addr string, h http.Handler, base context.Context) *http.Server {
 	return &http.Server{
 		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return base },
 	}
+}
+
+// shutdown stops taking requests and waits for running ones up to total.
+// Shutdown itself does not cancel them: requests still running cutAfter the
+// signal get their context cancelled (cancelBase), so they answer (the
+// handler's 503 «Сервер перезапускается») while the database pool is open,
+// rather than failing on a closed pool after the deadline. stopping marks
+// the server first, so a cut request is told apart from a client leaving.
+func shutdown(s *http.Server, stopping func(), cancelBase context.CancelFunc, cutAfter, total time.Duration) {
+	stopping()
+	cut := time.AfterFunc(cutAfter, cancelBase)
+	defer cut.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), total)
+	defer cancel()
+	_ = s.Shutdown(ctx)
 }
