@@ -119,10 +119,11 @@ func (s *Store) SaveRequisitesCheck(ctx context.Context, st RequisitesState) err
 
 // ConfirmRequisites takes what the check read from the court at seenAt as
 // ours: the slip works again. seenAt is the read the admin saw; if a newer
-// read has come since, nothing changes and ErrRequisitesStale is returned.
+// read has come since, or the status moved on from «mismatch» (confirmed,
+// or the check broke), nothing changes and ErrRequisitesStale is returned.
 func (s *Store) ConfirmRequisites(ctx context.Context, court string, actor uuid.UUID, seenAt time.Time) (RequisitesState, error) {
 	st, err := scanRequisites(s.DB.QueryRow(ctx, `UPDATE duty_requisites SET ours = seen, status = 'ok', fail_count = 0, matched_at = seen_at, confirmed_by = $2, confirmed_at = now()
-		WHERE court = $1 AND seen IS NOT NULL AND seen_at = $3 RETURNING `+requisitesCols, court, actor, seenAt))
+		WHERE court = $1 AND status = 'mismatch' AND seen IS NOT NULL AND seen_at = $3 RETURNING `+requisitesCols, court, actor, seenAt))
 	if errors.Is(err, ErrNotFound) {
 		cur, err := s.GetRequisites(ctx, court)
 		if err != nil {

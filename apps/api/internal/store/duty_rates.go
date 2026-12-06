@@ -96,7 +96,9 @@ func (s *Store) ConfirmDutyRates(ctx context.Context, actor uuid.UUID, seenAt ti
 	if cur.Seen == nil {
 		return cur, ErrNothingSeen
 	}
-	if cur.SeenAt == nil || !cur.SeenAt.Equal(seenAt) {
+	// Only a change is confirmed: a click after a confirm or after the
+	// check broke comes from a page that no longer shows the state.
+	if cur.Status != RequisitesMismatch || cur.SeenAt == nil || !cur.SeenAt.Equal(seenAt) {
 		return cur, ErrRatesStale
 	}
 	st, err := scanDutyRates(tx.QueryRow(ctx, `UPDATE duty_rates SET ours = $1, status = 'ok', fail_count = 0, matched_at = seen_at, confirmed_by = $2, confirmed_at = now()

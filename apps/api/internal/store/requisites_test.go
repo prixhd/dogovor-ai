@@ -171,3 +171,39 @@ func TestConfirmRequisitesByTheReadTime(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// Confirming is for a change: once the status moved on (confirmed, or the
+// check broke since), a click from a page opened earlier is stale, and the
+// slip is not turned back on by it.
+func TestConfirmRequisitesOnlyFromAChange(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreRequisites(t, s, "mo")
+	admin := newUser(t, s)
+	st, _ := s.GetRequisites(ctx, "mo")
+	seen := st.Ours
+	seen.OKTMO = "1"
+	read := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	st.Seen, st.Status, st.CheckedAt, st.SeenAt = &seen, RequisitesMismatch, &read, &read
+	if err := s.SaveRequisitesCheck(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, read); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, read); !errors.Is(err, ErrRequisitesStale) {
+		t.Fatalf("a second click: %v", err)
+	}
+	cur, _ := s.GetRequisites(ctx, "mo")
+	failed := read.Add(72 * time.Hour)
+	cur.Status, cur.FailCount, cur.CheckedAt = RequisitesCheckFailed, 3, &failed
+	if err := s.SaveRequisitesCheck(ctx, cur); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmRequisites(ctx, "mo", admin.ID, read); !errors.Is(err, ErrRequisitesStale) {
+		t.Fatalf("a click after the check broke: %v", err)
+	}
+	if got, _ := s.GetRequisites(ctx, "mo"); got.Status != RequisitesCheckFailed || got.FailCount != 3 {
+		t.Fatalf("the broken check was cleared: %+v", got)
+	}
+}

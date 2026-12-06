@@ -124,3 +124,34 @@ func TestConfirmDutyRatesByTheReadTime(t *testing.T) {
 		t.Fatalf("matched at %v, want the read's %v", got.MatchedAt, read)
 	}
 }
+
+// As with the requisites: only a change is confirmed.
+func TestConfirmDutyRatesOnlyFromAChange(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	restoreDutyRates(t, s)
+	admin := newUser(t, s)
+	cur, _ := s.GetDutyRates(ctx)
+	seen := courtSeed()
+	read := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	next := cur
+	next.Seen, next.Status, next.SeenAt, next.CheckedAt = &seen, RequisitesMismatch, &read, &read
+	if err := s.SaveDutyRatesCheck(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmDutyRates(ctx, admin.ID, read); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmDutyRates(ctx, admin.ID, read); !errors.Is(err, ErrRatesStale) {
+		t.Fatalf("a second click: %v", err)
+	}
+	after, _ := s.GetDutyRates(ctx)
+	failed := read.Add(72 * time.Hour)
+	after.Status, after.FailCount, after.CheckedAt = RequisitesCheckFailed, 3, &failed
+	if err := s.SaveDutyRatesCheck(ctx, after); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmDutyRates(ctx, admin.ID, read); !errors.Is(err, ErrRatesStale) {
+		t.Fatalf("a click after the check broke: %v", err)
+	}
+}
