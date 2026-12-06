@@ -168,9 +168,9 @@ func TestTelegramThreadRetries(t *testing.T) {
 func telegramScale(t *testing.T, timeout time.Duration) {
 	t.Helper()
 	quickRetries(t)
-	oldSec, oldTimeout := telegramSecond, telegramTimeout
+	oldUnit, oldTimeout := telegramSecond, telegramTimeout
 	telegramSecond, telegramTimeout = time.Millisecond, timeout
-	t.Cleanup(func() { telegramSecond, telegramTimeout = oldSec, oldTimeout })
+	t.Cleanup(func() { telegramSecond, telegramTimeout = oldUnit, oldTimeout })
 }
 
 // A 429 names how long to wait (parameters.retry_after): the next try

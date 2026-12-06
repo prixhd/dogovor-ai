@@ -539,7 +539,7 @@ func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retr
 					// A timeout may come after Telegram delivered: a retry could
 					// post the notice twice.
 					var ne net.Error
-					retry = !(errors.As(err, &ne) && ne.Timeout())
+					retry = !errors.As(err, &ne) || !ne.Timeout()
 					if log != nil {
 						log.Warn("telegram notice not sent: request failed", "try", try+1, "timeout", !retry)
 					}
