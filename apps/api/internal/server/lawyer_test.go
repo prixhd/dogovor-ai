@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -315,5 +316,64 @@ func TestLawyerCreateInvisibleMessageIsNone(t *testing.T) {
 	r := c.do("POST", "/lawyer/requests", body)
 	if r.Code != 201 {
 		t.Fatalf("%d %s", r.Code, r.Body)
+	}
+}
+
+// Several sends of one document at once (double click, two tabs): one
+// request is made, the others get its id (409), and the daily limit is
+// spent once — the losers' units come back (23505 in the store).
+func TestLawyerCreateRaceSpendsOnce(t *testing.T) {
+	_, s, _, ts := lawyerServerTS(t)
+	c := newClient(t, ts)
+	email := c.register()
+	var doc struct {
+		Document struct {
+			ID string `json:"id"`
+		} `json:"document"`
+	}
+	c.do("POST", "/documents", map[string]any{"templateSlug": lawyerSlug}).JSON(t, &doc)
+	body := map[string]any{"templateSlug": lawyerSlug, "documentId": doc.Document.ID, "partial": true}
+	// Up to the daily limit (3): every send takes a unit before the store
+	// sees the duplicate, so more at once would get 429 until the units
+	// come back.
+	const n = lawyerRequestsPerDay
+	codes := make([]int, n)
+	ids := make([]string, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := c.do("POST", "/lawyer/requests", body)
+			var out lawyerCreated
+			_ = json.Unmarshal([]byte(r.Body), &out)
+			codes[i], ids[i] = r.Code, out.Request.ID+out.ID
+		}()
+	}
+	wg.Wait()
+	created := 0
+	for i := range n {
+		switch codes[i] {
+		case 201:
+			created++
+		case 409:
+		default:
+			t.Fatalf("send %d: %d", i, codes[i])
+		}
+		if ids[i] != ids[0] || ids[i] == "" {
+			t.Fatalf("ids differ: %v", ids)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("created %d requests: %v", created, codes)
+	}
+	u, err := s.Store.UserByEmail(context.Background(), email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spent int
+	_ = s.DB.QueryRow(context.Background(), `SELECT COALESCE(sum(count), 0) FROM usage_counters WHERE subject = $1 AND kind = 'lawyer-request'`, u.ID.String()).Scan(&spent)
+	if spent != 1 {
+		t.Fatalf("daily limit spent %d times", spent)
 	}
 }

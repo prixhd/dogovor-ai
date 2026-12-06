@@ -3,14 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/types"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/tools/go/packages"
 
 	"github.com/dogovor-ai/api/internal/store"
 )
@@ -77,22 +79,47 @@ func TestDeniedLimiterAnswers429(t *testing.T) {
 
 // No handler goes around the Limiter to the database.
 func TestNoDirectStoreHit(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	if hits := directStoreHits(t, "."); len(hits) > 0 {
+		t.Errorf("Store.Hit used directly (use s.limiter().Hit): %v", hits)
 	}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(b), "Store.Hit(") {
-			t.Errorf("%s calls Store.Hit directly; use s.limiter().Hit", f)
-		}
+	// The check sees a call through another variable and a method value.
+	if hits := directStoreHits(t, "./testdata/hitbypass"); len(hits) != 2 {
+		t.Errorf("bypass not caught: %v", hits)
 	}
+}
+
+// directStoreHits lists the places in the package's non-test files that
+// use (*store.Store).Hit, found by type, not by text.
+func directStoreHits(t *testing.T, dir string) []string {
+	t.Helper()
+	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo, Dir: dir}
+	pkgs, err := packages.Load(cfg, ".")
+	if err != nil || len(pkgs) != 1 || len(pkgs[0].Errors) > 0 {
+		t.Fatalf("load %s: %v %v", dir, err, pkgs)
+	}
+	p := pkgs[0]
+	var hits []string
+	for _, f := range p.Syntax {
+		ast.Inspect(f, func(n ast.Node) bool {
+			se, ok := n.(*ast.SelectorExpr)
+			if !ok || se.Sel.Name != "Hit" {
+				return true
+			}
+			sel := p.TypesInfo.Selections[se]
+			if sel == nil {
+				return true
+			}
+			recv := sel.Recv()
+			if ptr, ok := recv.(*types.Pointer); ok {
+				recv = ptr.Elem()
+			}
+			if named, ok := recv.(*types.Named); ok && named.Obj().Name() == "Store" && named.Obj().Pkg().Path() == "github.com/dogovor-ai/api/internal/store" {
+				hits = append(hits, p.Fset.Position(se.Pos()).String())
+			}
+			return true
+		})
+	}
+	return hits
 }
 
 // A server built without Limits (tests, tools) limits through Postgres.

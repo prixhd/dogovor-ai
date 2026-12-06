@@ -100,6 +100,27 @@ func TestTelegramThreadSendsThreadAndReportsFailure(t *testing.T) {
 	}
 }
 
+// Telegram out of reach (connection refused): the help request's notice is
+// not retried, and onFail (the staff email) runs once.
+func TestTelegramThreadNetworkError(t *testing.T) {
+	quickRetries(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	base := srv.URL
+	srv.Close() // nothing listens there now
+	failed := make(chan struct{}, 2)
+	TelegramThread("1:T", "-100", "7", base, nil)("x", func() { failed <- struct{}{} })
+	select {
+	case <-failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("onFail not called")
+	}
+	select {
+	case <-failed:
+		t.Fatal("onFail called twice")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 // quickRetries makes the pauses between Telegram attempts short for a test.
 func quickRetries(t *testing.T) {
 	t.Helper()

@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
@@ -23,10 +26,34 @@ func supportServer(t *testing.T) (*httptest.Server, *Server, *notes) {
 	return ts, s, n
 }
 
-func countGuestRows(t *testing.T, s *Server) int {
+// guestRequestsFrom counts support requests from one guest address. The
+// address is encrypted, so each guest request is read; counting all guest
+// rows would flicker while other tests write to the same database.
+func guestRequestsFrom(t *testing.T, s *Server, email string) int {
 	t.Helper()
+	ctx := context.Background()
+	list, err := s.Store.AdminListLawyerRequests(ctx, "", store.TopicSupport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, x := range list {
+		if full, _, err := s.Store.AdminGetLawyerRequest(ctx, x.ID); err == nil && full.GuestEmail == email {
+			n++
+		}
+	}
+	return n
+}
+
+// guestDailyCount is today's request counter of a guest address.
+func guestDailyCount(t *testing.T, s *Server, email string) int {
+	t.Helper()
+	sum := sha256.Sum256([]byte(email))
 	var n int
-	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM lawyer_requests WHERE user_id IS NULL`).Scan(&n)
+	err := s.DB.QueryRow(context.Background(), `SELECT COALESCE(sum(count), 0) FROM usage_counters WHERE subject = $1`, "support-email:"+hex.EncodeToString(sum[:])).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return n
 }
 
@@ -74,31 +101,47 @@ func TestSupportGuestRequest(t *testing.T) {
 
 func TestSupportGuestCannotAskLawyer(t *testing.T) {
 	ts, s, n := supportServer(t)
-	before := countGuestRows(t, s)
+	email := uniq("nolawyer")
 	guest := newClient(t, ts)
-	if r := guest.do("POST", "/support/requests", map[string]any{"topic": "lawyer", "category": "draft", "message": "нужен договор поставки", "email": "a@b.test"}); r.Code != 401 {
+	if r := guest.do("POST", "/support/requests", map[string]any{"topic": "lawyer", "category": "draft", "message": "нужен договор поставки", "email": email}); r.Code != 401 {
 		t.Fatalf("lawyer: %d %s", r.Code, r.Body)
 	}
-	body := guestBody("a@b.test")
+	body := guestBody(email)
 	body["documentId"] = "01a24668-3628-7a60-9acb-93858c0df535"
 	if r := guest.do("POST", "/support/requests", body); r.Code != 400 {
 		t.Fatalf("document: %d %s", r.Code, r.Body)
 	}
-	if countGuestRows(t, s) != before || len(n.all()) != 0 {
+	if guestRequestsFrom(t, s, email) != 0 || len(n.all()) != 0 {
 		t.Fatal("stored or notified")
 	}
 }
 
+// The trap field: the answer looks like success, nothing is stored or
+// notified, and the guest's daily limit is not spent.
 func TestSupportHoneypot(t *testing.T) {
 	ts, s, n := supportServer(t)
-	before := countGuestRows(t, s)
-	body := guestBody(uniq("bot"))
+	email := uniq("bot")
+	body := guestBody(email)
 	body["website"] = "x"
 	if r := newClient(t, ts).do("POST", "/support/requests", body); r.Code != 201 || !strings.Contains(r.Body, `"sent":true`) {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
-	if countGuestRows(t, s) != before || len(n.all()) != 0 {
+	if guestRequestsFrom(t, s, email) != 0 || len(n.all()) != 0 {
 		t.Fatal("honeypot request stored or notified")
+	}
+	if c := guestDailyCount(t, s, email); c != 0 {
+		t.Fatalf("honeypot spent the daily limit: %d", c)
+	}
+}
+
+// A signed-in user cannot attach a document to a request about the site.
+func TestSupportSignedInSiteRequestNoDocument(t *testing.T) {
+	ts, _, _ := supportServer(t)
+	user := newClient(t, ts)
+	user.register()
+	r := user.do("POST", "/support/requests", map[string]any{"topic": "support", "category": "document", "message": "Ошибка в документе при сохранении", "documentId": uuid.NewString()})
+	if r.Code != 400 || !strings.Contains(r.Body, "bad_request") {
+		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 }
 
@@ -213,6 +256,18 @@ func TestAdminReplyToGuestMailsText(t *testing.T) {
 	m := waitMailSubject(t, admin, replyTo, "Ответ на ваше обращение")
 	if !strings.Contains(m.Text, "Попробуйте сбросить пароль") || strings.Contains(m.Text, "/account/lawyer") {
 		t.Fatalf("email: %s", m.Text)
+	}
+	// A guest has no account: no lawyer_reply (it links to the cabinet)
+	// follows the support reply. Sent jobs leave the queue, so the last
+	// email to the address is checked after the queue had time to run.
+	time.Sleep(500 * time.Millisecond)
+	if last := admin.mailTo(replyTo); last.Subject != "Ответ на ваше обращение" {
+		t.Fatalf("another email to the guest: %q", last.Subject)
+	}
+	var queued int
+	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM mail_jobs WHERE request_id = $1 AND kind = $2`, id, store.MailLawyerReply).Scan(&queued)
+	if queued != 0 {
+		t.Fatalf("lawyer_reply queued for a guest: %d", queued)
 	}
 }
 

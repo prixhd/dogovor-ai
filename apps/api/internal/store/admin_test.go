@@ -94,9 +94,20 @@ func TestAuditRoundTrip(t *testing.T) {
 	if err := s.AddAudit(ctx, actor.ID, "user.role", target, map[string]any{"role": "editor"}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.ListAudit(ctx, 10, 0)
-	if err != nil || len(list) == 0 || list[0].Target != target || list[0].ActorEmail != actor.Email || list[0].Details["role"] != "editor" {
-		t.Fatalf("audit: %v %+v", err, list)
+	// Other packages' tests write to the same journal at the same time: find
+	// this test's entry by its actor, not as the newest one.
+	all, err := s.ListAudit(ctx, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine []AuditEntry
+	for _, e := range all {
+		if e.ActorEmail == actor.Email {
+			mine = append(mine, e)
+		}
+	}
+	if len(mine) != 1 || mine[0].Target != target || mine[0].Action != "user.role" || mine[0].Details["role"] != "editor" {
+		t.Fatalf("audit: %+v", mine)
 	}
 }
 
