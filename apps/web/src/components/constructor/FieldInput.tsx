@@ -35,12 +35,15 @@ export function FieldInput({ field: f, value, error, onChange, onBlur }: Props) 
           {...common}
           type={f.type === "email" ? "email" : "text"}
           inputMode={inputMode[f.type]}
-          maxLength={maxLen[f.type] ?? 500}
+          // Digit fields are cut after dropping non-digits (see onChange): a
+          // native maxLength would cut a pasted «ИНН 7707083893» first.
+          maxLength={maxLen[f.type] ? undefined : 500}
           autoComplete={f.sensitive ? "off" : undefined}
           value={v}
           onChange={(e) => {
             const raw = e.target.value;
-            onChange(["inn", "ogrn", "bik", "account"].includes(f.type) ? raw.replace(/\D/g, "") : f.type === "money" ? raw.replace(/[^\d.,\s]/g, "") : raw);
+            const max = maxLen[f.type];
+            onChange(max ? raw.replace(/\D/g, "").slice(0, max) : f.type === "money" ? raw.replace(/[^\d.,\s]/g, "") : raw);
           }}
         />
       );

@@ -232,7 +232,9 @@ func ValidateValue(f Field, v any) string {
 
 // checkValue checks a non-empty value's type, range and format.
 func checkValue(f Field, s string) string {
-	if len(s) > 5000 {
+	// Characters, as the browser's maxLength counts them: in bytes a Cyrillic
+	// text of 2501 letters was already «too long» and blocked the download.
+	if utf8.RuneCountInString(s) > 5000 {
 		return "Слишком длинное значение"
 	}
 	var err error

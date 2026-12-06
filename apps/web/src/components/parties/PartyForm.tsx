@@ -37,7 +37,7 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
       if (err instanceof ApiError) {
         setMessage(err.message);
         setErrors(err.fields ?? {});
-      }
+      } else setMessage("Сеть недоступна. Попробуйте ещё раз.");
     } finally {
       setBusy(false);
     }
@@ -67,12 +67,14 @@ export function PartyForm({ initial, allowedKinds, prefill, onSaved, onCancel }:
             placeholder={f.placeholder}
             type={f.type === "date" ? "date" : f.type === "email" ? "email" : "text"}
             inputMode={f.type && digitTypes.has(f.type) ? "numeric" : f.type === "phone" ? "tel" : undefined}
-            maxLength={f.type ? maxLen[f.type] : 500}
+            // Digit fields cut after dropping non-digits: a native maxLength
+            // would cut a pasted «ИНН 7707083893» before the filter.
+            maxLength={f.type && digitTypes.has(f.type) ? undefined : 500}
             value={data[f.key] ?? ""}
             error={errors[f.key]}
             hint={f.sensitive ? "Не передаётся ИИ" : undefined}
             onChange={(e) => {
-              const v = f.type && digitTypes.has(f.type) ? e.target.value.replace(/\D/g, "") : e.target.value;
+              const v = f.type && digitTypes.has(f.type) ? e.target.value.replace(/\D/g, "").slice(0, maxLen[f.type]) : e.target.value;
               setData((d) => ({ ...d, [f.key]: v }));
             }}
           />
