@@ -54,10 +54,14 @@ jobs:
           path: ~/.cache/trivy
           key: trivy-db-${{ github.run_id }}
           restore-keys: trivy-db-
+      # Trivy runs as the runner's user: as root its cache files could not be
+      # read back by the cache step ("tar: Permission denied"). The folder is
+      # made first, else Docker would create it as root.
       - name: dependencies and Dockerfiles (Trivy)
         run: >-
-          docker run --rm -v "$PWD":/repo:ro -v "$HOME/.cache/trivy":/root/.cache/trivy aquasec/trivy:0.58.1
-          fs --exit-code 1 --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed /repo
+          mkdir -p "$HOME/.cache/trivy" &&
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo:ro -v "$HOME/.cache/trivy":/cache aquasec/trivy:0.58.1
+          fs --cache-dir /cache --exit-code 1 --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed /repo
       - name: build images
         run: |
           docker build -t dogovor-api:ci -f apps/api/Dockerfile .
@@ -68,9 +72,12 @@ jobs:
       # a minute.
       - name: cached page copies are stale in the web image
         run: infra/ops/check-web-image.sh dogovor-web:ci
+      # As the runner's user too (see above); the socket's group lets it read
+      # the images from Docker.
       - name: images (Trivy)
         run: |
           for img in dogovor-api:ci dogovor-web:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/root/.cache/trivy aquasec/trivy:0.58.1 \
-              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$img"
+            docker run --rm --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
+              -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy":/cache aquasec/trivy:0.58.1 \
+              image --cache-dir /cache --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$img"
           done
