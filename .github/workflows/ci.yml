@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version-file: apps/api/go.mod }
+        with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
       - name: gofmt
         run: cd apps/api && test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: cd apps/api && go vet ./... && go test ./... -count=1
