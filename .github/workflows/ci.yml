@@ -10,8 +10,8 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U dogovor" --health-interval 2s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version-file: apps/api/go.mod }
       - name: gofmt
         run: cd apps/api && test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -19,15 +19,15 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslmode=disable
           TEMPLATES_DIR: ${{ github.workspace }}/templates
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@v9
         with: { working-directory: apps/api, version: v2.14.0 }
       - name: govulncheck (known vulnerabilities in reachable code)
         run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - run: cd apps/web && npm ci && npm run lint && npx tsc --noEmit && npm test
       - name: npm audit (high and critical)
@@ -39,7 +39,7 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: deploy script helpers
         run: infra/tests/envval_test.sh
@@ -49,7 +49,7 @@ jobs:
           detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner
       # The vulnerability database is cached: downloading it on every run is
       # often rate-limited on shared runners.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/trivy
           key: trivy-db-${{ github.run_id }}
