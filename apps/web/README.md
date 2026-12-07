@@ -1,36 +1,17 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# apps/web — сайт договор.ai
 
-## Getting Started
+Next.js 15 (App Router), TypeScript, Tailwind 4. Запускается из корня проекта: `make dev` (Postgres, API и сайт вместе). Браузер ходит в API через rewrites (`/api/*` → Go на `:8080`), поэтому cookie сессии first-party.
 
-First, run the development server:
+## Где что
+- `src/app/` — страницы по группам маршрутов: `(site)` — публичные разделы, `(app)` — конструктор, документ ИИ, проверка договоров, `(auth)` — вход и регистрация, `(account)` — кабинет, `(admin)` — админка.
+- `src/components/` — компоненты по разделам; `src/lib/` — клиент API, CSP, проверки полей, общая логика.
+- `src/middleware.ts`, `src/lib/csp.ts`, `src/lib/render-modes.json` — CSP и список закрытых разделов (`docs/04-architecture.md` → «Защита сайта»).
+- `e2e/` — сценарии Playwright; `scripts/check-render-modes.mjs` — проверка режимов рендера после сборки.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Команды (из `apps/web`)
+- `npm run dev` — только сайт (обычно запускается через `make dev`).
+- `npm test` — Vitest; `npm run lint` — ESLint; `npx tsc --noEmit` — типы.
+- `npm run build` и `npm run check:render` — продакшн-сборка и проверка, что закрытые страницы динамические.
+- `npm run test:e2e` — Playwright против запущенного `make dev` (из корня: `make e2e`).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Общая документация — `README.md` в корне и `docs/`.
