@@ -7,9 +7,10 @@ export class ApiError extends Error {
   }
 }
 
-function csrfToken(): string {
+/** Reads the CSRF cookie: `__Host-csrf_token` (Secure) is preferred over the plain name (local dev). */
+export function csrfToken(): string {
   if (typeof document === "undefined") return "";
-  const m = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
+  const m = document.cookie.match(/(?:^|; )__Host-csrf_token=([^;]+)/) ?? document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
 }
 

@@ -202,7 +202,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.User) {
 	// A fresh token on every login (session fixation protection).
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.cookieName(sessionCookie)); err == nil {
 		_ = s.Store.DeleteSession(r.Context(), c.Value)
 	}
 	tok, csrf, err := s.Store.CreateSession(r.Context(), u.ID)
@@ -215,7 +215,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.cookieName(sessionCookie)); err == nil {
 		_ = s.Store.DeleteSession(r.Context(), c.Value)
 	}
 	s.clearSessionCookies(w)
@@ -272,9 +272,9 @@ func (s *Server) yandexStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := auth.NewToken()
-	http.SetCookie(w, &http.Cookie{Name: "oauth_state", Value: state, Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName("oauth_state"), Value: state, Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 	if next := safeNext(r.URL.Query().Get("next")); next != "" {
-		http.SetCookie(w, &http.Cookie{Name: "oauth_next", Value: next, Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: s.cookieName("oauth_next"), Value: next, Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 	}
 	q := url.Values{"response_type": {"code"}, "client_id": {s.Cfg.YandexClientID}, "redirect_uri": {s.yandexRedirectURI()}, "state": {state}}
 	http.Redirect(w, r, s.Yandex.Authorize+"?"+q.Encode(), http.StatusFound)
@@ -282,12 +282,12 @@ func (s *Server) yandexStart(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) yandexCallback(w http.ResponseWriter, r *http.Request) {
 	fail := func() { http.Redirect(w, r, s.Cfg.AppURL+"/login?error=yandex_failed", http.StatusFound) }
-	c, err := r.Cookie("oauth_state")
+	c, err := r.Cookie(s.cookieName("oauth_state"))
 	if err != nil || c.Value == "" || r.URL.Query().Get("state") != c.Value {
 		fail()
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "oauth_state", Value: "", Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName("oauth_state"), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.Cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
 	code := r.URL.Query().Get("code")
 	if code == "" {
 		fail()
@@ -340,7 +340,7 @@ func (s *Server) yandexCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setSessionCookies(w, token, csrf)
 	next := "/account"
-	if c, err := r.Cookie("oauth_next"); err == nil && safeNext(c.Value) != "" {
+	if c, err := r.Cookie(s.cookieName("oauth_next")); err == nil && safeNext(c.Value) != "" {
 		next = c.Value
 	}
 	http.Redirect(w, r, s.Cfg.AppURL+next, http.StatusFound)
