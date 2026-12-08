@@ -1,32 +1,29 @@
+import { readdirSync } from "node:fs";
 import { get } from "node:http";
+import { join } from "node:path";
 
-// `next dev` compiles a page on its first request. Right after a restart the
-// admin pages took longer than a test's 10 s wait, so the first full run
-// failed in templates.spec and lawyer-chat.spec and the second passed. Open
-// the slow pages once before the specs; any id compiles a dynamic route.
+// `next dev` compiles a page on its first request. Cold pages took longer
+// than a test's 10 s wait, so full runs failed on whichever spec opened a
+// page first (templates, lawyer chat; 08.12: articles, contract check).
+// Every page under src/app is opened once before the specs, so a new page
+// is warmed without editing this file; any id compiles a dynamic route.
 // Production builds (E2E_BASE_URL) are compiled already and are left alone.
-const pages = [
-  "/admin",
-  "/admin/templates",
-  "/admin/templates/new",
-  "/admin/templates/zaym",
-  "/admin/lawyer",
-  "/admin/lawyer/00000000-0000-0000-0000-000000000000",
-  "/admin/articles",
-  "/admin/articles/00000000-0000-0000-0000-000000000000",
-  "/admin/users",
-  "/admin/audit",
-  "/admin/key-rates",
-  "/admin/duty-requisites",
-  "/account",
-  "/account/lawyer",
-  "/account/chat",
-  "/ai",
-  "/c/zaym",
-  // A drafted document opens here; cold, it compiled in 21 s, longer than
-  // ai-section.spec's 20 s wait on a fresh dev build.
-  "/d/00000000-0000-0000-0000-000000000000",
-];
+const ID = "00000000-0000-0000-0000-000000000000";
+
+/** URL paths of all pages: route groups dropped, catch-alls skipped. */
+export function pagePaths(appDir: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, segs: string[]) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isFile() && e.name === "page.tsx") out.push("/" + segs.join("/"));
+      if (!e.isDirectory() || e.name.startsWith("[...") || e.name.startsWith("_")) continue;
+      const seg = /^\(.*\)$/.test(e.name) ? null : /^\[.*\]$/.test(e.name) ? ID : e.name;
+      walk(join(dir, e.name), seg ? [...segs, seg] : segs);
+    }
+  };
+  walk(appDir, []);
+  return out.sort();
+}
 
 // node:http, not fetch: fetch always sends Sec-Fetch-Mode: cors, and the
 // middleware answers such a "router data request" 204 without compiling
@@ -46,7 +43,7 @@ export default async function globalSetup() {
   if (process.env.E2E_BASE_URL) return;
   // One budget for all pages: a hung dev server must not stall the run.
   const until = Date.now() + 180_000;
-  for (const p of pages) {
+  for (const p of pagePaths(join(__dirname, "../src/app"))) {
     const left = until - Date.now();
     if (left <= 0) {
       console.warn("e2e warm-up: out of time, the rest compile on first use");

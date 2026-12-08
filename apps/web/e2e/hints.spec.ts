@@ -76,7 +76,6 @@ test("clause hints: «?» opens on hover, keyboard and tap", async ({ page, brow
       await m.getByRole("tab", { name: "Документ" }).tap();
       const mSheet = m.getByRole("article", { name: "Предпросмотр документа" });
       await mSheet.getByRole("button", { name: /Пояснение к пункту 1\.1/ }).tap();
-      await m.waitForTimeout(300);
       await expect(mSheet.getByRole("tooltip")).toHaveText(hint);
       await mSheet.getByRole("heading").first().tap();
       await expect(mSheet.getByRole("tooltip")).toHaveCount(0);

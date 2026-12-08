@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web test-infra lint lint-api lint-web e2e e2e-prod build
+.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web test-infra coverage lint lint-api lint-web e2e e2e-prod build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -136,6 +136,11 @@ test-api: test-db
 
 test-web:
 	cd apps/web && npm test --silent
+
+## coverage: test coverage reports, no threshold (Go: total; web: apps/web/coverage/index.html)
+coverage: test-db
+	cd apps/api && TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./... -count=1 -coverprofile=/tmp/dogovor-cover.out >/dev/null && go tool cover -func=/tmp/dogovor-cover.out | tail -1
+	cd apps/web && npx vitest run --coverage --silent
 
 lint: lint-api lint-web
 

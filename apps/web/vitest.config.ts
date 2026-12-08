@@ -12,5 +12,8 @@ export default defineConfig({
     exclude: ["e2e/**", "node_modules/**"],
     environment: "node",
     setupFiles: ["src/test/setup.ts"],
+    // `make coverage`: a report to see gaps, no threshold (testing strategy
+    // 08.12: logic in lib/ and hooks aims at about 90 %, UI goes through e2e).
+    coverage: { provider: "v8", include: ["src/**/*.{ts,tsx}"], exclude: ["src/**/*.test.*", "src/test/**"], reporter: ["text-summary", "html"], reportsDirectory: "coverage" },
   },
 });

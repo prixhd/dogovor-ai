@@ -272,7 +272,8 @@ test("a pinned section heading covers the cards scrolled under it", async ({ pag
   const top = await page.evaluate(async () => {
     const icon = document.querySelector<HTMLElement>("#how [data-slot=feature-icon]")!;
     window.scrollBy({ top: icon.getBoundingClientRect().top - 110, behavior: "instant" });
-    await new Promise((r) => setTimeout(r, 300));
+    // An instant scroll: two frames are enough for the sticky layout.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const r = icon.getBoundingClientRect();
     return document.elementFromPoint(r.left + r.width / 2, r.top + 6)?.closest(".topic-head") ? "head" : "card";
   });

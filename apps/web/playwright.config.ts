@@ -22,6 +22,10 @@ export default defineConfig({
   // The specs share one `next dev` server that compiles pages on demand; more
   // parallel workers made clicks land before hydration (flaky navigation).
   workers: 3,
+  // One retry: a test that passes on the second try is reported as "flaky"
+  // in the summary, so a flicker stays visible but no longer turns the
+  // whole run red (testing strategy 08.12).
+  retries: 1,
   reporter: [["list"]],
   use: { baseURL: base ?? dev, trace: "retain-on-failure", locale: "ru-RU" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],

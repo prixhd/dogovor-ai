@@ -105,6 +105,7 @@ make up
 |---|---|
 | `make dev` | Postgres + API + сайт для разработки |
 | `make test` | Go-тесты (вместе с интеграционными на Postgres) и Vitest |
+| `make coverage` | Покрытие тестами: итог по Go и отчёт веба в `apps/web/coverage/index.html` (без порога) |
 | `make lint` | gofmt, go vet, golangci-lint, ESLint, tsc |
 | `make e2e` | Playwright: 88 сценариев в Chromium (нужен запущенный `make dev LLM_PROVIDER=stub`: тесты рассчитаны на заглушку ИИ); `make e2e-prod` — то же на production-сборке |
 | `make ai-eval` | 20 типовых вопросов к настоящей модели из `.env` (тратит токены, не в CI) |
