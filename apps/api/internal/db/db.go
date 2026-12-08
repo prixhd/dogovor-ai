@@ -60,7 +60,14 @@ func GrantApp(ctx context.Context, pool *pgxpool.Pool, role string) error {
 		return fmt.Errorf("DB_APP_ROLE %q is not a plain role name", role)
 	}
 	r := `"` + role + `"`
+	// CONNECT explicitly: a hardened database may have it revoked from
+	// PUBLIC (prod-local 09.12 did), and then the role cannot even log in.
+	var grantConnect string
+	if err := pool.QueryRow(ctx, `SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), $1::text)`, role).Scan(&grantConnect); err != nil {
+		return fmt.Errorf("grant %s: %w", role, err)
+	}
 	for _, q := range []string{
+		grantConnect,
 		`GRANT USAGE ON SCHEMA public TO ` + r,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ` + r,
 		`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO ` + r,

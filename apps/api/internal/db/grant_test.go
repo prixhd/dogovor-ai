@@ -26,6 +26,12 @@ func TestGrantAppRole(t *testing.T) {
 	if err := db.EnsureRole(ctx, owner, role, pass); err != nil {
 		t.Fatalf("second run (existing role): %v", err)
 	}
+	// As on the server (infra/ops/entry.sh): CONNECT revoked from PUBLIC, so
+	// the role logs in only through GrantApp's own grant. The owner here is
+	// a superuser and keeps working.
+	if _, err := owner.Exec(ctx, `DO $$ BEGIN EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', current_database()); END $$`); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.GrantApp(ctx, owner, role); err != nil {
 		t.Fatal(err)
 	}
