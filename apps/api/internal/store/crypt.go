@@ -65,6 +65,7 @@ type rowKey struct{ owner, id uuid.UUID }
 // WithCipher sets the cipher for documents and cards.
 func (s *Store) WithCipher(b *seal.Box) *Store {
 	s.cipher = b
+	s.emailKey = b.IndexKey()
 	return s
 }
 
@@ -150,6 +151,7 @@ func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 	for _, step := range []func(context.Context) (int, error){
 		func(ctx context.Context) (int, error) { return s.encryptLegacyParties(ctx, uuid.Nil, uuid.Nil) },
 		func(ctx context.Context) (int, error) { return s.encryptLegacyDocuments(ctx, uuid.Nil, uuid.Nil) },
+		s.encryptLegacyUsers,
 	} {
 		for {
 			n, err := step(ctx)
@@ -168,7 +170,7 @@ func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 // VacuumUserData rewrites the tables so the old plain row versions are
 // removed from the data files (an UPDATE only marks them dead).
 func (s *Store) VacuumUserData(ctx context.Context) error {
-	_, err := s.DB.Exec(ctx, `VACUUM FULL parties, documents`)
+	_, err := s.DB.Exec(ctx, `VACUUM FULL parties, documents, users`)
 	return err
 }
 

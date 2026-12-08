@@ -28,6 +28,8 @@ var (
 type Store struct {
 	DB     *pgxpool.Pool
 	cipher *seal.Box
+	// emailKey keys the email lookup hash (users_crypt.go).
+	emailKey []byte
 }
 
 // New creates a Store.
@@ -57,22 +59,19 @@ type User struct {
 	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
 }
 
-const userCols = "id, email, name, password_hash, role, blocked_at, created_at, email_verified_at"
-
-func scanUser(r pgx.Row) (User, error) {
-	var u User
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.EmailVerifiedAt)
-	return u, notFound(err)
-}
-
 // NormalizeEmail lowercases and trims an address.
 func NormalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
 
 // CreateUser inserts a password user.
 func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (User, error) {
-	u, err := scanUser(s.DB.QueryRow(ctx,
-		`INSERT INTO users (id, email, name, password_hash, terms_accepted_at) VALUES ($1, $2, $3, $4, now()) RETURNING `+userCols,
-		newID(), NormalizeEmail(email), strings.TrimSpace(name), hash))
+	id := newID()
+	sealed, err := s.sealUser(id, email, strings.TrimSpace(name))
+	if err != nil {
+		return User{}, err
+	}
+	u, err := s.scanUser(s.DB.QueryRow(ctx,
+		`INSERT INTO users (id, email_hash, email_enc, name_enc, password_hash, terms_accepted_at) VALUES ($1, $2, $3, $4, $5, now()) RETURNING `+userCols,
+		id, sealed.hash, sealed.email, sealed.name, hash))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return User{}, ErrEmailTaken
@@ -82,7 +81,11 @@ func (s *Store) CreateUser(ctx context.Context, email, name, hash string) (User,
 
 // UserByEmail finds a user by email.
 func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
-	return scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE email = $1`, NormalizeEmail(email)))
+	h, err := s.emailHash(email)
+	if err != nil {
+		return User{}, err
+	}
+	return s.scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE `+byEmail, h, NormalizeEmail(email)))
 }
 
 // Yandex sign-in outcomes the caller reports to the owner and the audit log.
@@ -101,27 +104,31 @@ func PlaceholderEmail(yandexID string) string { return "yandex-" + yandexID + "@
 // says what happened.
 func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name string) (User, string, error) {
 	email = NormalizeEmail(email)
-	if u, err := scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE yandex_id = $1`, yandexID)); err == nil {
+	if u, err := s.scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE yandex_id = $1`, yandexID)); err == nil {
 		return u, YandexExisting, nil
 	}
 	if email != "" {
+		h, err := s.emailHash(email)
+		if err != nil {
+			return User{}, "", err
+		}
 		var u User
 		event := YandexLinked
-		err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-			cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE email = $1 AND yandex_id IS NULL FOR UPDATE`, email))
+		err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+			cur, err := s.scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE `+byEmail+` AND yandex_id IS NULL FOR UPDATE`, h, email))
 			if err != nil {
 				return err
 			}
 			if cur.EmailVerifiedAt != nil {
 				// A confirmed account: Yandex proves the same owner.
-				u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2 WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID))
+				u, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2 WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID))
 				return err
 			}
 			// Someone registered this address without confirming it. The real
 			// owner (proved by Yandex) takes the account over: the unknown
 			// password and every session of that registration stop working.
 			event = YandexTakeover
-			if u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2, password_hash = NULL, email_verified_at = now()
+			if u, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET yandex_id = $2, password_hash = NULL, email_verified_at = now()
 				WHERE id = $1 RETURNING `+userCols, cur.ID, yandexID)); err != nil {
 				return err
 			}
@@ -141,9 +148,14 @@ func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name stri
 	if email == "" {
 		email = PlaceholderEmail(yandexID)
 	}
-	u, err := scanUser(s.DB.QueryRow(ctx,
-		`INSERT INTO users (id, email, name, yandex_id, email_verified_at, terms_accepted_at) VALUES ($1, $2, $3, $4, now(), now()) RETURNING `+userCols,
-		newID(), email, name, yandexID))
+	id := newID()
+	sealed, err := s.sealUser(id, email, name)
+	if err != nil {
+		return User{}, "", err
+	}
+	u, err := s.scanUser(s.DB.QueryRow(ctx,
+		`INSERT INTO users (id, email_hash, email_enc, name_enc, yandex_id, email_verified_at, terms_accepted_at) VALUES ($1, $2, $3, $4, $5, now(), now()) RETURNING `+userCols,
+		id, sealed.hash, sealed.email, sealed.name, yandexID))
 	return u, YandexCreated, err
 }
 
@@ -185,15 +197,20 @@ func (s *Store) CreateSession(ctx context.Context, userID uuid.UUID) (token, csr
 // SessionByToken resolves a raw token to its user.
 func (s *Store) SessionByToken(ctx context.Context, token string) (Session, error) {
 	var sess Session
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at, s.csrf_token, s.token_hash, s.mfa_at,
+	var email *string
+	var emailEnc, nameEnc []byte
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at, u.email_enc, u.name_enc, s.csrf_token, s.token_hash, s.mfa_at,
 		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL), s.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL
 		  AND (u.role = 'user' OR (s.created_at > now() - make_interval(secs => $2) AND s.last_seen_at > now() - make_interval(secs => $3)))`,
 		auth.HashToken(token), StaffSessionTTL.Seconds(), StaffSessionIdle.Seconds()).
-		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled, &sess.CreatedAt)
+		Scan(&sess.User.ID, &email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &emailEnc, &nameEnc, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled, &sess.CreatedAt)
 	if err != nil {
 		return sess, notFound(err)
+	}
+	if err := s.openUser(&sess.User, email, emailEnc, nameEnc); err != nil {
+		return sess, err
 	}
 	// Activity for the idle limit, written at most once a minute per session.
 	if _, err := s.DB.Exec(ctx, `UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 AND last_seen_at < now() - interval '1 minute'`, sess.TokenHash); err != nil {

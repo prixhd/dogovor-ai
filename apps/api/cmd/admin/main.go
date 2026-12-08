@@ -52,12 +52,19 @@ func run(email, role string, resetMFA bool) error {
 		return userErr("Неизвестная роль: user, editor, lawyer или admin")
 	}
 	ctx := context.Background()
-	pool, err := db.Open(ctx, config.Load().DatabaseURL)
+	cfg := config.Load()
+	// Accounts are found by a keyed hash of the address and their email is
+	// sealed: both need DATA_KEY.
+	box, err := dataBox(cfg)
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	msg, err := apply(ctx, store.New(pool), email, role, resetMFA)
+	msg, err := apply(ctx, store.New(pool).WithCipher(box), email, role, resetMFA)
 	if err != nil {
 		return err
 	}
@@ -97,11 +104,7 @@ func apply(ctx context.Context, s *store.Store, email, role string, resetMFA boo
 func runCheckData() error {
 	ctx := context.Background()
 	cfg := config.Load()
-	master, err := seal.MasterKey("DATA_KEY", cfg.DataKey)
-	if err != nil {
-		return err
-	}
-	box, err := seal.New(master, seal.PurposeUserData)
+	box, err := dataBox(cfg)
 	if err != nil {
 		return err
 	}
@@ -119,4 +122,13 @@ func runCheckData() error {
 		return userErr("Часть данных не расшифровалась: проверьте DATA_KEY")
 	}
 	return nil
+}
+
+// dataBox builds the user data cipher from DATA_KEY.
+func dataBox(cfg config.Config) (*seal.Box, error) {
+	master, err := seal.MasterKey("DATA_KEY", cfg.DataKey)
+	if err != nil {
+		return nil, err
+	}
+	return seal.New(master, seal.PurposeUserData)
 }

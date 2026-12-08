@@ -274,9 +274,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 		// VACUUM FULL needs the table owner; the API's own role on a server
 		// cannot run it, so a failure is reported, not fatal.
 		if err := st.VacuumUserData(ctx); err != nil {
-			log.Warn("vacuum after encryption failed; run VACUUM FULL parties, documents as the owner", "err", err)
+			log.Warn("vacuum after encryption failed; run VACUUM FULL parties, documents, users as the owner", "err", err)
 		}
-		log.Info("existing documents and cards encrypted", "rows", moved)
+		log.Info("existing documents, cards and accounts encrypted", "rows", moved)
 	}
 	log.Info("templates loaded", "published", len(ts.Published().List()), "seeded", seeded, "pdf", tmpl.PDFAvailable())
 	// Error collection is optional: a wrong SENTRY_DSN must not stop the

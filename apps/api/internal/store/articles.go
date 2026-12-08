@@ -46,15 +46,26 @@ type ArticleQuery struct {
 }
 
 const articleCols = `a.id, a.slug, a.title, a.body, a.cover, a.seo_title, a.seo_description, a.tags, a.templates,
-	a.author_id, coalesce(u.name, ''), a.status, a.published_at, a.created_at, a.updated_at`
+	a.author_id, u.name, u.name_enc, a.status, a.published_at, a.created_at, a.updated_at`
 
 const articleFrom = ` FROM articles a LEFT JOIN users u ON u.id = a.author_id `
 
-func scanArticle(r pgx.Row) (Article, error) {
+// scanArticle reads articleCols; the author's name is sealed with the
+// author's account.
+func (s *Store) scanArticle(r pgx.Row) (Article, error) {
 	var a Article
-	err := r.Scan(&a.ID, &a.Slug, &a.Title, &a.Body, &a.Cover, &a.SEOTitle, &a.SEODescription, &a.Tags, &a.Templates,
-		&a.AuthorID, &a.AuthorName, &a.Status, &a.PublishedAt, &a.CreatedAt, &a.UpdatedAt)
-	return a, notFound(err)
+	var name *string
+	var nameEnc []byte
+	if err := r.Scan(&a.ID, &a.Slug, &a.Title, &a.Body, &a.Cover, &a.SEOTitle, &a.SEODescription, &a.Tags, &a.Templates,
+		&a.AuthorID, &name, &nameEnc, &a.Status, &a.PublishedAt, &a.CreatedAt, &a.UpdatedAt); err != nil {
+		return a, notFound(err)
+	}
+	if a.AuthorID == nil {
+		return a, nil
+	}
+	var err error
+	a.AuthorName, err = s.openString(rowKey{*a.AuthorID, *a.AuthorID}, colUserName, nameEnc, deref(name))
+	return a, err
 }
 
 func slugErr(err error) error {
@@ -76,12 +87,12 @@ func (s *Store) CreateArticle(ctx context.Context, author uuid.UUID, title, slug
 
 // GetArticle returns any article by id (admin).
 func (s *Store) GetArticle(ctx context.Context, id uuid.UUID) (Article, error) {
-	return scanArticle(s.DB.QueryRow(ctx, `SELECT `+articleCols+articleFrom+`WHERE a.id = $1`, id))
+	return s.scanArticle(s.DB.QueryRow(ctx, `SELECT `+articleCols+articleFrom+`WHERE a.id = $1`, id))
 }
 
 // ArticleBySlug returns an article by address; onlyPublished hides drafts.
 func (s *Store) ArticleBySlug(ctx context.Context, slug string, onlyPublished bool) (Article, error) {
-	return scanArticle(s.DB.QueryRow(ctx, `SELECT `+articleCols+articleFrom+`WHERE a.slug = $1 AND (NOT $2 OR a.status = 'published')`, slug, onlyPublished))
+	return s.scanArticle(s.DB.QueryRow(ctx, `SELECT `+articleCols+articleFrom+`WHERE a.slug = $1 AND (NOT $2 OR a.status = 'published')`, slug, onlyPublished))
 }
 
 // UpdateArticle saves the editable fields.
@@ -134,7 +145,7 @@ func (s *Store) ListArticles(ctx context.Context, q ArticleQuery) ([]Article, er
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Article, error) { return scanArticle(r) })
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Article, error) { return s.scanArticle(r) })
 }
 
 // ArticleTags lists tags of published articles, most used first.
