@@ -78,6 +78,7 @@ func (s *Server) mfaEnrolLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.enqueueMail(r.Context(), store.MailMFAEnroll, &sess.User.ID)
+	go s.securityNotice("запрошена ссылка для подключения двухфакторного входа ("+string(sess.User.Role)+")", sess.User.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -294,6 +295,7 @@ func (s *Server) mfaEnable(w http.ResponseWriter, r *http.Request) {
 	if !s.confirmSession(w, r, "mfa.enable", nil) {
 		return
 	}
+	go s.securityNotice("сотрудник ("+string(sess.User.Role)+") подключил двухфакторный вход", sess.User.ID)
 	httpx.JSON(w, http.StatusOK, map[string]any{"backupCodes": plain})
 }
 
@@ -435,5 +437,6 @@ func (s *Server) adminResetMFA(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	go s.securityNotice("администратор сбросил двухфакторный вход сотрудника", id)
 	w.WriteHeader(http.StatusNoContent)
 }

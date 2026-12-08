@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/errtrack"
 	"github.com/dogovor-ai/api/internal/httpx"
@@ -176,6 +178,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	failed := func() {
 		if _, err := s.limiter().Hit(r.Context(), failKey, loginFailMax, loginFailWin); err != nil {
 			s.Log.Error("rate limit", "err", err)
+		} else if fails+1 == loginFailCaptcha {
+			go s.securityNotice("5 неудачных входов в один аккаунт за 15 минут (дальше — с капчей)", uuid.Nil)
 		}
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Неверная почта или пароль")
 	}
