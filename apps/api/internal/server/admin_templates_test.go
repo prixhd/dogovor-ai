@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -294,17 +295,19 @@ func TestListShowsUnescapedTitle(t *testing.T) {
 }
 
 func TestCheckIsRateLimited(t *testing.T) {
-	ts, s := newTestServer(t)
+	// A recording limiter instead of 250 real requests: the old loop needed
+	// them to fit in two minute windows and failed on a slow machine
+	// (tech debt 08.12). The Postgres windows have their own store tests.
+	rec := &recordLimiter{deny: "tplcheck:"}
+	ts, s := newTestServer(t, func(s *Server) { s.Limits = rec })
 	lawyer := newClient(t, ts)
 	asRole(t, s, lawyer, store.RoleLawyer)
-	// 250 requests over at most two minute windows put 125 or more in one of
-	// them, so the 120-a-minute limit answers 429 even across a window edge.
-	limited := false
-	for i := 0; i < 250 && !limited; i++ {
-		limited = lawyer.do("POST", "/admin/templates/check", map[string]any{"source": "slug: x"}).Code == 429
+	if r := lawyer.do("POST", "/admin/templates/check", map[string]any{"source": "slug: x"}); r.Code != 429 {
+		t.Fatalf("check over the limit: %d %s", r.Code, r.Body)
 	}
-	if !limited {
-		t.Fatal("check must be rate limited")
+	got, ok := rec.seen("tplcheck:")
+	if !ok || got.limit != 120 || got.window != time.Minute {
+		t.Fatalf("check limit: %+v (asked: %v), want 120 a minute", got, ok)
 	}
 }
 

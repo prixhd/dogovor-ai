@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,6 +27,39 @@ type denyAll struct {
 func (d *denyAll) Hit(context.Context, string, int, time.Duration) (bool, error) {
 	d.hits.Add(1)
 	return !d.on.Load(), nil
+}
+
+// recordLimiter remembers each limit asked for and refuses keys that start
+// with deny; everything else passes.
+type recordLimiter struct {
+	deny string
+	mu   sync.Mutex
+	asks []limitAsk
+}
+
+type limitAsk struct {
+	key    string
+	limit  int
+	window time.Duration
+}
+
+func (l *recordLimiter) Hit(_ context.Context, key string, limit int, window time.Duration) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.asks = append(l.asks, limitAsk{key, limit, window})
+	return l.deny == "" || !strings.HasPrefix(key, l.deny), nil
+}
+
+// seen returns the last ask whose key starts with prefix.
+func (l *recordLimiter) seen(prefix string) (limitAsk, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.asks) - 1; i >= 0; i-- {
+		if strings.HasPrefix(l.asks[i].key, prefix) {
+			return l.asks[i], true
+		}
+	}
+	return limitAsk{}, false
 }
 
 // Every rate-limited path asks the server's Limiter, so a replacement
