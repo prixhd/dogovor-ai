@@ -175,6 +175,11 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 			return mail.Message{}, false, nil
 		}
 		m, err = s.verificationMail(ctx, u)
+	case store.MailMFAEnroll:
+		if !isStaff(u.Role) {
+			return mail.Message{}, false, nil
+		}
+		m, err = s.mfaEnrolMail(ctx, u)
 	case store.MailAccountExists:
 		m = s.accountExistsMail(u)
 	case store.MailReset:

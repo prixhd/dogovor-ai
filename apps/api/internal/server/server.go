@@ -117,6 +117,7 @@ func (s *Server) Router() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(requireStaff)
 			r.Get("/auth/mfa", s.mfaStatus)
+			r.Post("/auth/mfa/link", s.mfaEnrolLink)
 			r.Post("/auth/mfa/setup", s.mfaSetup)
 			r.Post("/auth/mfa/enable", s.mfaEnable)
 			r.Post("/auth/mfa/verify", s.mfaVerify)

@@ -14,6 +14,7 @@ const (
 	MailVerify         = "verify"
 	MailReset          = "reset"
 	MailAccountExists  = "account_exists" // sign-up with a taken address, to its owner
+	MailMFAEnroll      = "mfa_enroll"     // the one-time link for a staff member's first 2FA enrolment
 	MailYandexLinked   = "yandex_linked"
 	MailYandexTakeover = "yandex_takeover"
 	MailLawyerReply    = "lawyer_reply"

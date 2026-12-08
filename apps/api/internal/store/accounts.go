@@ -15,6 +15,8 @@ import (
 const (
 	TokenVerify = "verify"
 	TokenReset  = "reset"
+	// TokenMFAEnroll opens the first 2FA enrolment of a staff member.
+	TokenMFAEnroll = "mfa_enroll"
 )
 
 // IssueEmailToken creates a one-time link token; earlier unused tokens of
@@ -53,6 +55,14 @@ func nullUUID(id uuid.UUID) any {
 		return nil
 	}
 	return id
+}
+
+// SpendToken uses up a valid token of the owner (uuid.Nil: any user).
+func (s *Store) SpendToken(ctx context.Context, token, kind string, owner uuid.UUID) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		_, err := useToken(ctx, tx, token, kind, owner)
+		return err
+	})
 }
 
 // TokenUser returns the user of a valid, unused token without spending it.

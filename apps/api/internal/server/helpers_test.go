@@ -74,6 +74,35 @@ type client struct {
 	base string
 	http *http.Client
 	ip   string
+	// enrol caches the emailed 2FA enrolment token (mfaToken).
+	enrol string
+}
+
+// mfaToken asks for the 2FA enrolment link by email, as a staff member
+// would, and returns its token (once per client: asking again replaces it).
+func (c *client) mfaToken() string {
+	c.t.Helper()
+	if c.enrol != "" {
+		return c.enrol
+	}
+	var me struct{ User struct{ Email string } }
+	c.do("GET", "/auth/me", nil).JSON(c.t, &me)
+	v, _ := mailers.Load(c.base)
+	box := v.(*mail.Memory)
+	before := len(box.All(me.User.Email))
+	if r := c.do("POST", "/auth/mfa/link", nil); r.Code != 204 {
+		c.t.Fatalf("mfa link: %d %s", r.Code, r.Body)
+	}
+	// Wait for this request's email, not an earlier (spent) link.
+	for i := 0; i < 250; i++ {
+		if all := box.All(me.User.Email); len(all) > before && strings.Contains(all[len(all)-1].Subject, "двухфакторного") {
+			c.enrol = tokenIn(c.t, all[len(all)-1])
+			return c.enrol
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.t.Fatalf("no 2FA link email to %s", me.User.Email)
+	return ""
 }
 
 func newClient(t *testing.T, ts *httptest.Server) *client {

@@ -73,7 +73,7 @@ func TestDeniedLimiterAnswers429(t *testing.T) {
 	// starts refusing.
 	staff := newClient(t, ts)
 	asRoleNoMFA(t, s, staff, store.RoleAdmin)
-	if r := staff.do("POST", "/auth/mfa/setup", nil); r.Code != 200 {
+	if r := staff.do("POST", "/auth/mfa/setup", map[string]string{"token": staff.mfaToken()}); r.Code != 200 {
 		t.Fatalf("mfa setup: %d %s", r.Code, r.Body)
 	}
 	d.on.Store(true)
@@ -97,7 +97,7 @@ func TestDeniedLimiterAnswers429(t *testing.T) {
 		{"check", "check_rate", func() resp { return c.upload("Договор поставки.docx", contractDOCX(t)) }},
 		// Guessing picture names costs a request to the paid bucket each.
 		{"uploads", "rate_limited", func() resp { return newClient(t, ts).do("GET", "/uploads/0123456789abcdef0123456789abcdef.png", nil) }},
-		{"mfa", "rate_limited", func() resp { return staff.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}) }},
+		{"mfa", "rate_limited", func() resp { return staff.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000", "token": staff.mfaToken()}) }},
 	}
 	for _, tc := range cases {
 		before := d.hits.Load()

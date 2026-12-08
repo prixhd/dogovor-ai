@@ -103,10 +103,16 @@ export function totp(secretB32: string, step = 0): string {
 export async function enrollMfa(page: Page): Promise<string[]> {
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const headers = { "X-CSRF-Token": csrf };
-  const setup = await page.request.post("/api/auth/mfa/setup", { headers });
+  // Enrolment needs the one-time link from the email (09.12).
+  const { user } = await (await page.request.get("/api/auth/me")).json();
+  const asked = Date.now();
+  const link = await page.request.post("/api/auth/mfa/link", { headers });
+  if (link.status() !== 204) throw new Error(`mfa link: ${link.status()} ${await link.text()}`);
+  const token = await mailToken(user.email, /двухфакторного/, asked);
+  const setup = await page.request.post("/api/auth/mfa/setup", { data: { token }, headers });
   if (setup.status() !== 200) throw new Error(`mfa setup: ${setup.status()} ${await setup.text()}`);
   const { secret } = await setup.json();
-  const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret) }, headers });
+  const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret), token }, headers });
   if (enable.status() !== 200) throw new Error(`mfa enable: ${enable.status()} ${await enable.text()}`);
   return (await enable.json()).backupCodes;
 }
