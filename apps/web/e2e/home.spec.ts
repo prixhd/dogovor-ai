@@ -263,3 +263,18 @@ test("site copy does not offer answers about norms", async ({ page }) => {
   await page.goto("/legal/terms");
   await expect(page.locator("body")).not.toContainText("правок и вопросов");
 });
+
+// Owner, 08.12: scrolled under the pinned «Как это работает» heading, the
+// step icon showed through it and covered the word. The heading must stay on top.
+test("a pinned section heading covers the cards scrolled under it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const top = await page.evaluate(async () => {
+    const icon = document.querySelector<HTMLElement>("#how [data-slot=feature-card] span.rounded-xl")!;
+    window.scrollBy({ top: icon.getBoundingClientRect().top - 110, behavior: "instant" });
+    await new Promise((r) => setTimeout(r, 300));
+    const r = icon.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + 6)?.closest(".topic-head") ? "head" : "card";
+  });
+  expect(top).toBe("head");
+});

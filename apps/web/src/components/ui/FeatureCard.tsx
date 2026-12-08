@@ -58,8 +58,10 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
       </span>
     </>
   );
+  // isolate: the z-10 inside (icon, text, crosses) stays inside the card and
+  // never climbs over the pinned section headings.
   const cls = cn(
-    "group relative flex h-full flex-col gap-6 rounded-2xl bg-surface px-6 pb-6 pt-8",
+    "group relative isolate flex h-full flex-col gap-6 rounded-2xl bg-surface px-6 pb-6 pt-8",
     // A faint accent glow from the top left corner, as in the original.
     "bg-[radial-gradient(50%_80%_at_25%_0%,color-mix(in_oklch,var(--accent)_7%,transparent),transparent)]",
     href && "transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
