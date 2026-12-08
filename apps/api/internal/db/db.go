@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -30,6 +31,75 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	return pool, nil
+}
+
+// Connect opens the pool without migrating: for the API on a server, where
+// a separate one-shot step migrates as the database owner and the API
+// connects as a role without DDL rights (audit 09.12).
+func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("pool: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping: %w", err)
+	}
+	return pool, nil
+}
+
+var roleName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+
+// GrantApp gives the application role exactly what the API needs: reading
+// and writing rows, no DDL, and an append-only audit log (no UPDATE, DELETE
+// or TRUNCATE on admin_audit), so someone who takes over the API cannot
+// erase their tracks. Run by the owner after every migration, so new tables
+// are covered. The role itself is created by the database init script.
+func GrantApp(ctx context.Context, pool *pgxpool.Pool, role string) error {
+	if !roleName.MatchString(role) {
+		return fmt.Errorf("DB_APP_ROLE %q is not a plain role name", role)
+	}
+	r := `"` + role + `"`
+	for _, q := range []string{
+		`GRANT USAGE ON SCHEMA public TO ` + r,
+		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ` + r,
+		`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO ` + r,
+		`REVOKE UPDATE, DELETE, TRUNCATE ON admin_audit FROM ` + r,
+		`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON goose_db_version FROM ` + r,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			return fmt.Errorf("grant %s: %w", role, err)
+		}
+	}
+	return nil
+}
+
+// EnsureRole creates the application login role if it is missing and sets
+// its password, so the one-shot migrate step works on new and existing
+// databases alike. The values go through format(%I, %L), not concatenation.
+func EnsureRole(ctx context.Context, pool *pgxpool.Pool, role, password string) error {
+	if !roleName.MatchString(role) {
+		return fmt.Errorf("DB_APP_ROLE %q is not a plain role name", role)
+	}
+	if password == "" {
+		return fmt.Errorf("DB_APP_PASSWORD is empty")
+	}
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, role).Scan(&exists); err != nil {
+		return err
+	}
+	verb := "ALTER"
+	if !exists {
+		verb = "CREATE"
+	}
+	var q string
+	if err := pool.QueryRow(ctx, `SELECT format('`+verb+` ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', $1::text, $2::text)`, role, password).Scan(&q); err != nil {
+		return err
+	}
+	if _, err := pool.Exec(ctx, q); err != nil {
+		return fmt.Errorf("role %s: %w", role, err)
+	}
+	return nil
 }
 
 // migrateLock is the advisory lock key that serialises migrations.

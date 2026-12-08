@@ -27,9 +27,14 @@ type Config struct {
 	Addr                      string
 	AppURL                    string
 	DatabaseURL               string
-	TemplatesDir              string
-	KnowledgeDir              string
-	UploadsDir                string
+	// DBMigrate: the API migrates at start (local, tests). On a server the
+	// one-shot «api migrate» step does it as the owner (DB_MIGRATE=false).
+	DBMigrate bool
+	// DBAppRole is the role «api migrate» grants row access to (DB_APP_ROLE).
+	DBAppRole    string
+	TemplatesDir string
+	KnowledgeDir string
+	UploadsDir   string
 	// S3 bucket for article pictures; empty S3Endpoint keeps them in UploadsDir.
 	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
 	S3Insecure                                               bool
@@ -88,6 +93,8 @@ func Load() Config {
 		SupportNotifyEmail:        strings.TrimSpace(os.Getenv("SUPPORT_NOTIFY_EMAIL")),
 		AppURL:                    appURL,
 		DatabaseURL:               env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
+		DBMigrate:                 envBool("DB_MIGRATE", true),
+		DBAppRole:                 env("DB_APP_ROLE", ""),
 		TemplatesDir:              env("TEMPLATES_DIR", "../../templates"),
 		KnowledgeDir:              env("KNOWLEDGE_DIR", "../../knowledge"),
 		UploadsDir:                env("UPLOADS_DIR", "../../uploads"),

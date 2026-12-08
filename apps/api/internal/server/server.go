@@ -271,8 +271,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	if moved > 0 {
 		// Old plain row versions stay in the data files until the table is rewritten.
+		// VACUUM FULL needs the table owner; the API's own role on a server
+		// cannot run it, so a failure is reported, not fatal.
 		if err := st.VacuumUserData(ctx); err != nil {
-			return nil, fmt.Errorf("vacuum after encryption: %w", err)
+			log.Warn("vacuum after encryption failed; run VACUUM FULL parties, documents as the owner", "err", err)
 		}
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}

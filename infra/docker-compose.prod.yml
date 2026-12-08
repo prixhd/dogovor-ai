@@ -57,12 +57,36 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # One-shot step before the API (audit 09.12): as the database owner it
+  # applies the migrations, creates the API's role «dogovor_app» and grants it
+  # row access only (no DDL; the audit log is append-only). The owner's
+  # password stays out of the API container.
+  migrate:
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://dogovor:${POSTGRES_PASSWORD}@postgres:5432/dogovor?sslmode=disable
+      DB_APP_ROLE: dogovor_app
+      DB_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}
+    depends_on: { postgres: { condition: service_healthy } }
+    <<: *hardened
+    read_only: true
+    mem_limit: 256m
+    pids_limit: 64
+    networks: [db]
+    restart: "no"
+    logging: *logging
+
   api:
     build: { context: .., dockerfile: apps/api/Dockerfile }
     env_file:
       - ${ENV_FILE:-../.env}
     environment:
-      DATABASE_URL: postgres://dogovor:${POSTGRES_PASSWORD}@postgres:5432/dogovor?sslmode=disable
+      # Row access only (see «migrate»); hex passwords need no URL escaping.
+      DATABASE_URL: postgres://dogovor_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}@postgres:5432/dogovor?sslmode=disable
+      DB_MIGRATE: "false"
+      # env_file passes the whole .env: blank the owner's password here.
+      POSTGRES_PASSWORD: ""
       APP_URL: https://${DOMAIN:?set DOMAIN in .env}
       TEMPLATES_DIR: /app/templates
       KNOWLEDGE_DIR: /app/knowledge
@@ -76,7 +100,9 @@ services:
     volumes:
       - uploads:/app/uploads
       - ../certs:/app/certs:ro
-    depends_on: { postgres: { condition: service_healthy } }
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     <<: *hardened
     # Runs as the unprivileged user "app": no capabilities needed.
     # Read-only root; writable: the uploads volume and tmpfs. LibreOffice
