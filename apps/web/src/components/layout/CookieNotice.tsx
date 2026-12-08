@@ -20,16 +20,12 @@ export function CookieNotice() {
     const root = document.documentElement.style;
     if (!show || !el) return;
     const put = () => root.setProperty(noticeVar, `${el.offsetHeight + 12}px`);
-    // On a phone the help button hides while the notice is up (globals:
-    // SupportProvider reads this attribute): two floating things cover the page.
-    document.documentElement.setAttribute("data-cookie-notice", "");
     put();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(put);
     ro?.observe(el);
     return () => {
       ro?.disconnect();
       root.removeProperty(noticeVar);
-      document.documentElement.removeAttribute("data-cookie-notice");
     };
   }, [show]);
   if (!show) return null;

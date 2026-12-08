@@ -46,4 +46,15 @@ describe("Accordion", () => {
     );
     expect(container.querySelector("details")?.open).toBe(true);
   });
+
+  it("gives the shared name only to items, not to other children", () => {
+    const { container } = render(
+      <Accordion name="faq">
+        <p data-testid="note">Справка</p>
+        <AccordionItem><AccordionTrigger>Вопрос</AccordionTrigger><AccordionContent>Ответ</AccordionContent></AccordionItem>
+      </Accordion>,
+    );
+    expect(container.querySelector("[data-testid=note]")).not.toHaveAttribute("name");
+    expect(container.querySelector("details")).toHaveAttribute("name", "faq");
+  });
 });

@@ -270,7 +270,7 @@ test("a pinned section heading covers the cards scrolled under it", async ({ pag
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   const top = await page.evaluate(async () => {
-    const icon = document.querySelector<HTMLElement>("#how [data-slot=feature-card] span.rounded-xl")!;
+    const icon = document.querySelector<HTMLElement>("#how [data-slot=feature-icon]")!;
     window.scrollBy({ top: icon.getBoundingClientRect().top - 110, behavior: "instant" });
     await new Promise((r) => setTimeout(r, 300));
     const r = icon.getBoundingClientRect();

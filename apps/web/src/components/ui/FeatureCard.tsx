@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { PointerEvent, ReactNode } from "react";
+import { useId, type PointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { CrossDecor } from "./CrossDecor";
 
@@ -38,6 +38,7 @@ function follow(e: PointerEvent<HTMLElement>) {
 
 export function FeatureCard({ icon, title, children, href, as = "div", level = 3, mark, className, "data-testid": testId }: CardProps) {
   const Heading = level === 2 ? "h2" : "h3";
+  const id = useId();
   const body = (
     <>
       {/* Spotlight: the accent at 14 %, fades in on hover at --mx/--my. */}
@@ -49,13 +50,14 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
       <CrossDecor at="top-start" />
       <CrossDecor at="bottom-end" />
       {mark && <span aria-hidden className="absolute end-5 top-5 font-display text-sm font-bold tabular-nums text-text-2">{mark}</span>}
-      <span aria-hidden className="relative z-10 flex w-fit items-center justify-center rounded-xl border border-line bg-surface-2/60 p-3 text-text transition-colors duration-300 group-hover:border-accent/40 [&_svg]:size-5 [&_svg]:stroke-[1.5]">
+      <span aria-hidden data-slot="feature-icon" className="relative z-10 flex w-fit items-center justify-center rounded-xl border border-line bg-surface-2/60 p-3 text-text transition-colors duration-300 group-hover:border-accent/40 [&_svg]:size-5 [&_svg]:stroke-[1.5]">
         {icon}
       </span>
-      <span className="relative z-10 flex flex-col gap-2">
-        <Heading className="font-display text-lg font-bold">{title}</Heading>
-        <span className="text-sm leading-relaxed text-text-2">{children}</span>
-      </span>
+      {/* div, not span: a heading may not sit in an inline element. */}
+      <div className="relative z-10 flex flex-col gap-2">
+        <Heading id={`${id}-t`} className="font-display text-lg font-bold">{title}</Heading>
+        <div id={`${id}-d`} className="text-sm leading-relaxed text-text-2">{children}</div>
+      </div>
     </>
   );
   // isolate: the z-10 inside (icon, text, crosses) stays inside the card and
@@ -64,11 +66,11 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
     "group relative isolate flex h-full flex-col gap-6 rounded-2xl bg-surface px-6 pb-6 pt-8",
     // A faint accent glow from the top left corner, as in the original.
     "bg-[radial-gradient(50%_80%_at_25%_0%,color-mix(in_oklch,var(--accent)_7%,transparent),transparent)]",
-    href && "transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+    href && "transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
     className,
   );
   if (href) {
-    const link = <Link href={href} data-testid={testId} data-slot="feature-card" onPointerMove={follow} className={cls}>{body}</Link>;
+    const link = <Link href={href} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} data-testid={testId} data-slot="feature-card" onPointerMove={follow} className={cls}>{body}</Link>;
     return as === "li" ? <li className="list-none">{link}</li> : link;
   }
   const Tag = as;

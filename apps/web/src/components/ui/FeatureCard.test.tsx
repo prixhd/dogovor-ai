@@ -32,4 +32,15 @@ describe("FeatureCard", () => {
     expect(card.style.getPropertyValue("--mx")).toBe("40px");
     expect(card.style.getPropertyValue("--my")).toBe("50px");
   });
+
+  it("names a card link by its title and describes it by the text", () => {
+    render(<FeatureCard icon={<FileText />} title="Каталог" href="/catalog">Шаблоны договоров</FeatureCard>);
+    const link = screen.getByRole("link", { name: "Каталог" });
+    expect(link).toHaveAccessibleDescription("Шаблоны договоров");
+  });
+
+  it("keeps the heading out of inline elements (valid HTML)", () => {
+    render(<FeatureCard icon={<FileText />} title="Шаг">Текст</FeatureCard>);
+    expect(screen.getByRole("heading").parentElement!.tagName).toBe("DIV");
+  });
 });

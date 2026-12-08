@@ -102,20 +102,9 @@ test("help widget: the keyboard keeps working between steps", async ({ page }) =
 
 // Review 05.12: the open widget covered the cookie notice, so «Понятно»
 // could not be pressed. Now the widget and the button stand above it.
-// Design pass 08.12: on a phone the button waits until the notice is gone.
-test("on a phone the help button hides while the cookie notice is up", async ({ browser }) => {
-  const page = await (await browser.newContext({ viewport: { width: 375, height: 740 }, locale: "ru-RU" })).newPage();
-  test.skip(!(await supportOn(page)), "requests are off on this server");
-  await page.goto("/");
-  const notice = page.getByRole("region", { name: "Уведомление о cookie" });
-  const button = page.getByRole("button", { name: "Помощь", exact: true });
-  await expect(notice).toBeVisible();
-  await expect(button).toBeHidden();
-  await notice.getByRole("button", { name: "Понятно" }).click();
-  await expect(button).toBeVisible();
-});
-
-for (const size of [{ width: 1280, height: 800 }]) {
+// Code review 08.12: on a phone too the button stays and stands above the
+// (now one-line) notice, so support is reachable from the first screen.
+for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 740 }]) {
   test(`help widget stands above the cookie notice (${size.width}px)`, async ({ browser }) => {
     // A plain context: the notice is not pre-dismissed here.
     const page = await (await browser.newContext({ viewport: size, locale: "ru-RU" })).newPage();

@@ -28,7 +28,7 @@ export function Footer() {
                 {contacts.map((c) => (
                   <div key={c.label} className="contents">
                     <dt className="text-text-2">{c.label}</dt>
-                    <dd className="select-all break-all text-text">{c.value}</dd>
+                    <dd className="select-all break-words text-text">{c.value}</dd>
                   </div>
                 ))}
               </dl>

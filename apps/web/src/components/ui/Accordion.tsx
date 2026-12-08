@@ -15,7 +15,7 @@ type ItemProps = { children: ReactNode; className?: string; open?: boolean; name
 export function Accordion({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
   return (
     <div className={cn("divide-y divide-line", className)}>
-      {Children.map(children, (c) => (isValidElement(c) ? cloneElement(c as ReactElement<ItemProps>, { name }) : c))}
+      {Children.map(children, (c) => (isValidElement(c) && c.type === AccordionItem ? cloneElement(c as ReactElement<ItemProps>, { name }) : c))}
     </div>
   );
 }
