@@ -1,4 +1,4 @@
-import { expect, hydrated, mailToken, newReadyPage, test, watchCsp } from "./fixtures";
+import { expect, hydrated, mailToken, newReadyPage, signUpApi, test, watchCsp } from "./fixtures";
 
 test("accounts: confirm the address, reset the password, delete the account", async ({ page, browser }) => {
   const started = Date.now();
@@ -80,4 +80,23 @@ test("cookie notice: shown once, remembered after «Понятно»", async ({ 
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(notice).toHaveCount(0);
   expect(violations).toEqual([]);
+});
+
+// Web guidelines review 08.12: the phone menu of the cabinet is a modal
+// panel: Escape closes it and focus goes back to the button that opened it.
+test("cabinet phone menu: Escape closes it, focus returns to the button", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await signUpApi(page, `e2e-drawer-${Date.now()}@example.test`, "e2e-drawer-password");
+  const opener = page.getByRole("button", { name: "Открыть меню" });
+  await opener.click();
+  const menu = page.getByRole("dialog", { name: "Меню кабинета" });
+  await expect(menu.getByRole("link", { name: "Настройки" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(opener).toBeFocused();
+  // The backdrop closes it too.
+  await opener.click();
+  await expect(menu).toBeVisible();
+  await page.mouse.click(360, 400);
+  await expect(menu).toBeHidden();
 });

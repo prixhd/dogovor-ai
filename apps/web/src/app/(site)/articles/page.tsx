@@ -47,7 +47,7 @@ export default async function ArticlesPage({ searchParams }: Props) {
       <form role="search" action="/articles" className="flex h-12 max-w-xl items-center gap-3 rounded-full border border-line bg-surface px-5 focus-within:border-ai focus-within:ring-4 focus-within:ring-ai/15">
         <Search className="size-5 text-text-2" aria-hidden />
         <label htmlFor="articles-q" className="sr-only">Поиск по статьям</label>
-        <input id="articles-q" name="q" defaultValue={q} placeholder="Поиск по статьям" className="h-full flex-1 bg-transparent outline-none" />
+        <input id="articles-q" name="q" defaultValue={q} placeholder="Поиск по статьям…" className="h-full flex-1 bg-transparent outline-none" />
         {tag && <input type="hidden" name="tag" value={tag} />}
       </form>
       {tags.length > 0 && (

@@ -126,7 +126,7 @@ export default function DocumentsPage() {
                 <h2 id="all" className="text-ui font-semibold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
                 <div className="ml-auto flex h-10 items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
                   <Search className="size-4 text-text-2" />
-                  <input aria-label="Поиск по документам" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск" className="w-40 bg-transparent text-sm outline-none" />
+                  <input aria-label="Поиск по документам" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск…" className="w-40 bg-transparent text-sm outline-none" />
                 </div>
                 {selected.size > 0 && <Button size="sm" variant="danger" onClick={() => setConfirm([...selected])}><Trash2 className="size-4" />Удалить ({selected.size})</Button>}
               </div>

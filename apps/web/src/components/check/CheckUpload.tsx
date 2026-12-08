@@ -9,7 +9,8 @@ import { useAuth } from "@/lib/auth";
 import { checkFileError } from "@/lib/check";
 import { cn } from "@/lib/cn";
 
-const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} КБ` : `${(n / 1024 / 1024).toFixed(1)} МБ`);
+const mb = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const kb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}\u00a0КБ` : `${mb.format(n / 1024 / 1024)}\u00a0МБ`);
 
 /** Upload a contract for an AI check (signed-in users). */
 export function CheckUpload() {

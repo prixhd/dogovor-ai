@@ -126,7 +126,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
           {!user && (
             <label className="flex flex-col gap-1.5 text-sm">
               Почта для ответа
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className={field} />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" spellCheck={false} className={field} />
               <span className="text-caption text-text-2">Ответ придёт на эту почту.</span>
             </label>
           )}

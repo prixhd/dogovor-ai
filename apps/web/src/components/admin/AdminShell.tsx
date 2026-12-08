@@ -8,6 +8,7 @@ import { Logo } from "@/components/layout/Logo";
 import { NotFoundView } from "@/components/layout/NotFoundView";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Skeleton } from "@/components/ui/Card";
+import { Drawer } from "@/components/ui/Drawer";
 import { MfaGate } from "@/components/admin/MfaGate";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -31,6 +32,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const closeMenu = useCallback(() => setOpen(false), []);
   useEffect(() => setOpen(false), [path]);
   const staff = !!user && isStaff(user.role);
   // Second-factor state for the signed-in staff member. `unlocked` remembers
@@ -125,11 +127,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] lg:p-3">
       <aside className="fixed inset-y-3 left-3 hidden w-[272px] rounded-3xl bg-[color-mix(in_srgb,var(--surface-2)_60%,transparent)] lg:block">{sidebar}</aside>
-      {open && (
-        <div className="fixed inset-0 z-50 bg-black/30 lg:hidden" onClick={() => setOpen(false)}>
-          <aside className="h-full w-[290px] animate-rise bg-bg" onClick={(e) => e.stopPropagation()}>{sidebar}</aside>
-        </div>
-      )}
+      <Drawer open={open} onClose={closeMenu} label="Меню админки" className="lg:hidden">{sidebar}</Drawer>
       <div className="flex min-h-dvh flex-col bg-surface lg:ml-[284px] lg:min-h-[calc(100dvh-24px)] lg:rounded-3xl lg:border lg:border-line lg:shadow-soft">
         <div className="flex h-16 items-center gap-3 border-b border-line px-4 lg:hidden">
           <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>

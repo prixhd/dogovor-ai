@@ -87,7 +87,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <div className="flex items-center gap-4 text-sm text-text-2"><span className="h-px flex-1 bg-line" />или по почте<span className="h-px flex-1 bg-line" /></div>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {!isLogin && <Input label="Имя" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} placeholder="Как к вам обращаться" />}
-        <Input label="Почта" type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} placeholder="you@example.ru" />
+        <Input label="Почта" type="email" autoComplete="email" spellCheck={false} required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} placeholder="you@example.ru" />
         <PasswordInput
           label="Пароль"
           autoComplete={isLogin ? "current-password" : "new-password"}

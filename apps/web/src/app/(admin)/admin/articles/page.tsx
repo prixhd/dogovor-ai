@@ -82,8 +82,8 @@ function Articles() {
         footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Отмена</Button><Button onClick={create} loading={busy} disabled={!title.trim()}>Создать</Button></>}
       >
         <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5 text-sm font-medium">Заголовок<input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className="h-11 rounded-xl border border-line-strong bg-bg px-3 font-normal outline-none focus:border-ai" /></label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">Адрес страницы<input value={slug} placeholder={slugify(title) || "kak-sostavit-dogovor"} onChange={(e) => setSlug(e.target.value.toLowerCase())} className="h-11 rounded-xl border border-line-strong bg-bg px-3 font-mono text-sm font-normal outline-none focus:border-ai" /></label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Заголовок<input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} className="h-11 rounded-xl border border-line-strong bg-bg px-3 font-normal outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" /></label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Адрес страницы<input value={slug} placeholder={slugify(title) || "kak-sostavit-dogovor"} onChange={(e) => setSlug(e.target.value.toLowerCase())} className="h-11 rounded-xl border border-line-strong bg-bg px-3 font-mono text-sm font-normal outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" /></label>
         </div>
       </Modal>
     </>

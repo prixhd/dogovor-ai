@@ -15,7 +15,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <Link href="/" className={cn("flex items-center gap-2.5 font-display text-xl font-extrabold tracking-tight", className)} aria-label="договор.ai: на главную">
       <LogoMark />
-      <span>
+      <span translate="no">
         договор<span className="text-accent">.ai</span>
       </span>
     </Link>

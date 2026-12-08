@@ -82,7 +82,7 @@ function Users() {
       <div className="flex flex-col gap-4 px-5 py-6 sm:px-8">
         <div className="flex h-11 max-w-md items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
           <Search className="size-4 text-text-2" />
-          <input aria-label="Поиск по почте или имени" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Почта или имя" className="flex-1 bg-transparent text-sm outline-none" />
+          <input aria-label="Поиск по почте или имени" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Почта или имя…" className="flex-1 bg-transparent text-sm outline-none" />
         </div>
         {!data ? (
           <Skeleton className="h-72 rounded-2xl" />

@@ -141,6 +141,11 @@ html {
   scroll-padding-top: 88px;
 }
 
+/* No double-tap-zoom delay on controls. */
+a, button, input, select, textarea, label, summary {
+  touch-action: manipulation;
+}
+
 /* Interface headings only: a document's headings keep the layout it will print with. */
 h1:not(.doc-sheet *),
 h2:not(.doc-sheet *) {

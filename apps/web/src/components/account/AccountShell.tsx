@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FileText, IdCard, LogOut, PanelLeft, Plus, Settings, Shield, X, Scale } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { LinkButton } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Card";
+import { Drawer } from "@/components/ui/Drawer";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { adminHome } from "@/lib/roles";
@@ -26,6 +27,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const closeMenu = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(path)}`);
@@ -82,11 +84,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] lg:p-3">
       <aside className="fixed inset-y-3 left-3 hidden w-[272px] rounded-3xl bg-[color-mix(in_srgb,var(--surface-2)_60%,transparent)] lg:block">{sidebar}</aside>
-      {open && (
-        <div className="fixed inset-0 z-50 bg-black/30 lg:hidden" onClick={() => setOpen(false)}>
-          <aside className="h-full w-[290px] animate-rise bg-bg" onClick={(e) => e.stopPropagation()}>{sidebar}</aside>
-        </div>
-      )}
+      <Drawer open={open} onClose={closeMenu} label="Меню кабинета" className="lg:hidden">{sidebar}</Drawer>
       <div className="flex min-h-dvh flex-col bg-surface lg:ml-[284px] lg:min-h-[calc(100dvh-24px)] lg:rounded-3xl lg:border lg:border-line lg:shadow-soft">
         <div className="flex h-16 items-center gap-3 border-b border-line px-4 lg:hidden">
           <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>

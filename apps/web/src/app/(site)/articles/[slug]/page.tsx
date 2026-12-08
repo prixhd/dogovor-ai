@@ -73,7 +73,7 @@ export default async function ArticlePage({ params }: Props) {
           )}
         </header>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {a.cover && <img src={a.cover} alt="" className="aspect-[16/9] w-full rounded-3xl object-cover" />}
+        {a.cover && <img src={a.cover} alt="" fetchPriority="high" className="aspect-[16/9] w-full rounded-3xl object-cover" />}
         {d.toc.length >= 2 && (
           <details className="rounded-2xl border border-line bg-surface p-4 lg:hidden">
             <summary className="cursor-pointer font-semibold">Содержание</summary>

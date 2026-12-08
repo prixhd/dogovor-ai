@@ -63,7 +63,7 @@ export function ForgotForm() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <Heading title="Забыли пароль?" text="Укажите почту аккаунта: пришлём ссылку, чтобы задать новый пароль." />
-      <Input label="Почта" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={fieldError} placeholder="you@example.ru" />
+      <Input label="Почта" type="email" autoComplete="email" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} error={fieldError} placeholder="you@example.ru" />
       <Alert text={error} />
       <Button type="submit" size="lg" loading={busy}>Отправить ссылку</Button>
       <Link href="/login" className="text-center text-sm text-text-2 hover:text-text hover:underline">Вспомнили пароль? Войти</Link>
