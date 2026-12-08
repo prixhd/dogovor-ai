@@ -30,7 +30,7 @@ import (
 func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Server) {
 	t.Helper()
 	pool := testutil.DB(t)
-	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, ProxyHops: 1, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10, SupportGuestPerHour: 5,
+	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, ProxyHops: 1, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10, LoginPerIP: 30, SupportGuestPerHour: 5,
 		KnowledgeDir: filepath.Join("..", "..", "..", "..", "knowledge")}
 	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool).WithCipher(testutil.DataBox(t)), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t), Mailer: &mail.Memory{}}
 	s.Templates = NewTemplateService(s.Store, s.Log)

@@ -68,6 +68,7 @@ type Config struct {
 	AIUnverifiedLimit                                             int // signed in, address not confirmed
 	AIGlobalReservePct                                            int // share of AIGlobalLimit kept for confirmed users
 	RegisterPerHour                                               int
+	LoginPerIP                                                    int    // sign-in attempts per IP per 15 minutes
 	SupportGuestPerHour                                           int    // help-widget requests per guest IP
 	APIPerMinuteIP                                                int    // all API requests per address (0: off)
 	CaptchaClientKey                                              string // Yandex SmartCaptcha; both keys switch it on
@@ -132,6 +133,7 @@ func Load() Config {
 		AIUnverifiedLimit:         envInt("AI_DAILY_UNVERIFIED_LIMIT", 10),
 		AIGlobalReservePct:        envInt("AI_GLOBAL_RESERVE_PCT", 20),
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
+		LoginPerIP:                envInt("AUTH_LOGIN_PER_IP", 30),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
 		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 1200),
 		CaptchaClientKey:          env("SMARTCAPTCHA_CLIENT_KEY", ""),

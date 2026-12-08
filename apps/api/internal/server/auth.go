@@ -152,7 +152,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	c := req.credentials
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
-	if !s.limit(w, r, "login-ip:"+ip, 30, 15*time.Minute) {
+	if !s.limit(w, r, "login-ip:"+ip, max(s.Cfg.LoginPerIP, 1), 15*time.Minute) {
 		return
 	}
 	failKey := "login-fail:" + emailKey(c.Email)
