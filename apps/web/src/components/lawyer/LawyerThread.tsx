@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api";
 import { getRequest, LAWYER_POLL_MS, sendMessage, statusLabel, type LawyerMessage, type LawyerRequest } from "@/lib/lawyer";
 
+const sameJSON = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const time = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** The conversation of one request: messages and a reply box. Polls while
@@ -23,8 +24,9 @@ export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className, on
   const load = useCallback(async () => {
     try {
       const r = await getRequest(requestId);
-      setReq(r.request);
-      setMsgs(r.messages);
+      // A poll that brings nothing new keeps the old state: no re-render.
+      setReq((old) => (sameJSON(old, r.request) ? old : r.request));
+      setMsgs((old) => (sameJSON(old, r.messages) ? old : r.messages));
       setError("");
     } catch (e) {
       if (onGone && e instanceof ApiError && e.status === 404) return onGone();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { RenderedBlock, RenderedDoc, Segment } from "@/lib/template";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Card";
@@ -35,7 +35,9 @@ function FieldValue({ text, missing }: { text: string; missing: boolean }) {
   return <span key={flash} className={flash ? "field-flash" : undefined}>{text}</span>;
 }
 
-export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtra }: Props) {
+/** Memoized: typing in the form re-renders the constructor, but the sheet
+ *  changes only when the preview answers (review 08.12). */
+export const DocSheet = memo(function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtra }: Props) {
   if (!doc) {
     return (
       <div className="doc-sheet mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-lg p-10 shadow-lift">
@@ -107,4 +109,4 @@ export function DocSheet({ doc, activeField, onFieldClick, highlight, renderExtr
       })}
     </article>
   );
-}
+});

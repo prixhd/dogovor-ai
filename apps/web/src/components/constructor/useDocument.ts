@@ -88,15 +88,18 @@ export function useDocument(t: Template, docId: string | null) {
     }
   }, [data, edits, savedId, title, ready, t.slug]);
 
-  // Live preview (debounced, latest response wins).
+  // Live preview (debounced, latest response wins). A request the next
+  // change made stale is aborted, so the server stops working on it.
   useEffect(() => {
     if (!ready) return;
     const my = ++seq.current;
+    const ctl = new AbortController();
     const h = setTimeout(async () => {
       try {
         const r = await api<{ document: RenderedDoc; errors: Record<string, string>; missing?: string[] }>(`/templates/${t.slug}/preview?version=${t.version}`, {
           method: "POST",
           json: { data, edits },
+          signal: ctl.signal,
         });
         if (my === seq.current) {
           setDoc(r.document);
@@ -107,7 +110,10 @@ export function useDocument(t: Template, docId: string | null) {
         /* keep last preview */
       }
     }, doc ? 220 : 0);
-    return () => clearTimeout(h);
+    return () => {
+      clearTimeout(h);
+      ctl.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, edits, ready, t.slug]);
 

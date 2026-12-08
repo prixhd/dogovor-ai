@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/lib/auth";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { evalCond, stepOfField, stepProgress, type Template } from "@/lib/template";
+import { evalCond, stepOfField, stepProgress, type RenderedBlock, type Template } from "@/lib/template";
 import { DocSheet } from "./DocSheet";
 import { FieldInput } from "./FieldInput";
 import { PartyPanel } from "./PartyPanel";
@@ -19,6 +19,7 @@ import { ConditionsCard } from "./ConditionsCard";
 import { CONDITIONS_ID, conditionsEdit, takesConditions } from "@/lib/conditions";
 import { AIPrefillBanner } from "./AIPrefillBanner";
 import { useDocument } from "./useDocument";
+import { useProposals, type Highlight } from "./useProposals";
 import { useDismiss } from "@/lib/useDismiss";
 import { undoBlock } from "@/lib/edits";
 import { UndoClause } from "./UndoClause";
@@ -49,7 +50,11 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const [mobileTab, setMobileTab] = useState<"form" | "doc">("form");
   const [authModal, setAuthModal] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "docx" | "pdf">("");
-  const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
+  // Marks the page sets itself («Ваши условия» just added); the AI editor's
+  // proposals add theirs, worked out while rendering.
+  const [marks, setMarks] = useState<Highlight>({});
+  const ai = useProposals(d.edits);
+  const highlight = useMemo(() => ({ ...ai.highlight, ...marks }), [ai.highlight, marks]);
   const [lawyerOpen, setLawyerOpen] = useState(false);
   // One window in the corner at a time: «Наш юрист» hides the help button.
   const { setHidden: hideHelp } = useSupport();
@@ -66,17 +71,27 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
   // Undoes a clause's change; the focus moves to the clause (its template
   // text is back) or, for a removed clause, to the one before it.
-  const undoClause = (id: string, inserted: boolean) => {
-    const blocks = d.doc?.blocks ?? [];
-    const i = blocks.findIndex((b) => b.id === id);
-    const target = inserted ? (blocks[i - 1] ?? blocks[i + 1])?.id : id;
-    d.setEdits(undoBlock(d.edits, id));
-    requestAnimationFrame(() => {
-      const el = target ? document.getElementById(`blk-${target}`) : null;
-      el?.setAttribute("tabindex", "-1");
-      el?.focus();
-    });
-  };
+  // Stable between keystrokes (it only changes with the document): the
+  // memoized sheet gets it through renderExtra.
+  const { doc, setEdits } = d;
+  const undoClause = useCallback(
+    (id: string, inserted: boolean) => {
+      const blocks = doc?.blocks ?? [];
+      const i = blocks.findIndex((b) => b.id === id);
+      const target = inserted ? (blocks[i - 1] ?? blocks[i + 1])?.id : id;
+      setEdits((e) => undoBlock(e, id));
+      requestAnimationFrame(() => {
+        const el = target ? document.getElementById(`blk-${target}`) : null;
+        el?.setAttribute("tabindex", "-1");
+        el?.focus();
+      });
+    },
+    [doc, setEdits],
+  );
+  const renderUndo = useCallback(
+    (b: RenderedBlock) => (b.inserted || b.edited) && <UndoClause inserted={!!b.inserted} num={b.num} onConfirm={() => undoClause(b.id, !!b.inserted)} />,
+    [undoClause],
+  );
 
   const focusField = useCallback(
     (id: string) => {
@@ -131,8 +146,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     if (!e) return toast("Документ ещё загружается, попробуйте через секунду", "error");
     d.setEdits(e);
     setMobileTab("doc");
-    setHighlight((h) => ({ ...h, [CONDITIONS_ID]: "add" }));
-    window.setTimeout(() => setHighlight((h) => {
+    setMarks((h) => ({ ...h, [CONDITIONS_ID]: "add" }));
+    window.setTimeout(() => setMarks((h) => {
       const rest = { ...h };
       delete rest[CONDITIONS_ID];
       return rest;
@@ -306,15 +321,13 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             </p>
           )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
-            <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={(b) => (b.inserted || b.edited) && (
-              <UndoClause inserted={!!b.inserted} num={b.num} onConfirm={() => undoClause(b.id, !!b.inserted)} />
-            )} />
+            <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={renderUndo} />
           </div>
         </section>
 
         {/* Right: AI */}
         {mode === "ai" && (
-          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} setHighlight={setHighlight} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} onBusyChange={setAiBusy} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
+          <AIPanel context={{ templateSlug: t.slug, templateVersion: t.version, data: d.data }} roles={t.roles} doc={d.doc} edits={d.edits} setEdits={d.setEdits} proposals={ai.proposals} setProposals={ai.setProposals} request={aiRequest} onRequestHandled={() => setAiRequest(undefined)} onBusyChange={setAiBusy} className={cn(mobileTab !== "doc" && "hidden lg:flex")} />
         )}
       </div>
 

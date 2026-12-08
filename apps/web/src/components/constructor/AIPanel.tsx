@@ -1,13 +1,14 @@
 "use client";
 
-import { useRef, useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, ShieldAlert, ShieldCheck, Sparkles, X, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api";
 import type { Citation } from "@/lib/ai";
 import { cn } from "@/lib/cn";
 import { wordDiff } from "@/lib/diff";
-import { acceptedState, applyOp, retarget, type EditOp } from "@/lib/edits";
+import { acceptedState, applyOp, type EditOp } from "@/lib/edits";
+import type { Proposal } from "./useProposals";
 import Link from "next/link";
 import type { Edits, RenderedBlock, RenderedDoc, Role } from "@/lib/template";
 
@@ -20,7 +21,9 @@ type Props = {
   doc: RenderedDoc | null;
   edits: Edits;
   setEdits: (e: Edits) => void;
-  setHighlight: (h: Record<string, "add" | "change" | "remove">) => void;
+  /** Kept by the page (useProposals), which highlights them on the sheet. */
+  proposals: Proposal[];
+  setProposals: Dispatch<SetStateAction<Proposal[]>>;
   className?: string;
   /** An instruction sent from outside the panel («Ваши условия»); a new id runs it once. */
   request?: { id: number; text: string };
@@ -29,8 +32,6 @@ type Props = {
   /** Reports when an answer is coming, so the questionnaire can wait for it. */
   onBusyChange?: (busy: boolean) => void;
 };
-
-type Proposal = EditOp & { status: "pending" | "accepted" | "rejected" };
 
 const acceptedLabel = { applied: "Принято", changed: "Изменено вами", undone: "Отменено" } as const;
 
@@ -48,7 +49,7 @@ function showClause(id?: string) {
 }
 
 /** Mode C: AI editor with accept/reject diff (no questions about norms: client, 04.12). */
-export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, className, request, onRequestHandled, onBusyChange }: Props) {
+export function AIPanel({ context, roles, doc, edits, setEdits, proposals, setProposals, className, request, onRequestHandled, onBusyChange }: Props) {
   const [side, setSide] = useState<string>("neutral");
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,6 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
   const [error, setError] = useState("");
   const [summary, setSummary] = useState("");
   const [citations, setCitations] = useState<Citation[]>([]);
-  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [quota, setQuota] = useState<{ remaining: number; limit: number } | null>(null);
 
   useEffect(() => {
@@ -65,27 +65,10 @@ export function AIPanel({ context, roles, doc, edits, setEdits, setHighlight, cl
   }, []);
 
   const blocks = useMemo(() => new Map((doc?.blocks ?? []).map((b) => [b.id, b])), [doc]);
-  // The person removed an added clause in the document: pending inserts
-  // anchored to it move to its place.
-  const prevEdits = useRef(edits);
-  useEffect(() => {
-    const prev = prevEdits.current;
-    prevEdits.current = edits;
-    setProposals((ps) => retarget(ps, prev, edits));
-  }, [edits]);
   const docContext = { ...context, edits };
 
-  useEffect(() => {
-    const h: Record<string, "add" | "change" | "remove"> = {};
-    for (const p of proposals) {
-      if (p.status !== "pending") continue;
-      if (p.op === "replace") h[p.id] = "change";
-      if (p.op === "delete") h[p.id] = "remove";
-      if (p.op === "insert" && p.after) h[p.after] = h[p.after] ?? "add";
-    }
-    setHighlight(h);
-  }, [proposals, setHighlight]);
-  useEffect(() => () => setHighlight({}), [setHighlight]);
+  // Closing the panel drops its proposals (and their highlight), as before.
+  useEffect(() => () => setProposals([]), [setProposals]);
 
   const run = async (text: string) => {
     const instr = text.trim();

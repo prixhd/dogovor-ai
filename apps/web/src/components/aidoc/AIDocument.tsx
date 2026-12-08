@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AIPanel } from "@/components/constructor/AIPanel";
+import { useProposals } from "@/components/constructor/useProposals";
 import { DocSheet } from "@/components/constructor/DocSheet";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
@@ -30,13 +31,13 @@ export function AIDocument({ id }: { id: string }) {
   const [failed, setFailed] = useState("");
   const [title, setTitle] = useState("");
   const [edits, setEdits] = useState<Edits>({});
+  const ai = useProposals(edits);
   const [sheet, setSheet] = useState<RenderedDoc | null>(null);
   const [citations, setCitations] = useState<Citation[]>([]);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const previewSeq = useRef(0);
   const savedTitle = useRef("");
-  const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
   const [busy, setBusy] = useState(false);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -193,7 +194,7 @@ export function AIDocument({ id }: { id: string }) {
           )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             {sheet ? (
-              <DocSheet doc={sheet} highlight={highlight} />
+              <DocSheet doc={sheet} highlight={ai.highlight} />
             ) : previewFailed ? (
               <p role="alert" className="py-16 text-center text-text-2">Лист не загрузился. <button type="button" onClick={loadPreview} className="font-semibold text-accent-text underline">Повторить</button></p>
             ) : (
@@ -201,7 +202,7 @@ export function AIDocument({ id }: { id: string }) {
             )}
           </div>
         </section>
-        <AIPanel context={{ documentId: id }} roles={[]} doc={sheet} edits={edits} setEdits={changeEdits} setHighlight={setHighlight} />
+        <AIPanel context={{ documentId: id }} roles={[]} doc={sheet} edits={edits} setEdits={changeEdits} proposals={ai.proposals} setProposals={ai.setProposals} />
       </div>
     </div>
   );

@@ -20,15 +20,19 @@ async function fetchArticleSlugs(): Promise<{ slug: string; publishedAt?: string
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
-  // An API outage drops the templates from this answer, not the whole sitemap.
-  const templates = await fetchCatalog().catch(() => []);
-  const articles = articlesEnabled() ? await fetchArticleSlugs() : [];
+  // Asked in parallel. An API outage drops the templates from this answer,
+  // not the whole sitemap.
+  const [templates, articles, support] = await Promise.all([
+    fetchCatalog().catch(() => []),
+    articlesEnabled() ? fetchArticleSlugs() : [],
+    supportEnabled(),
+  ]);
   return [
     { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${base}/catalog`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${base}/ai`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${base}/check`, changeFrequency: "monthly", priority: 0.8 },
-    ...((await supportEnabled()) ? [{ url: `${base}/lawyer`, changeFrequency: "monthly" as const, priority: 0.7 }, { url: `${base}/court`, changeFrequency: "monthly" as const, priority: 0.7 }] : []),
+    ...(support ? [{ url: `${base}/lawyer`, changeFrequency: "monthly" as const, priority: 0.7 }, { url: `${base}/court`, changeFrequency: "monthly" as const, priority: 0.7 }] : []),
     { url: `${base}/tariffs`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/calculator`, changeFrequency: "monthly", priority: 0.7 },
     ...(articlesEnabled() ? [{ url: `${base}/articles`, changeFrequency: "weekly" as const, priority: 0.6 }] : []),

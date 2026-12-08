@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
 import { Copy, Download, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
@@ -114,7 +113,11 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
   useEffect(() => {
     if (!setup) return;
     let live = true;
-    QRCode.toDataURL(setup.url, { margin: 1, width: 220 }).then((u) => live && setQr(u), () => live && setQr(""));
+    // Loaded only here, when a staff member sets up 2FA: every admin page
+    // carried ~12 kB of it before (review 08.12).
+    import("qrcode")
+      .then((m) => m.default.toDataURL(setup.url, { margin: 1, width: 220 }))
+      .then((u) => live && setQr(u), () => live && setQr(""));
     return () => {
       live = false;
     };
