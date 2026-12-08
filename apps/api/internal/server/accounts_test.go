@@ -197,23 +197,25 @@ func TestMailerRequiredOnServers(t *testing.T) {
 	}
 }
 
-func TestVerifyOnlyByTheTokensOwner(t *testing.T) {
+// The confirmation link proves the address, so it signs in on any browser
+// (sign-up starts no session since 09.12) and works only once.
+func TestVerifyLinkSignsIn(t *testing.T) {
 	ts, _ := newTestServer(t)
-	victim := newClient(t, ts)
-	email := victim.registerUnverified()
-	tok := tokenIn(t, victim.mailTo(email))
+	owner := newClient(t, ts)
+	email := owner.registerUnverified()
+	tok := tokenIn(t, owner.mailTo(email))
 	anon := newClient(t, ts)
-	if r := anon.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 401 {
-		t.Fatalf("anonymous confirmation: %d", r.Code)
+	r := anon.do("POST", "/auth/verify", map[string]string{"token": tok})
+	if r.Code != 200 || !strings.Contains(r.Header.Get("Set-Cookie"), "sid=") {
+		t.Fatalf("link on a new browser: %d %s", r.Code, r.Body)
 	}
-	attacker := newClient(t, ts)
-	attacker.registerUnverified()
-	if r := attacker.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 400 {
-		t.Fatalf("someone else's link confirmed: %d", r.Code)
+	var me struct{ User *publicUser }
+	anon.do("GET", "/auth/me", nil).JSON(t, &me)
+	if me.User == nil || me.User.Email != email || !me.User.EmailVerified {
+		t.Fatalf("me after the link: %+v", me.User)
 	}
-	// The foreign attempt did not spend the link.
-	if r := victim.do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 200 {
-		t.Fatalf("owner after a foreign attempt: %d %s", r.Code, r.Body)
+	if r := newClient(t, ts).do("POST", "/auth/verify", map[string]string{"token": tok}); r.Code != 400 {
+		t.Fatalf("link used twice: %d", r.Code)
 	}
 }
 
@@ -305,7 +307,7 @@ func TestYandexLinkIsReportedToTheOwner(t *testing.T) {
 	})
 	owner := newClient(t, ts)
 	r := owner.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "consent": true})
-	if r.Code != 200 {
+	if r.Code != 202 {
 		t.Fatal(r.Body)
 	}
 	owner.confirmEmail(email)

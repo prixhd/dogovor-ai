@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/dogovor-ai/api/internal/auth"
 	"github.com/dogovor-ai/api/internal/errtrack"
 	"github.com/dogovor-ai/api/internal/httpx"
@@ -88,45 +90,107 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": fieldErrs})
 		return
 	}
+	// Same limit for a new and a taken address: it bounds the emails one
+	// address can receive and says nothing about whether it is registered.
+	if !s.limit(w, r, "register-email:"+emailKey(c.Email), 3, time.Hour) {
+		return
+	}
 	hash, err := auth.HashPassword(c.Password)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	// The answer is the same for a new and a taken address and starts no
+	// session, so sign-up cannot tell whether someone is our client (audit
+	// 09.12). The owner of a taken address gets «you already have an account»
+	// (or a fresh confirmation link if it was never confirmed); a new person
+	// signs in through the link in the confirmation email, or with the
+	// password. The email goes in the background: a slow SMTP must not stall
+	// sign-up, nor make the two answers differ in time.
 	u, err := s.Store.CreateUser(r.Context(), c.Email, c.Name, hash)
-	if errors.Is(err, store.ErrEmailTaken) {
-		httpx.JSON(w, http.StatusConflict, map[string]any{"error": "email_taken", "message": "Этот адрес уже зарегистрирован", "fields": map[string]string{"email": "Этот адрес уже зарегистрирован. Войдите"}})
-		return
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrEmailTaken):
+		old, lerr := s.Store.UserByEmail(r.Context(), c.Email)
+		if lerr != nil {
+			s.fail(w, lerr)
+			return
+		}
+		kind := store.MailAccountExists
+		if old.EmailVerifiedAt == nil && old.PasswordHash != nil {
+			kind = store.MailVerify
+		}
+		s.enqueueMail(r.Context(), kind, &old.ID)
+	case err != nil:
 		s.fail(w, err)
 		return
+	default:
+		s.enqueueMail(r.Context(), store.MailVerify, &u.ID)
 	}
-	// The account works right away; downloads wait for the confirmation. The
-	// email goes in the background: a slow SMTP must not stall sign-up.
-	s.enqueueMail(r.Context(), store.MailVerify, &u.ID)
-	s.startSession(w, r, u)
+	httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "check_email"})
 }
 
+type loginReq struct {
+	credentials
+	CaptchaToken string `json:"captchaToken"`
+}
+
+// Failed sign-ins per address in loginFailWin (audit 09.12). Only failures
+// count, so signing in often locks nobody out. After loginFailCaptcha the
+// address needs the captcha rather than a block, so a stranger guessing
+// cannot lock the owner out; without captcha keys loginFailMax blocks.
+const (
+	loginFailWin     = 15 * time.Minute
+	loginFailCaptcha = 5
+	loginFailMax     = 10
+)
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	var c credentials
-	if err := httpx.Decode(w, r, &c); err != nil {
+	var req loginReq
+	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
+	c := req.credentials
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
-	if !s.limit(w, r, "login-ip:"+ip, 30, 15*time.Minute) ||
-		!s.limit(w, r, "login-email:"+emailKey(c.Email), 10, 15*time.Minute) {
+	if !s.limit(w, r, "login-ip:"+ip, max(s.Cfg.LoginPerIP, 1), 15*time.Minute) {
 		return
+	}
+	failKey := "login-fail:" + emailKey(c.Email)
+	fails, err := s.limiter().Count(r.Context(), failKey, loginFailWin)
+	if err != nil {
+		// Like the other sign-in limits: a broken counter does not lock
+		// everyone out; the per-address IP limit above still applies.
+		s.Log.Error("rate limit", "err", err)
+	}
+	switch {
+	case fails >= loginFailCaptcha && s.captchaOn():
+		if strings.TrimSpace(req.CaptchaToken) == "" {
+			httpx.Error(w, http.StatusBadRequest, "captcha_required", "Слишком много неудачных попыток. Подтвердите, что вы не робот")
+			return
+		}
+		if !s.checkCaptcha(w, r, req.CaptchaToken) {
+			return
+		}
+	case fails >= loginFailMax:
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Слишком много попыток. Попробуйте позже")
+		return
+	}
+	failed := func() {
+		if _, err := s.limiter().Hit(r.Context(), failKey, loginFailMax, loginFailWin); err != nil {
+			s.Log.Error("rate limit", "err", err)
+		} else if fails+1 == loginFailCaptcha {
+			go s.securityNotice("5 неудачных входов в один аккаунт за 15 минут (дальше — с капчей)", uuid.Nil)
+		}
+		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Неверная почта или пароль")
 	}
 	u, err := s.Store.UserByEmail(r.Context(), c.Email)
 	if err != nil || u.PasswordHash == nil {
 		auth.DummyVerify(c.Password)
-		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Неверная почта или пароль")
+		failed()
 		return
 	}
 	if !auth.VerifyPassword(*u.PasswordHash, c.Password) {
-		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Неверная почта или пароль")
+		failed()
 		return
 	}
 	if u.BlockedAt != nil {

@@ -111,11 +111,13 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/logout", s.logout)
 		r.Post("/auth/password/forgot", s.forgotPassword)
 		r.Post("/auth/password/reset", s.resetPassword)
+		r.Post("/auth/verify", s.verifyEmail)
 		r.Get("/auth/yandex/start", s.yandexStart)
 		r.Get("/auth/yandex/callback", s.yandexCallback)
 		r.Group(func(r chi.Router) {
 			r.Use(requireStaff)
 			r.Get("/auth/mfa", s.mfaStatus)
+			r.Post("/auth/mfa/link", s.mfaEnrolLink)
 			r.Post("/auth/mfa/setup", s.mfaSetup)
 			r.Post("/auth/mfa/enable", s.mfaEnable)
 			r.Post("/auth/mfa/verify", s.mfaVerify)
@@ -134,7 +136,6 @@ func (s *Server) Router() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)
-			r.Post("/auth/verify", s.verifyEmail)
 			r.Post("/auth/verify/resend", s.resendVerification)
 			r.Post("/auth/logout-all", s.logoutEverywhere)
 			r.Delete("/auth/account", s.deleteAccount)
@@ -270,8 +271,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	if moved > 0 {
 		// Old plain row versions stay in the data files until the table is rewritten.
+		// VACUUM FULL needs the table owner; the API's own role on a server
+		// cannot run it, so a failure is reported, not fatal.
 		if err := st.VacuumUserData(ctx); err != nil {
-			return nil, fmt.Errorf("vacuum after encryption: %w", err)
+			log.Warn("vacuum after encryption failed; run VACUUM FULL parties, documents as the owner", "err", err)
 		}
 		log.Info("existing documents and cards encrypted", "rows", moved)
 	}

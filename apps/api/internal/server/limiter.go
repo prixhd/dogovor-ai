@@ -12,6 +12,8 @@ import (
 // days, deleted with the account) and stay in Postgres.
 type Limiter interface {
 	Hit(ctx context.Context, key string, limit int, window time.Duration) (bool, error)
+	// Count reads the current window's count without adding to it.
+	Count(ctx context.Context, key string, window time.Duration) (int, error)
 }
 
 // limiter is the server's Limiter: Limits if set, else Postgres

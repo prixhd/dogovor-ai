@@ -17,9 +17,13 @@ const oauthErrors: Record<string, string> = {
   blocked: "Аккаунт заблокирован. Напишите в поддержку",
 };
 
-function safeNext(p: string | null) {
-  return p && p.startsWith("/") && !p.startsWith("//") ? p : "/account";
+/** Only a path on this site: browsers read «/\\host» like «//host». */
+export function safeNext(p: string | null) {
+  return p && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : "/account";
 }
+
+/** Where the confirmation link returns to after sign-up (same browser). */
+export const AFTER_VERIFY_KEY = "after-verify";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const params = useSearchParams();
@@ -31,7 +35,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState(oauthErrors[params.get("error") ?? ""] ?? "");
   const [busy, setBusy] = useState(false);
-  const captcha = useCaptcha(mode === "register"); // off without server keys
+  // Sign-up answers «check your email» for a new and a taken address alike
+  // and starts no session (09.12): the link in the email signs in.
+  const [sentTo, setSentTo] = useState("");
+  // Sign-in asks for the captcha only after failures on the address (09.12).
+  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const captcha = useCaptcha(mode === "register" || needCaptcha); // off without server keys
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,11 +63,21 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrors({});
     setMessage("");
     try {
-      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : { ...form, consent, captchaToken: captcha.token || undefined } });
+      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password, captchaToken: needCaptcha ? captcha.token || undefined : undefined } : { ...form, consent, captchaToken: captcha.token || undefined } });
+      if (mode === "register") {
+        try {
+          localStorage.setItem(AFTER_VERIFY_KEY, next);
+        } catch {
+          /* storage blocked: the link leads to the cabinet */
+        }
+        setSentTo(form.email.trim());
+        return;
+      }
       await refresh();
       router.push(next);
     } catch (err) {
-      if (mode === "register") captcha.reset();
+      if (mode === "register" || needCaptcha) captcha.reset();
+      if (mode === "login" && err instanceof ApiError && (err.code === "captcha_required" || err.code === "captcha_failed")) setNeedCaptcha(true);
       if (err instanceof ApiError) {
         setMessage(err.message);
       } else setMessage("Сеть недоступна. Попробуйте ещё раз.");
@@ -74,6 +93,18 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   };
 
   const isLogin = mode === "login";
+  if (sentTo) {
+    return (
+      <div className="flex flex-col gap-6" role="status">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Проверьте почту</h1>
+        <p className="text-text-2">
+          Мы отправили письмо на <span className="font-medium text-text">{sentTo}</span>. Откройте ссылку из письма, чтобы подтвердить адрес и войти. Ссылка действует 24 часа.
+        </p>
+        <p className="text-sm text-text-2">Письма нет? Проверьте папку «Спам». Если аккаунт с этой почтой уже был, в письме будет ссылка для входа.</p>
+        <Link href={`/login${params.get("next") ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-accent-text hover:underline">Войти с паролем</Link>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-7">
       <div>
@@ -114,7 +145,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {errors.consent && <p id="consent-error" className="text-caption text-danger">{errors.consent}</p>}
           </div>
         )}
-        {!isLogin && captcha.widget}
+        {(!isLogin || needCaptcha) && captcha.widget}
         {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}
         <Button type="submit" size="lg" loading={busy} className="mt-1">{isLogin ? "Войти" : "Зарегистрироваться"}</Button>
       </form>

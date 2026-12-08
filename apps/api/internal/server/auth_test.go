@@ -22,8 +22,20 @@ func TestRegisterLoginLogout(t *testing.T) {
 	if me.User == nil || me.User.Email != email {
 		t.Fatalf("me after register: %+v", me)
 	}
-	if r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": "надёжный-пароль", "consent": true}); r.Code != 409 {
-		t.Fatalf("duplicate: %d", r.Code)
+	// A taken address gets the same answer as a new one and no session; its
+	// owner gets an email instead (audit 09.12: sign-up must not reveal who
+	// is registered).
+	other := newClient(t, ts)
+	fresh := other.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": "надёжный-пароль", "consent": true})
+	dup := other.do("POST", "/auth/register", map[string]any{"email": email, "password": "надёжный-пароль", "consent": true})
+	if dup.Code != fresh.Code || dup.Body != fresh.Body || dup.Code != 202 {
+		t.Fatalf("taken vs new address: %d %s / %d %s", dup.Code, dup.Body, fresh.Code, fresh.Body)
+	}
+	if sc := dup.Header.Get("Set-Cookie") + fresh.Header.Get("Set-Cookie"); strings.Contains(sc, "sid=") {
+		t.Fatalf("sign-up started a session: %s", sc)
+	}
+	if m := c.mailWith(email, "уже зарегистрированы"); m.To != email {
+		t.Fatalf("owner of the taken address got no notice: %+v", m)
 	}
 	if r := c.do("POST", "/auth/logout", nil); r.Code != 204 {
 		t.Fatalf("logout: %d", r.Code)
@@ -182,5 +194,26 @@ func TestBlockedUserCannotLogin(t *testing.T) {
 	r := c.do("POST", "/auth/login", map[string]string{"email": email, "password": "надёжный-пароль"})
 	if r.Code != 403 || !strings.Contains(r.Body, `"error":"blocked"`) || !strings.Contains(r.Body, "Аккаунт заблокирован. Напишите в поддержку") {
 		t.Fatalf("blocked login: %d %s", r.Code, r.Body)
+	}
+}
+
+// Audit 09.12: only failed sign-ins count, so signing in often locks nobody
+// out; without captcha keys ten failures block the address for a while.
+func TestLoginCountsOnlyFailures(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	email := c.register()
+	for i := 0; i < 12; i++ {
+		if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}); r.Code != 200 {
+			t.Fatalf("sign-in %d: %d %s", i+1, r.Code, r.Body)
+		}
+	}
+	for i := 0; i < loginFailMax; i++ {
+		if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": "wrong-password"}); r.Code != 401 {
+			t.Fatalf("failure %d: %d %s", i+1, r.Code, r.Body)
+		}
+	}
+	if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}); r.Code != 429 {
+		t.Fatalf("after %d failures: %d %s", loginFailMax, r.Code, r.Body)
 	}
 }

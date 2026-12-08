@@ -109,6 +109,15 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The one-time link from the email (09.12): a password alone does not
+  // open enrolment. The gate renders only after the status loaded, in the
+  // browser, so reading the address here is safe.
+  const [token] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("token") ?? "")));
+  const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (token) window.history.replaceState(null, "", window.location.pathname);
+  }, [token]);
 
   useEffect(() => {
     if (!setup) return;
@@ -127,9 +136,23 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     setBusy(true);
     setError("");
     try {
-      setSetup(await api<MfaSetup>("/auth/mfa/setup", { method: "POST" }));
+      setSetup(await api<MfaSetup>("/auth/mfa/setup", { method: "POST", json: { token } }));
     } catch (err) {
       // Enrolled meanwhile (another tab): switch to the code check.
+      if (err instanceof ApiError && err.code === "mfa_enabled") return onStale();
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendLink = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/auth/mfa/link", { method: "POST" });
+      setSent(true);
+    } catch (err) {
       if (err instanceof ApiError && err.code === "mfa_enabled") return onStale();
       setError(errorText(err));
     } finally {
@@ -142,7 +165,7 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     setBusy(true);
     setError("");
     try {
-      const res = await api<{ backupCodes: string[] }>("/auth/mfa/enable", { method: "POST", json: { code: code.replace(/\s/g, "") } });
+      const res = await api<{ backupCodes: string[] }>("/auth/mfa/enable", { method: "POST", json: { code: code.replace(/\s/g, ""), token } });
       setCodes(res.backupCodes);
     } catch (err) {
       setError(errorText(err));
@@ -164,7 +187,18 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
           </p>
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <Button onClick={start} loading={busy}>Подключить</Button>
+        {token ? (
+          <Button onClick={start} loading={busy}>Подключить</Button>
+        ) : sent ? (
+          <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
+            Письмо со ссылкой отправлено на <span className="font-medium">{email}</span>. Откройте ссылку в этом браузере: она действует 1 час.
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-text-2">Для защиты подключение открывается только по ссылке, которая придёт на вашу почту {email}.</p>
+            <Button onClick={sendLink} loading={busy}>Отправить ссылку на почту</Button>
+          </>
+        )}
       </div>
     );
   }

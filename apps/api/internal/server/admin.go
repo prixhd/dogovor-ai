@@ -99,9 +99,16 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		rv := store.Role(*req.Role)
 		role = &rv
 	}
+	before, _ := s.Store.UserByID(r.Context(), id)
 	cur, err := s.Store.AdminUpdateUser(r.Context(), actor.ID, id, role, req.Blocked)
 	if s.storeErr(w, err, "Пользователь не найден") {
 		return
+	}
+	if role != nil && before.Role != cur.Role {
+		go s.securityNotice("роль изменена: "+string(before.Role)+" → "+string(cur.Role), id)
+	}
+	if req.Blocked != nil && *req.Blocked && before.BlockedAt == nil {
+		go s.securityNotice("аккаунт заблокирован администратором", id)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"user": cur})
 }

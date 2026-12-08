@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { AFTER_VERIFY_KEY, safeNext } from "./AuthForm";
 import { passwordError } from "@/lib/credentials";
 import { announceSignOut } from "@/lib/drafts";
 
@@ -140,20 +141,28 @@ export function ResetForm() {
 }
 
 /**
- * Confirms the address with the token from the email. It waits for a click
- * by the signed-in owner: link scanners that open pages confirm nothing.
+ * Confirms the address with the token from the email and signs in (09.12:
+ * sign-up starts no session). It waits for a click: link scanners that open
+ * pages confirm nothing.
  */
 export function VerifyEmail() {
   const token = useLinkToken();
   const { user, loading, refresh } = useAuth();
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(token ? "idle" : "failed");
   const [error, setError] = useState(token ? "" : "В ссылке нет кода. Откройте ссылку из письма целиком.");
+  const [back, setBack] = useState("/account");
 
   const confirm = async () => {
     setState("busy");
     try {
       await api("/auth/verify", { method: "POST", json: { token } });
       await refresh();
+      try {
+        setBack(safeNext(localStorage.getItem(AFTER_VERIFY_KEY)));
+        localStorage.removeItem(AFTER_VERIFY_KEY);
+      } catch {
+        /* storage blocked */
+      }
       setState("done");
     } catch (err) {
       setState("failed");
@@ -165,35 +174,26 @@ export function VerifyEmail() {
     return (
       <div className="flex flex-col gap-6">
         <CheckCircle2 className="size-10 text-success" aria-hidden />
-        <Heading title="Почта подтверждена" text="Теперь документы можно скачивать в DOCX и PDF." />
-        <Link href="/account" className="font-medium text-accent-text hover:underline">В кабинет</Link>
+        <Heading title="Почта подтверждена" text={`Вы вошли${user ? ` как ${user.email}` : ""}. Теперь документы можно скачивать в DOCX и PDF.`} />
+        <Link href={back} className="font-medium text-accent-text hover:underline">{back === "/account" ? "В кабинет" : "Продолжить"}</Link>
       </div>
     );
   }
   if (state === "failed") {
     return (
       <div className="flex flex-col gap-6">
-        <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа), уже использована или пришла для другого аккаунта." />
+        <Heading title="Не получилось подтвердить" text="Ссылка могла устареть (она действует 24 часа) или уже использована." />
         <Alert text={error} />
         {user && !user.emailVerified ? <ResendButton /> : <Link href={user ? "/account" : "/login"} className="font-medium text-accent-text hover:underline">{user ? "В кабинет" : "Войти"}</Link>}
       </div>
     );
   }
   if (loading) return <Heading title="Подтверждение почты" text="Секунду…" />;
-  if (!user) {
-    return (
-      <div className="flex flex-col gap-6">
-        <MailCheck className="size-10 text-ai" aria-hidden />
-        <Heading title="Подтверждение почты" text="Войдите в аккаунт, на который пришло письмо, и подтвердите адрес." />
-        <Link href={`/login?next=${encodeURIComponent(`/verify?token=${token}`)}`} className="font-medium text-accent-text hover:underline">Войти и подтвердить</Link>
-      </div>
-    );
-  }
   return (
     <div className="flex flex-col gap-6">
       <MailCheck className="size-10 text-ai" aria-hidden />
-      <Heading title="Подтверждение почты" text={`Подтвердите, что адрес ${user.email} ваш.`} />
-      <Button size="lg" loading={state === "busy"} onClick={confirm}>Подтвердить почту</Button>
+      <Heading title="Подтверждение почты" text="Нажмите кнопку, чтобы подтвердить адрес и войти в аккаунт, на который пришло письмо." />
+      <Button size="lg" loading={state === "busy"} onClick={confirm}>Подтвердить и войти</Button>
     </div>
   );
 }

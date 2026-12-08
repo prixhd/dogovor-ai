@@ -276,12 +276,12 @@ func TestRegisterBoundariesHTTP(t *testing.T) {
 		field    string
 	}{
 		{"password 7 runes", strings.Repeat("ж", 7), "", 422, "password"},
-		{"password 8 runes", strings.Repeat("ж", 8), "", 200, ""},
-		{"password 128 emoji", strings.Repeat("🔐", 128), "", 200, ""},
+		{"password 8 runes", strings.Repeat("ж", 8), "", 202, ""},
+		{"password 128 emoji", strings.Repeat("🔐", 128), "", 202, ""},
 		{"password 129 runes", strings.Repeat("a", 129), "", 422, "password"},
-		{"name 100 runes", testPassword, strings.Repeat("Я", 100), 200, ""},
+		{"name 100 runes", testPassword, strings.Repeat("Я", 100), 202, ""},
 		{"name 101 runes", testPassword, strings.Repeat("Я", 101), 422, "name"},
-		{"name with html", testPassword, "<script>alert(1)</script>", 200, ""},
+		{"name with html", testPassword, "<script>alert(1)</script>", 202, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -304,7 +304,10 @@ func TestRegisterBoundariesHTTP(t *testing.T) {
 	// The name comes back as plain text, exactly as typed.
 	cl := newClient(t, ts)
 	const name = "<b>Анна</b> 👩‍⚖️"
-	r := cl.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": name, "consent": true})
+	email := uniqueEmail()
+	cl.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "name": name, "consent": true})
+	cl.do("POST", "/auth/login", map[string]any{"email": email, "password": testPassword})
+	r := cl.do("GET", "/auth/me", nil)
 	var got struct {
 		User struct {
 			Name string `json:"name"`

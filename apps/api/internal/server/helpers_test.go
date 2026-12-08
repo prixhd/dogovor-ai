@@ -30,7 +30,7 @@ import (
 func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Server) {
 	t.Helper()
 	pool := testutil.DB(t)
-	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, ProxyHops: 1, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10, SupportGuestPerHour: 5,
+	cfg := config.Config{AppURL: "http://app.test", TrustProxy: true, ProxyHops: 1, LLMProvider: "stub", AIGuestLimit: 3, AIUserLimit: 5, AIGlobalLimit: 1000, RegisterPerHour: 10, LoginPerIP: 30, SupportGuestPerHour: 5,
 		KnowledgeDir: filepath.Join("..", "..", "..", "..", "knowledge")}
 	s := &Server{Cfg: cfg, DB: pool, Store: store.New(pool).WithCipher(testutil.DataBox(t)), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Yandex: defaultYandex, MFA: testSealer(t), Mailer: &mail.Memory{}}
 	s.Templates = NewTemplateService(s.Store, s.Log)
@@ -74,6 +74,35 @@ type client struct {
 	base string
 	http *http.Client
 	ip   string
+	// enrol caches the emailed 2FA enrolment token (mfaToken).
+	enrol string
+}
+
+// mfaToken asks for the 2FA enrolment link by email, as a staff member
+// would, and returns its token (once per client: asking again replaces it).
+func (c *client) mfaToken() string {
+	c.t.Helper()
+	if c.enrol != "" {
+		return c.enrol
+	}
+	var me struct{ User struct{ Email string } }
+	c.do("GET", "/auth/me", nil).JSON(c.t, &me)
+	v, _ := mailers.Load(c.base)
+	box := v.(*mail.Memory)
+	before := len(box.All(me.User.Email))
+	if r := c.do("POST", "/auth/mfa/link", nil); r.Code != 204 {
+		c.t.Fatalf("mfa link: %d %s", r.Code, r.Body)
+	}
+	// Wait for this request's email, not an earlier (spent) link.
+	for i := 0; i < 250; i++ {
+		if all := box.All(me.User.Email); len(all) > before && strings.Contains(all[len(all)-1].Subject, "двухфакторного") {
+			c.enrol = tokenIn(c.t, all[len(all)-1])
+			return c.enrol
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.t.Fatalf("no 2FA link email to %s", me.User.Email)
+	return ""
 }
 
 func newClient(t *testing.T, ts *httptest.Server) *client {
@@ -143,8 +172,12 @@ func (c *client) registerUnverified() string {
 	c.t.Helper()
 	email := uniqueEmail()
 	r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "name": "Тест", "consent": true})
-	if r.Code != 200 {
+	if r.Code != http.StatusAccepted {
 		c.t.Fatalf("register: %d %s", r.Code, r.Body)
+	}
+	// Sign-up starts no session (09.12): sign in with the password.
+	if r := c.do("POST", "/auth/login", map[string]any{"email": email, "password": testPassword}); r.Code != 200 {
+		c.t.Fatalf("login after register: %d %s", r.Code, r.Body)
 	}
 	return email
 }
@@ -164,6 +197,20 @@ func (c *client) mailTo(to string) mail.Message {
 		time.Sleep(20 * time.Millisecond)
 	}
 	c.t.Fatalf("no email to %s", to)
+	return mail.Message{}
+}
+
+// mailWith waits for an email to an address whose subject contains part.
+func (c *client) mailWith(to, part string) mail.Message {
+	c.t.Helper()
+	v, _ := mailers.Load(c.base)
+	for i := 0; i < 250; i++ {
+		if m, ok := v.(*mail.Memory).Last(to); ok && strings.Contains(m.Subject, part) {
+			return m
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.t.Fatalf("no email %q to %s", part, to)
 	return mail.Message{}
 }
 

@@ -102,3 +102,44 @@ func TestSaveAITurn(t *testing.T) {
 		t.Fatalf("deleted id: %v %v", err, got)
 	}
 }
+
+// Audit 09.12: AI questions, answers and conversation titles are sealed at
+// rest; a database dump without DATA_KEY shows none of the text.
+func TestAIHistoryIsEncryptedAtRest(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	u := newUser(t, s)
+	const q, a = "Вопрос про ООО «Секрет» и договор", "Ответ про ООО «Секрет»"
+	id, err := s.SaveAITurn(ctx, u.ID, nil, "chat", q, nil, AITurn{Question: q, Answer: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAIMessage(ctx, u.ID, id, "user", "Ещё про «Секрет»", nil); err != nil {
+		t.Fatal(err)
+	}
+	var plain int
+	if err := s.DB.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM ai_messages WHERE conversation_id = $1 AND (content <> '' OR content_enc IS NULL OR position(convert_to('Секрет', 'UTF8') in content_enc) > 0))
+		+ (SELECT count(*) FROM ai_conversations WHERE id = $1 AND (title <> '' OR title_enc IS NULL))`, id).Scan(&plain); err != nil {
+		t.Fatal(err)
+	}
+	if plain != 0 {
+		t.Fatalf("%d rows keep plain text", plain)
+	}
+	c, msgs, err := s.GetConversation(ctx, u.ID, id)
+	if err != nil || c.Title != q || len(msgs) != 3 || msgs[0].Content != q || msgs[1].Content != a {
+		t.Fatalf("read back: %v %+v %+v", err, c, msgs)
+	}
+	list, err := s.ListConversations(ctx, u.ID)
+	if err != nil || len(list) != 1 || list[0].Title != q {
+		t.Fatalf("list: %v %+v", err, list)
+	}
+	// Another owner's id in the associated data does not open the rows.
+	other := newUser(t, s)
+	if _, err := s.DB.Exec(ctx, `UPDATE ai_conversations SET owner_id = $2 WHERE id = $1`, id, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.GetConversation(ctx, other.ID, id); err == nil {
+		t.Fatal("rows moved to another owner still decrypt")
+	}
+}

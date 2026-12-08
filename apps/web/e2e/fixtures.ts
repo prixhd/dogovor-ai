@@ -103,10 +103,16 @@ export function totp(secretB32: string, step = 0): string {
 export async function enrollMfa(page: Page): Promise<string[]> {
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const headers = { "X-CSRF-Token": csrf };
-  const setup = await page.request.post("/api/auth/mfa/setup", { headers });
+  // Enrolment needs the one-time link from the email (09.12).
+  const { user } = await (await page.request.get("/api/auth/me")).json();
+  const asked = Date.now();
+  const link = await page.request.post("/api/auth/mfa/link", { headers });
+  if (link.status() !== 204) throw new Error(`mfa link: ${link.status()} ${await link.text()}`);
+  const token = await mailToken(user.email, /двухфакторного/, asked);
+  const setup = await page.request.post("/api/auth/mfa/setup", { data: { token }, headers });
   if (setup.status() !== 200) throw new Error(`mfa setup: ${setup.status()} ${await setup.text()}`);
   const { secret } = await setup.json();
-  const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret) }, headers });
+  const enable = await page.request.post("/api/auth/mfa/enable", { data: { code: totp(secret), token }, headers });
   if (enable.status() !== 200) throw new Error(`mfa enable: ${enable.status()} ${await enable.text()}`);
   return (await enable.json()).backupCodes;
 }
@@ -185,13 +191,31 @@ export async function signUp(page: Page, email: string, password: string) {
 }
 
 /**
- * Registers through the API and opens the cabinet, as the form would. For
+ * Finishes a sign-up sent with signUp: the form asks to check the email, the
+ * link from it confirms the address and signs in (09.12), and «Продолжить»
+ * returns to the page the sign-up started from (or the cabinet).
+ */
+export async function finishSignUp(page: Page, email: string, since = 0) {
+  await expect(page.getByRole("heading", { name: "Проверьте почту" })).toBeVisible();
+  await page.goto(`/verify?token=${await mailToken(email, /Подтвердите/, since)}`);
+  await page.getByRole("button", { name: "Подтвердить и войти" }).click();
+  await expect(page.getByRole("heading", { name: "Почта подтверждена" })).toBeVisible();
+  await page.getByRole("link", { name: /В кабинет|Продолжить/ }).click();
+}
+
+/**
+ * Registers through the API, signs in with the password and opens the
+ * cabinet. For tests that need a signed-in (unconfirmed) user, not the form. For
  * tests that need a signed-in user, not the form itself (the form has its
  * own tests: demo, qa-boundaries); faster and steadier (Playwright review 08.12).
  */
 export async function signUpApi(page: Page, email: string, password: string) {
   const res = await page.request.post("/api/auth/register", { data: { name: "", email, password, consent: true } });
   if (!res.ok()) throw new Error(`register ${email}: ${res.status()} ${await res.text()}`);
+  // Sign-up starts no session (09.12): sign in with the password.
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const login = await page.request.post("/api/auth/login", { data: { email, password }, headers: { "X-CSRF-Token": csrf } });
+  if (!login.ok()) throw new Error(`login ${email}: ${login.status()} ${await login.text()}`);
   await page.goto("/account");
   await expect(page).toHaveURL(/\/account/);
 }

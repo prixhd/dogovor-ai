@@ -156,6 +156,22 @@ ssh -N -L 8000:127.0.0.1:8000 deploy@АДРЕС
 
 Регистрация в GlitchTip закрыта; новых сотрудников приглашают в организацию со страницы GlitchTip (Organization → Members). События хранятся 30 дней; база GlitchTip в бэкап не входит (это временные данные).
 
+## Изоляция контейнеров и лимиты
+
+Все сервисы в `infra/docker-compose.prod.yml` запущены с `no-new-privileges` и `cap_drop: [ALL]`. Права возвращены только там, где без них не работает: Postgres (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`: запуск от root и переход на пользователя postgres) и Caddy (`NET_BIND_SERVICE`: порты 80 и 443). Файловая система только для чтения (с `tmpfs` под `/tmp` и домашний каталог) у api, web, caddy, backup, monitor и glitchtip-db; Postgres и GlitchTip оставлены записываемыми намеренно.
+
+Сети: `edge` (Caddy, web, api, monitor, а также backup и GlitchTip: им нужен выход в интернет или опубликованный порт) и `db` (`internal: true`, выхода наружу нет: postgres, api, backup, glitchtip, glitchtip-db). Контейнер web к Postgres не подключается.
+
+Лимиты (`mem_limit`, `pids_limit`) — стартовые значения для сервера 2 ядра / 4 ГБ: api 1 ГБ и 256 процессов (LibreOffice, pdftotext), web 768 МБ, postgres 1 ГБ, caddy 256 МБ, backup и monitor 256 МБ, glitchtip 512 МБ. Размер `tmpfs` входит в лимит памяти контейнера.
+
+**Если сервис упирается в лимит** (в `docker inspect` `OOMKilled: true`, или в логах `fork: Resource temporarily unavailable`): поднимите `mem_limit` или `pids_limit` этого сервиса в `infra/docker-compose.prod.yml`, затем `$C up -d СЕРВИС`. Сумма лимитов должна оставаться меньше памяти сервера; сначала смотрите `docker stats --no-stream`. Если после выкладки сервис падает с «Read-only file system», добавьте записываемый путь в его `tmpfs`, а не отключайте `read_only`.
+
+## Права в базе данных
+
+Сайт (api) ходит в Postgres под ролью `dogovor_app`: только чтение и запись строк, без изменения схемы, а журнал действий (`admin_audit`) только дополняется — изменить или удалить записи нельзя. Перед каждым запуском api разовый сервис `migrate` (тот же образ, команда `migrate`) под владельцем `dogovor` применяет миграции, создаёт роль `dogovor_app` (или обновляет её пароль) и выдаёт права. Пароль владельца (`POSTGRES_PASSWORD`) в контейнер api не попадает; у роли сайта свой пароль `POSTGRES_APP_PASSWORD` в `.env` (случайный, `openssl rand -hex 16`). Бэкапы по-прежнему делаются под владельцем.
+
+Если `migrate` упал, api не стартует: смотрите `$C logs migrate`. Ручные команды владельца (например, `VACUUM FULL parties, documents` после перешифровки старых строк) — через `$C exec postgres psql -U dogovor dogovor`.
+
 ## Обновление
 
 **Автоматически:** после зелёного CI на `main` workflow `deploy` заходит на сервер и запускает `infra/deploy.sh`. Нужны секреты репозитория (Settings → Secrets → Actions):

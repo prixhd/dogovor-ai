@@ -19,10 +19,38 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := migrate(); err != nil {
+			log.Error("fatal", "err", err)
+			os.Exit(1)
+		}
+		log.Info("migrations applied")
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// migrate is the one-shot server step: as the database owner (DATABASE_URL
+// of that step) it applies the migrations and grants the API's role row
+// access only (DB_APP_ROLE).
+func migrate() error {
+	cfg := config.Load()
+	ctx := context.Background()
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if cfg.DBAppRole == "" {
+		return nil
+	}
+	if err := db.EnsureRole(ctx, pool, cfg.DBAppRole, os.Getenv("DB_APP_PASSWORD")); err != nil {
+		return err
+	}
+	return db.GrantApp(ctx, pool, cfg.DBAppRole)
 }
 
 func run(log *slog.Logger) error {
@@ -30,7 +58,11 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	open := db.Open
+	if !cfg.DBMigrate {
+		open = db.Connect
+	}
+	pool, err := open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}

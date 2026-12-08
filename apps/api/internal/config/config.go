@@ -27,9 +27,14 @@ type Config struct {
 	Addr                      string
 	AppURL                    string
 	DatabaseURL               string
-	TemplatesDir              string
-	KnowledgeDir              string
-	UploadsDir                string
+	// DBMigrate: the API migrates at start (local, tests). On a server the
+	// one-shot «api migrate» step does it as the owner (DB_MIGRATE=false).
+	DBMigrate bool
+	// DBAppRole is the role «api migrate» grants row access to (DB_APP_ROLE).
+	DBAppRole    string
+	TemplatesDir string
+	KnowledgeDir string
+	UploadsDir   string
 	// S3 bucket for article pictures; empty S3Endpoint keeps them in UploadsDir.
 	S3Endpoint, S3Bucket, S3AccessKey, S3SecretKey, S3Region string
 	S3Insecure                                               bool
@@ -63,6 +68,7 @@ type Config struct {
 	AIUnverifiedLimit                                             int // signed in, address not confirmed
 	AIGlobalReservePct                                            int // share of AIGlobalLimit kept for confirmed users
 	RegisterPerHour                                               int
+	LoginPerIP                                                    int    // sign-in attempts per IP per 15 minutes
 	SupportGuestPerHour                                           int    // help-widget requests per guest IP
 	APIPerMinuteIP                                                int    // all API requests per address (0: off)
 	CaptchaClientKey                                              string // Yandex SmartCaptcha; both keys switch it on
@@ -88,6 +94,8 @@ func Load() Config {
 		SupportNotifyEmail:        strings.TrimSpace(os.Getenv("SUPPORT_NOTIFY_EMAIL")),
 		AppURL:                    appURL,
 		DatabaseURL:               env("DATABASE_URL", "postgres://dogovor:dogovor@localhost:5432/dogovor?sslmode=disable"),
+		DBMigrate:                 envBool("DB_MIGRATE", true),
+		DBAppRole:                 env("DB_APP_ROLE", ""),
 		TemplatesDir:              env("TEMPLATES_DIR", "../../templates"),
 		KnowledgeDir:              env("KNOWLEDGE_DIR", "../../knowledge"),
 		UploadsDir:                env("UPLOADS_DIR", "../../uploads"),
@@ -125,6 +133,7 @@ func Load() Config {
 		AIUnverifiedLimit:         envInt("AI_DAILY_UNVERIFIED_LIMIT", 10),
 		AIGlobalReservePct:        envInt("AI_GLOBAL_RESERVE_PCT", 20),
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
+		LoginPerIP:                envInt("AUTH_LOGIN_PER_IP", 30),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
 		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 1200),
 		CaptchaClientKey:          env("SMARTCAPTCHA_CLIENT_KEY", ""),

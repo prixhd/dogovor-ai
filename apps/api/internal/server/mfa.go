@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/mfa"
 	"github.com/dogovor-ai/api/internal/store"
 )
@@ -52,6 +54,43 @@ func requireStaff(next http.Handler) http.Handler {
 
 type mfaCode struct {
 	Code string `json:"code"`
+	// Token is the one-time enrolment link (setup and enable only).
+	Token string `json:"token"`
+}
+
+// enrolTTL is how long the emailed enrolment link works.
+const enrolTTL = time.Hour
+
+// mfaEnrolLink emails a staff member the one-time link that opens the first
+// 2FA enrolment (audit 09.12). Knowing the password is not enough to enrol:
+// the link goes only to the account's own address. Asking again replaces
+// the earlier link.
+func (s *Server) mfaEnrolLink(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	if m, err := s.Store.MFAByUser(r.Context(), sess.User.ID); err == nil && m.EnabledAt != nil {
+		httpx.Error(w, http.StatusConflict, "mfa_enabled", msgEnabled)
+		return
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, err)
+		return
+	}
+	if !s.limit(w, r, "mfa-link:"+sess.User.ID.String(), 3, time.Hour) {
+		return
+	}
+	s.enqueueMail(r.Context(), store.MailMFAEnroll, &sess.User.ID)
+	go s.securityNotice("запрошена ссылка для подключения двухфакторного входа ("+string(sess.User.Role)+")", sess.User.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// mfaEnrolMail builds the enrolment link email.
+func (s *Server) mfaEnrolMail(ctx context.Context, u store.User) (mail.Message, error) {
+	tok, err := s.Store.IssueEmailToken(ctx, u.ID, store.TokenMFAEnroll, enrolTTL)
+	if err != nil {
+		return mail.Message{}, err
+	}
+	return mail.Message{To: u.Email, Subject: "Подключение двухфакторного входа на договор.ai", Text: "Здравствуйте!\n\n" +
+		"Чтобы подключить приложение-аутентификатор для входа в админку, откройте ссылку, войдя в свой аккаунт:\n" + s.link("/admin", tok) + "\n\n" +
+		"Ссылка действует 1 час и работает один раз. Если вы её не запрашивали, кто-то знает ваш пароль: смените его через «Забыли пароль?» и сообщите администратору.\n"}, nil
 }
 
 // loadMFA returns the enrolment and its decrypted secret. An enrolment whose
@@ -95,6 +134,18 @@ func (s *Server) mfaStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) mfaSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	sess := sessionFrom(r)
+	var req mfaCode
+	if err := httpx.Decode(w, r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
+		return
+	}
+	if m, err := s.Store.MFAByUser(r.Context(), sess.User.ID); err == nil && m.EnabledAt != nil {
+		httpx.Error(w, http.StatusConflict, "mfa_enabled", msgEnabled)
+		return
+	}
+	if !s.enrolTokenOK(w, r, req.Token) {
+		return
+	}
 	// Drops an enrolment sealed under a previous key, so StartMFA can proceed.
 	if _, _, err := s.loadMFA(r); err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
@@ -119,14 +170,38 @@ func (s *Server) mfaSetup(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// enrolTokenOK checks the emailed enrolment link of the signed-in user
+// without spending it (setup may be repeated; enable spends it) and answers
+// 403 itself. The token has 256 bits: guessing needs no extra limit.
+func (s *Server) enrolTokenOK(w http.ResponseWriter, r *http.Request, token string) bool {
+	if token != "" {
+		u, err := s.Store.TokenUser(r.Context(), token, store.TokenMFAEnroll)
+		if err == nil && u.ID == sessionFrom(r).User.ID {
+			return true
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return false
+		}
+	}
+	httpx.Error(w, http.StatusForbidden, "mfa_link_required", "Откройте ссылку для подключения из письма. Запросить новую можно на этой странице")
+	return false
+}
+
 // readCode decodes the body and applies the attempt limits. Unlike the
 // sign-in limits, these fail closed: a broken limiter must not open the
 // door to guessing.
 func (s *Server) readCode(w http.ResponseWriter, r *http.Request) (string, bool) {
+	req, ok := s.readCodeReq(w, r)
+	return req.Code, ok
+}
+
+// readCodeReq is readCode with the whole body (enable needs the token too).
+func (s *Server) readCodeReq(w http.ResponseWriter, r *http.Request) (mfaCode, bool) {
 	var req mfaCode
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
-		return "", false
+		return req, false
 	}
 	uid := sessionFrom(r).User.ID.String()
 	for _, l := range []struct {
@@ -137,14 +212,15 @@ func (s *Server) readCode(w http.ResponseWriter, r *http.Request) (string, bool)
 		ok, err := s.limiter().Hit(r.Context(), l.key, l.n, l.win)
 		if err != nil {
 			s.fail(w, err)
-			return "", false
+			return req, false
 		}
 		if !ok {
 			httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Слишком много попыток. Попробуйте позже")
-			return "", false
+			return req, false
 		}
 	}
-	return strings.TrimSpace(req.Code), true
+	req.Code = strings.TrimSpace(req.Code)
+	return req, true
 }
 
 // totpInput returns the code without spaces if it looks like an app code.
@@ -172,10 +248,11 @@ func (s *Server) badCode(w http.ResponseWriter, r *http.Request, kind string) {
 
 func (s *Server) mfaEnable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	code, ok := s.readCode(w, r)
-	if !ok {
+	req, ok := s.readCodeReq(w, r)
+	if !ok || !s.enrolTokenOK(w, r, req.Token) {
 		return
 	}
+	code := req.Code
 	sess := sessionFrom(r)
 	m, secret, err := s.loadMFA(r)
 	if errors.Is(err, store.ErrNotFound) {
@@ -195,6 +272,14 @@ func (s *Server) mfaEnable(w http.ResponseWriter, r *http.Request) {
 		s.badCode(w, r, "enable")
 		return
 	}
+	// The link works once: spent only after the app code proved the scan.
+	if err := s.Store.SpendToken(r.Context(), req.Token, store.TokenMFAEnroll, sess.User.ID); errors.Is(err, store.ErrNotFound) {
+		httpx.Error(w, http.StatusForbidden, "mfa_link_required", "Ссылка для подключения уже использована. Запросите новую")
+		return
+	} else if err != nil {
+		s.fail(w, err)
+		return
+	}
 	plain := mfa.NewBackupCodes()
 	hashes := make([][]byte, len(plain))
 	for i, p := range plain {
@@ -210,6 +295,7 @@ func (s *Server) mfaEnable(w http.ResponseWriter, r *http.Request) {
 	if !s.confirmSession(w, r, "mfa.enable", nil) {
 		return
 	}
+	go s.securityNotice("сотрудник ("+string(sess.User.Role)+") подключил двухфакторный вход", sess.User.ID)
 	httpx.JSON(w, http.StatusOK, map[string]any{"backupCodes": plain})
 }
 
@@ -351,5 +437,6 @@ func (s *Server) adminResetMFA(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	go s.securityNotice("администратор сбросил двухфакторный вход сотрудника", id)
 	w.WriteHeader(http.StatusNoContent)
 }

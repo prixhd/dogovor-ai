@@ -1,4 +1,4 @@
-import { confirmEmail, expect, hydrated, newReadyPage, type Page, signUp, test } from "./fixtures";
+import { expect, finishSignUp, hydrated, newReadyPage, type Page, signUp, test } from "./fixtures";
 
 const email = `e2e-${Date.now()}@example.test`;
 const password = "e2e-demo-password";
@@ -35,8 +35,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   await page.getByRole("link", { name: "Создать аккаунт" }).click();
   await page.getByLabel("Имя").fill("Демо");
   await signUp(page, email, password);
+  await finishSignUp(page, email); // the link confirms the address and signs in
   await expect(page).toHaveURL(/\/c\/trudovoy-dogovor/);
-  await confirmEmail(page, email); // downloads need a confirmed address
   await expect(sheet).toContainText("№ 42");
 
   // Party cards via API (the card form itself is covered by API tests).
@@ -107,6 +107,7 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   const other = otherPage.context();
   await otherPage.goto("/register");
   await signUp(otherPage, `other-${email}`, password);
+  await finishSignUp(otherPage, `other-${email}`);
   await expect(otherPage).toHaveURL(/\/account/);
   const res = await otherPage.request.get(`/api/documents/${docId}`);
   expect(res.status()).toBe(404);

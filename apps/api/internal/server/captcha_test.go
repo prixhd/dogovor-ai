@@ -1,11 +1,14 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/dogovor-ai/api/internal/auth"
 )
 
 // fakeCaptcha stands in for Yandex SmartCaptcha's /validate: the token "good"
@@ -70,7 +73,7 @@ func TestCaptchaGuardsRegistration(t *testing.T) {
 			t.Fatalf("token %q: %d %s", token, r.Code, r.Body)
 		}
 	}
-	if r := c.do("POST", "/auth/register", body("good")); r.Code != 200 {
+	if r := c.do("POST", "/auth/register", body("good")); r.Code != 202 {
 		t.Fatalf("good token: %d %s", r.Code, r.Body)
 	}
 	f.mu.Lock()
@@ -136,7 +139,37 @@ func TestCaptchaFailuresDoNotSpendLimits(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "bad"})
 	}
-	if r := c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "good"}); r.Code != 200 {
+	if r := c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "good"}); r.Code != 202 {
 		t.Fatalf("sign-up after failed captchas: %d %s", r.Code, r.Body)
+	}
+}
+
+// Audit 09.12: with captcha keys, failures on an address ask for the
+// captcha instead of blocking, so a stranger cannot lock the owner out.
+func TestLoginAsksCaptchaAfterFailures(t *testing.T) {
+	ts, s, _ := captchaServer(t)
+	email := uniqueEmail()
+	hash, err := auth.HashPassword(testPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.CreateUser(context.Background(), email, "", hash); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < loginFailCaptcha; i++ {
+		newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": "wrong-password"})
+	}
+	owner := newClient(t, ts)
+	if r := owner.do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}); r.Code != 400 || !strings.Contains(r.Body, "captcha_required") {
+		t.Fatalf("without captcha: %d %s", r.Code, r.Body)
+	}
+	if r := owner.do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword, "captchaToken": "bad"}); r.Code != 400 {
+		t.Fatalf("bad captcha: %d %s", r.Code, r.Body)
+	}
+	for i := 0; i < loginFailMax; i++ {
+		newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": "wrong-password", "captchaToken": "good"})
+	}
+	if r := owner.do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword, "captchaToken": "good"}); r.Code != 200 {
+		t.Fatalf("owner with captcha after many failures: %d %s", r.Code, r.Body)
 	}
 }

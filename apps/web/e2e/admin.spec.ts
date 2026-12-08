@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, gotoRedirecting, grantRole, newReadyPage, signUpApi, test, totp, type Browser, type Page, type Role } from "./fixtures";
+import { enrollMfa, expect, gotoRedirecting, grantRole, mailToken, newReadyPage, signUpApi, test, totp, type Browser, type Page, type Role } from "./fixtures";
 
 const password = "e2e-admin-password";
 const stamp = Date.now();
@@ -39,7 +39,12 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   await expect(admin).toHaveURL(/\/admin$/);
 
   // The admin area asks for the second factor first: scan, confirm, keep the backup codes.
+  // Enrolment opens only through the one-time link sent to the account's email (09.12).
   await expect(admin.getByRole("heading", { name: "Двухфакторный вход" })).toBeVisible();
+  const linkAsked = Date.now();
+  await admin.getByRole("button", { name: "Отправить ссылку на почту" }).click();
+  await expect(admin.getByText("Письмо со ссылкой отправлено")).toBeVisible();
+  await admin.goto(`/admin?token=${await mailToken(adminEmail, /двухфакторного/, linkAsked)}`);
   await admin.getByRole("button", { name: "Подключить" }).click();
   const secret = (await admin.getByTestId("mfa-secret").textContent())!.trim();
   await expect(admin.getByRole("img", { name: "QR-код для приложения-аутентификатора" })).toBeVisible();

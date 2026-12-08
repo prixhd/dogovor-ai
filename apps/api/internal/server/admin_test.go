@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/store"
 )
@@ -151,5 +153,74 @@ func TestAdminStatsDays(t *testing.T) {
 		if r := admin.do("GET", "/admin/stats?days="+d, nil); r.Code != 400 {
 			t.Fatalf("days=%s: %d", d, r.Code)
 		}
+	}
+}
+
+// Audit 09.12: staff sessions end 12 hours after sign-in or after 2 hours
+// idle; a regular user's session is unaffected.
+func TestStaffSessionsAreShort(t *testing.T) {
+	ts, s := newTestServer(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, set string
+		role      store.Role
+		alive     bool
+	}{
+		{"staff fresh", "", store.RoleLawyer, true},
+		{"staff 13h after sign-in", "created_at = now() - interval '13 hours'", store.RoleLawyer, false},
+		{"staff 3h idle", "last_seen_at = now() - interval '3 hours'", store.RoleEditor, false},
+		{"user 13h after sign-in", "created_at = now() - interval '13 hours', last_seen_at = now() - interval '3 hours'", store.RoleUser, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newClient(t, ts)
+			_, id := asRoleNoMFA(t, s, c, tc.role)
+			if tc.set != "" {
+				if _, err := s.Store.DB.Exec(ctx, `UPDATE sessions SET `+tc.set+` WHERE user_id = $1`, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var me struct{ User *publicUser }
+			c.do("GET", "/auth/me", nil).JSON(t, &me)
+			if (me.User != nil) != tc.alive {
+				t.Fatalf("session alive = %v, want %v", me.User != nil, tc.alive)
+			}
+		})
+	}
+}
+
+// Audit 09.12: security events reach the admins' chat without personal data.
+func TestSecurityNoticesCarryNoPersonalData(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	ts, s := newTestServer(t, func(s *Server) {
+		s.NotifyAdmins = func(text string, _ func()) {
+			mu.Lock()
+			got = append(got, text)
+			mu.Unlock()
+		}
+	})
+	admin := newClient(t, ts)
+	asRole(t, s, admin, store.RoleAdmin)
+	target := newClient(t, ts)
+	email, id := asRoleNoMFA(t, s, target, store.RoleUser)
+	if r := admin.do("PATCH", "/admin/users/"+id, map[string]any{"role": "lawyer"}); r.Code != 200 {
+		t.Fatalf("role: %d %s", r.Code, r.Body)
+	}
+	var notice string
+	for i := 0; i < 100 && notice == ""; i++ {
+		mu.Lock()
+		for _, g := range got {
+			if strings.Contains(g, "роль изменена: user → lawyer") {
+				notice = g
+			}
+		}
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	if notice == "" {
+		t.Fatalf("no role notice in %q", got)
+	}
+	if strings.Contains(notice, email) || strings.Contains(notice, "Тест") {
+		t.Fatalf("notice carries personal data: %s", notice)
 	}
 }

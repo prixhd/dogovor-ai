@@ -25,7 +25,7 @@ const testPassword = "надёжный-пароль"
 // and the backup codes.
 func enrolMFA(t *testing.T, c *client) ([]byte, []string) {
 	t.Helper()
-	r := c.do("POST", "/auth/mfa/setup", nil)
+	r := c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()})
 	if r.Code != 200 {
 		t.Fatalf("setup: %d %s", r.Code, r.Body)
 	}
@@ -35,7 +35,7 @@ func enrolMFA(t *testing.T, c *client) ([]byte, []string) {
 	if err != nil || !strings.HasPrefix(setup.URL, "otpauth://totp/") {
 		t.Fatalf("setup body: %s", r.Body)
 	}
-	r = c.do("POST", "/auth/mfa/enable", map[string]string{"code": mfa.Code(secret, mfa.Step(time.Now()))})
+	r = c.do("POST", "/auth/mfa/enable", map[string]string{"code": mfa.Code(secret, mfa.Step(time.Now())), "token": c.mfaToken()})
 	if r.Code != 200 {
 		t.Fatalf("enable: %d %s", r.Code, r.Body)
 	}
@@ -103,7 +103,7 @@ func TestMFAEnrolFlow(t *testing.T) {
 	if !st.Enrolled || !st.Verified || st.BackupLeft != 10 {
 		t.Fatalf("after: %+v", st)
 	}
-	if r := c.do("POST", "/auth/mfa/setup", nil); r.Code != 409 {
+	if r := c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()}); r.Code != 409 {
 		t.Fatalf("setup after enable: %d", r.Code)
 	}
 	var res struct{ Entries []struct{ Action string } }
@@ -122,10 +122,10 @@ func TestMFASetupTwiceBeforeEnable(t *testing.T) {
 	c := newClient(t, ts)
 	asRoleNoMFA(t, s, c, store.RoleLawyer)
 	var first, second struct{ Secret string }
-	c.do("POST", "/auth/mfa/setup", nil).JSON(t, &first)
-	c.do("POST", "/auth/mfa/setup", nil).JSON(t, &second)
+	c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()}).JSON(t, &first)
+	c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()}).JSON(t, &second)
 	old, _ := b32decode(first.Secret)
-	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": mfa.Code(old, mfa.Step(time.Now()))}); r.Code != 400 {
+	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": mfa.Code(old, mfa.Step(time.Now())), "token": c.mfaToken()}); r.Code != 400 {
 		t.Fatalf("code from replaced secret: %d %s", r.Code, r.Body)
 	}
 }
@@ -221,13 +221,13 @@ func TestMFAAttemptLimit(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
 	asRoleNoMFA(t, s, c, store.RoleAdmin)
-	c.do("POST", "/auth/mfa/setup", nil)
+	c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()})
 	for i := 0; i < 5; i++ {
-		if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}); r.Code != 400 {
+		if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000", "token": c.mfaToken()}); r.Code != 400 {
 			t.Fatalf("attempt %d: %d", i, r.Code)
 		}
 	}
-	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}); r.Code != 429 {
+	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000", "token": c.mfaToken()}); r.Code != 429 {
 		t.Fatalf("6th attempt: %d", r.Code)
 	}
 }
@@ -428,8 +428,8 @@ func TestMFADailyCapAndFailuresAudited(t *testing.T) {
 	ts, s := newTestServer(t)
 	c := newClient(t, ts)
 	_, id := asRoleNoMFA(t, s, c, store.RoleAdmin)
-	c.do("POST", "/auth/mfa/setup", nil)
-	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}); r.Code != 400 {
+	c.do("POST", "/auth/mfa/setup", map[string]string{"token": c.mfaToken()})
+	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000", "token": c.mfaToken()}); r.Code != 400 {
 		t.Fatalf("wrong code: %d", r.Code)
 	}
 	var n int
@@ -440,7 +440,7 @@ func TestMFADailyCapAndFailuresAudited(t *testing.T) {
 	for i := 0; i < mfaDaily; i++ {
 		_, _ = s.Store.Hit(context.Background(), "mfa-day:"+id, mfaDaily, mfaDailyWin)
 	}
-	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000"}); r.Code != 429 {
+	if r := c.do("POST", "/auth/mfa/enable", map[string]string{"code": "000000", "token": c.mfaToken()}); r.Code != 429 {
 		t.Fatalf("daily cap: %d", r.Code)
 	}
 }
@@ -449,5 +449,36 @@ func TestDevMFAKeyRefusedWithSecureCookies(t *testing.T) {
 	_, err := New(config.Config{MFAKey: mfa.DevKey, CookieSecure: true}, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "development key") {
 		t.Fatalf("dev key accepted in production: %v", err)
+	}
+}
+
+// Audit 09.12: a password alone does not let someone enrol their own app as
+// a staff member's second factor; the one-time link goes to the account's
+// email and works for that account only, once.
+func TestMFAEnrolNeedsTheEmailedLink(t *testing.T) {
+	ts, s := newTestServer(t)
+	c := newClient(t, ts)
+	email, id := asRoleNoMFA(t, s, c, store.RoleAdmin)
+	for _, body := range []any{nil, map[string]string{}, map[string]string{"token": "guess"}} {
+		if r := c.do("POST", "/auth/mfa/setup", body); r.Code != 403 && r.Code != 400 {
+			t.Fatalf("setup without the link (%v): %d %s", body, r.Code, r.Body)
+		}
+	}
+	other := newClient(t, ts)
+	asRoleNoMFA(t, s, other, store.RoleLawyer)
+	if r := c.do("POST", "/auth/mfa/setup", map[string]string{"token": other.mfaToken()}); r.Code != 403 {
+		t.Fatalf("someone else's link: %d %s", r.Code, r.Body)
+	}
+	secret, _ := enrolMFA(t, c)
+	if len(secret) == 0 {
+		t.Fatal("no secret")
+	}
+	// The link is spent: after a reset the same link does not open enrolment.
+	if err := s.Store.ResetMFA(context.Background(), uuid.MustParse(id)); err != nil {
+		t.Fatal(err)
+	}
+	c2 := newSession(t, c, email)
+	if r := c2.do("POST", "/auth/mfa/setup", map[string]string{"token": c.enrol}); r.Code != 403 {
+		t.Fatalf("spent link reused: %d %s", r.Code, r.Body)
 	}
 }
