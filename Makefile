@@ -21,7 +21,7 @@ ifeq ($(strip $(DATA_KEY)),)
 DATA_KEY := ZGV2LW9ubHktZGF0YS1rZXktbmV2ZXItaW4tcHJvZCE=
 endif
 
-.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web test-infra coverage lint lint-api lint-web e2e e2e-prod build
+.PHONY: admin admin-mfa-reset ai-eval prod-local prod-local-down prod-local-reset restore-test load-test dev db up down stop clean ports-free test test-api test-web test-infra coverage lint lint-api lint-web e2e e2e-build e2e-prod build
 
 # Is our own container stack (api/web) running?
 STACK_UP = [ -n "$$($(COMPOSE) --profile full ps --status running -q api web 2>/dev/null)" ]
@@ -152,6 +152,11 @@ lint-web:
 
 e2e:
 	cd apps/web && npx playwright test
+
+## e2e-build: the full e2e on a production build, as CI runs it (steadier than next dev).
+## Next to `make dev`: make e2e-build WEB_PORT=3001 API_PORT=8081 [E2E_ARGS="e2e/home.spec.ts"]
+e2e-build: db
+	infra/ops/e2e-build.sh $(E2E_ARGS)
 
 ## e2e-prod: CSP checks on a production build (static and cached pages only behave
 ## as in production there). Needs the API from `make dev` on :8080. Port 3100

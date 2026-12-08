@@ -18,6 +18,7 @@ async function staff(browser: Browser, email: string, role: string): Promise<Pag
 }
 
 test("templates: lawyer copies and reviews, admin publishes to the catalog", async ({ browser }) => {
+  test.setTimeout(240_000); // two catalog cache waits on a production build
   const lawyer = await staff(browser, `e2e-lawyer-${stamp}@example.test`, "lawyer");
   await lawyer.getByRole("link", { name: "Админка" }).click();
   // The first visit after a dev server restart compiles the admin pages.
@@ -49,15 +50,21 @@ test("templates: lawyer copies and reviews, admin publishes to the catalog", asy
   await admin.getByRole("button", { name: "Опубликовать эту версию" }).click();
   await expect(admin.getByText(/Опубликована версия \d+/)).toBeVisible();
 
-  await admin.goto("/catalog");
-  const card = admin.locator(`a[href="/c/${copySlug}"]`).first();
-  await expect(card).toBeVisible();
+  // The catalog is a cached page (revalidate = 60): a production build shows
+  // the change within about a minute, next dev at once.
+  const card = admin.locator(`a[href="/c/${copySlug}"]`);
+  await expect(async () => {
+    await admin.goto("/catalog");
+    await expect(card.first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 75_000, intervals: [3_000] });
 
   // Clean up: unpublish, the catalog no longer shows it.
   await admin.goto(`/admin/templates/${copySlug}`);
   await admin.getByRole("button", { name: "Снять с публикации" }).click();
   await admin.getByRole("dialog").getByRole("button", { name: "Снять" }).click();
   await expect(admin.getByText("Шаблон снят с публикации")).toBeVisible();
-  await admin.goto("/catalog");
-  await expect(admin.locator(`a[href="/c/${copySlug}"]`)).toHaveCount(0);
+  await expect(async () => {
+    await admin.goto("/catalog");
+    await expect(card).toHaveCount(0, { timeout: 2_000 });
+  }).toPass({ timeout: 75_000, intervals: [3_000] });
 });

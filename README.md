@@ -107,7 +107,8 @@ make up
 | `make test` | Go-тесты (вместе с интеграционными на Postgres) и Vitest |
 | `make coverage` | Покрытие тестами: итог по Go и отчёт веба в `apps/web/coverage/index.html` (без порога) |
 | `make lint` | gofmt, go vet, golangci-lint, ESLint, tsc |
-| `make e2e` | Playwright: 88 сценариев в Chromium (нужен запущенный `make dev LLM_PROVIDER=stub`: тесты рассчитаны на заглушку ИИ); `make e2e-prod` — то же на production-сборке |
+| `make e2e` | Playwright: 90 сценариев в Chromium (нужен запущенный `make dev LLM_PROVIDER=stub`: тесты рассчитаны на заглушку ИИ); `make e2e-prod` — проверки CSP на production-сборке |
+| `make e2e-build` | Все сценарии на production-сборке, как в CI: стабильнее и быстрее, чем на `make dev` (около 3 минут). Рядом с запущенным `make dev`: `make e2e-build WEB_PORT=3001 API_PORT=8081` |
 | `make ai-eval` | 20 типовых вопросов к настоящей модели из `.env` (тратит токены, не в CI) |
 | `make up` / `make down` | весь стек в Docker (сайт :3000, API :8080) |
 | `make admin EMAIL=... [ROLE=admin]` | выдать роль зарегистрированному пользователю (`admin`, `lawyer`, `editor`, `user`) |

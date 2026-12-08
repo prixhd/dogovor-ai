@@ -215,8 +215,12 @@ test("mobile: the menu closes by Escape or a tap outside; section headers don't 
     await expect(toggle).toBeFocused();
     await toggle.click();
     await expect(menu).toBeVisible();
-    await page.mouse.click(200, 700);
+    // A tap on the empty page margin: the old point (200, 700) landed on an
+    // entry card, a link since the feature cards (08.12), and a production
+    // build followed it at once.
+    await page.mouse.click(4, 650);
     await expect(menu).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
     const pos = await page.locator(".topic-head").first().evaluate((el) => getComputedStyle(el).position);
     expect(pos).toBe("static");
   } finally {
