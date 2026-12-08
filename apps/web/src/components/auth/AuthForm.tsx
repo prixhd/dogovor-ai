@@ -38,7 +38,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   // Sign-up answers «check your email» for a new and a taken address alike
   // and starts no session (09.12): the link in the email signs in.
   const [sentTo, setSentTo] = useState("");
-  const captcha = useCaptcha(mode === "register"); // off without server keys
+  // Sign-in asks for the captcha only after failures on the address (09.12).
+  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const captcha = useCaptcha(mode === "register" || needCaptcha); // off without server keys
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +63,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrors({});
     setMessage("");
     try {
-      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : { ...form, consent, captchaToken: captcha.token || undefined } });
+      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password, captchaToken: needCaptcha ? captcha.token || undefined : undefined } : { ...form, consent, captchaToken: captcha.token || undefined } });
       if (mode === "register") {
         try {
           localStorage.setItem(AFTER_VERIFY_KEY, next);
@@ -74,7 +76,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       await refresh();
       router.push(next);
     } catch (err) {
-      if (mode === "register") captcha.reset();
+      if (mode === "register" || needCaptcha) captcha.reset();
+      if (mode === "login" && err instanceof ApiError && (err.code === "captcha_required" || err.code === "captcha_failed")) setNeedCaptcha(true);
       if (err instanceof ApiError) {
         setMessage(err.message);
       } else setMessage("Сеть недоступна. Попробуйте ещё раз.");
@@ -142,7 +145,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {errors.consent && <p id="consent-error" className="text-caption text-danger">{errors.consent}</p>}
           </div>
         )}
-        {!isLogin && captcha.widget}
+        {(!isLogin || needCaptcha) && captcha.widget}
         {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}
         <Button type="submit" size="lg" loading={busy} className="mt-1">{isLogin ? "Войти" : "Зарегистрироваться"}</Button>
       </form>

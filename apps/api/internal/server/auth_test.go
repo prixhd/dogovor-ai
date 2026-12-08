@@ -196,3 +196,24 @@ func TestBlockedUserCannotLogin(t *testing.T) {
 		t.Fatalf("blocked login: %d %s", r.Code, r.Body)
 	}
 }
+
+// Audit 09.12: only failed sign-ins count, so signing in often locks nobody
+// out; without captcha keys ten failures block the address for a while.
+func TestLoginCountsOnlyFailures(t *testing.T) {
+	ts, _ := newTestServer(t)
+	c := newClient(t, ts)
+	email := c.register()
+	for i := 0; i < 12; i++ {
+		if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}); r.Code != 200 {
+			t.Fatalf("sign-in %d: %d %s", i+1, r.Code, r.Body)
+		}
+	}
+	for i := 0; i < loginFailMax; i++ {
+		if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": "wrong-password"}); r.Code != 401 {
+			t.Fatalf("failure %d: %d %s", i+1, r.Code, r.Body)
+		}
+	}
+	if r := newClient(t, ts).do("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}); r.Code != 429 {
+		t.Fatalf("after %d failures: %d %s", loginFailMax, r.Code, r.Body)
+	}
+}

@@ -152,6 +152,14 @@ func (s *Store) UpsertYandexUser(ctx context.Context, yandexID, email, name stri
 // SessionTTL is how long a session lives.
 const SessionTTL = 30 * 24 * time.Hour
 
+// Staff sessions are shorter (audit 09.12): a stolen staff session opens
+// other people's data. They end 12 hours after sign-in or after 2 hours
+// without requests, whichever comes first.
+const (
+	StaffSessionTTL  = 12 * time.Hour
+	StaffSessionIdle = 2 * time.Hour
+)
+
 // Session describes an authenticated browser session.
 type Session struct {
 	User User
@@ -180,9 +188,18 @@ func (s *Store) SessionByToken(ctx context.Context, token string) (Session, erro
 	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at, s.csrf_token, s.token_hash, s.mfa_at,
 		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL), s.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL`, auth.HashToken(token)).
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.blocked_at IS NULL
+		  AND (u.role = 'user' OR (s.created_at > now() - make_interval(secs => $2) AND s.last_seen_at > now() - make_interval(secs => $3)))`,
+		auth.HashToken(token), StaffSessionTTL.Seconds(), StaffSessionIdle.Seconds()).
 		Scan(&sess.User.ID, &sess.User.Email, &sess.User.Name, &sess.User.PasswordHash, &sess.User.Role, &sess.User.BlockedAt, &sess.User.CreatedAt, &sess.User.EmailVerifiedAt, &sess.CSRF, &sess.TokenHash, &sess.MFAAt, &sess.MFAEnrolled, &sess.CreatedAt)
-	return sess, notFound(err)
+	if err != nil {
+		return sess, notFound(err)
+	}
+	// Activity for the idle limit, written at most once a minute per session.
+	if _, err := s.DB.Exec(ctx, `UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 AND last_seen_at < now() - interval '1 minute'`, sess.TokenHash); err != nil {
+		return sess, err
+	}
+	return sess, nil
 }
 
 // DeleteSession logs a session out.
@@ -534,6 +551,14 @@ const rateKeep = 24 * 60 * 60
 // the limit. A bucket is the window's start in Unix seconds, so buckets of
 // different window sizes share one scale and the cleanup (rows older than a
 // day) never touches the current window of a longer limit.
+// Count reads the current window's count of key without adding to it.
+func (s *Store) Count(ctx context.Context, key string, window time.Duration) (int, error) {
+	w := int64(window.Seconds())
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT COALESCE((SELECT count FROM rate_buckets WHERE key = $1 AND bucket = $2), 0)`, key, now().Unix()/w*w).Scan(&n)
+	return n, err
+}
+
 func (s *Store) Hit(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
 	w := int64(window.Seconds())
 	start := now().Unix() / w * w
