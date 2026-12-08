@@ -98,10 +98,16 @@ export function CatalogView({ templates }: { templates: T[] }) {
             <button onClick={() => { setQ(""); setCat(""); }} className="font-medium text-accent-text hover:underline">Сбросить фильтры</button>
           </div>
         </div>
-      ) : view === "grid" ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((t) => <TemplateCard key={t.slug} t={t} />)}</div>
       ) : (
-        <div className="flex flex-col gap-3">{list.map((t) => <TemplateCard key={t.slug} t={t} layout="list" />)}</div>
+        // Card titles are h3, as on the home page: this keeps the outline h1 → h2 → h3.
+        <section aria-labelledby="catalog-list-title">
+          <h2 id="catalog-list-title" className="sr-only">Шаблоны</h2>
+          {view === "grid" ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((t) => <TemplateCard key={t.slug} t={t} />)}</div>
+          ) : (
+            <div className="flex flex-col gap-3">{list.map((t) => <TemplateCard key={t.slug} t={t} layout="list" />)}</div>
+          )}
+        </section>
       )}
     </div>
   );

@@ -10,16 +10,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr]">
       <div className="flex flex-col px-4 py-6 sm:px-10">
-        <div className="flex items-center justify-between">
+        <header className="flex items-center justify-between">
           <Logo />
           <ThemeToggle />
-        </div>
+        </header>
         <main id="main" className="flex flex-1 items-center justify-center py-12">
           <div className="w-full max-w-[420px]">{children}</div>
         </main>
-        <p className="text-center text-xs text-text-2">
-          Входя через Яндекс, вы принимаете <Link href="/legal/terms" className="underline hover:text-text">пользовательское соглашение</Link> и <Link href="/legal/privacy" className="underline hover:text-text">политику обработки персональных данных</Link>. Документы видны только вам.
-        </p>
+        <footer className="text-center text-xs text-text-2">
+          <p>Входя через Яндекс, вы принимаете <Link href="/legal/terms" className="underline hover:text-text">пользовательское соглашение</Link> и <Link href="/legal/privacy" className="underline hover:text-text">политику обработки персональных данных</Link>. Документы видны только вам.</p>
+        </footer>
       </div>
       <aside aria-hidden className="relative hidden overflow-hidden border-l border-line bg-surface-2 p-12 text-text lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute -right-32 -top-32 size-[520px] rounded-full bg-accent/15 blur-3xl" />
@@ -29,8 +29,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <footer className="mt-4 text-sm text-text-2">Так мы хотим, чтобы о нас говорили</footer>
         </blockquote>
         <div className="relative scale-[.85]"><HeroSheet /></div>
-        <div className="relative flex gap-8 text-sm text-text-2">
-          <span><b className="block font-display text-2xl text-text">6</b>шаблонов</span>
+        {/* No template count here: a number written by hand goes stale (it said 6 with 16 in the catalog). */}
+        <div className="relative flex gap-8 text-sm text-text">
           <span><b className="block font-display text-2xl text-text">~5 мин</b>на документ</span>
           <span><b className="block font-display text-2xl text-text">0 ₽</b>навсегда</span>
         </div>

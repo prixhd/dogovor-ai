@@ -39,7 +39,7 @@ export default async function TariffsPage() {
 
       <section aria-labelledby="compare-title" className="flex flex-col gap-4">
         <h2 id="compare-title" className="font-display text-2xl font-bold">Сравнение тарифов</h2>
-        <div role="region" aria-labelledby="compare-title" tabIndex={0} className="overflow-x-auto rounded-2xl border border-line bg-surface focus-visible:ring-4 focus-visible:ring-ai/20 focus-visible:outline-none" data-testid="tariff-compare">
+        <div role="region" aria-label="Таблица сравнения тарифов" tabIndex={0} className="overflow-x-auto rounded-2xl border border-line bg-surface focus-visible:ring-4 focus-visible:ring-ai/20 focus-visible:outline-none" data-testid="tariff-compare">
           <table className="w-full min-w-[640px] border-collapse text-left text-ui">
             <thead>
               <tr>

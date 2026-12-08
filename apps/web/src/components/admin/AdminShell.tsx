@@ -77,7 +77,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (loading || (staff && !status && mfaState === "ok")) {
     return <div className="flex flex-col gap-4 p-8"><Skeleton className="h-8 w-60" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
   }
-  if (!user || !isStaff(user.role) || mfaState === "notfound") return <NotFoundView />;
+  if (!user || !isStaff(user.role) || mfaState === "notfound") return <NotFoundView main />;
   if (mfaState === "error") {
     return <p role="alert" className="p-8 text-text-2">Не удалось проверить двухфакторный вход. Обновите страницу.</p>;
   }

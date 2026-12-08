@@ -210,7 +210,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
                 className="w-full min-w-0 truncate rounded-md bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
               />
               <div className="flex items-center gap-2 text-xs text-text-2">
-                <span>{t.title}</span>
+                <h1>{t.title}</h1>
                 <span className="hidden sm:inline">заполнено на {total}%</span>
               </div>
             </div>
