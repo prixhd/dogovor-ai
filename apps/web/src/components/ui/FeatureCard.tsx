@@ -61,7 +61,7 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
   const body = (
     <>
       {/* Spotlight: the accent at 14 %, fades in on hover at --mx/--my. */}
-      <span aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_200px_at_var(--mx)_var(--my),color-mix(in_oklch,var(--accent)_14%,transparent),transparent_70%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+      <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(circle_200px_at_var(--mx)_var(--my),color-mix(in_oklch,var(--accent)_14%,transparent),transparent_70%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       <span aria-hidden className="absolute -inset-y-4 -start-px w-px bg-line" />
       <span aria-hidden className="absolute -inset-y-4 -end-px w-px bg-line" />
       <span aria-hidden className="absolute -inset-x-4 -top-px h-px bg-line" />
@@ -79,10 +79,10 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
     </>
   );
   const cls = cn(
-    "group relative flex h-full flex-col gap-6 bg-surface px-6 pb-6 pt-8",
+    "group relative flex h-full flex-col gap-6 rounded-2xl bg-surface px-6 pb-6 pt-8",
     // A faint accent glow from the top left corner, as in the original.
     "bg-[radial-gradient(50%_80%_at_25%_0%,color-mix(in_oklch,var(--accent)_7%,transparent),transparent)]",
-    href && "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+    href && "transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
     className,
   );
   if (href) {

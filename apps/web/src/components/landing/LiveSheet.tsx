@@ -30,7 +30,7 @@ export function LiveSheet() {
 
   return (
     <figure data-testid="live-sheet" className="flex flex-col gap-4">
-      <div className="doc-sheet rounded-md border border-line px-5 py-8 [color-scheme:light] [overflow-wrap:anywhere] text-[14px] leading-[1.75] shadow-lift sm:px-10 sm:py-10 sm:text-[15px]">
+      <div className="doc-sheet rounded-lg border border-line px-5 py-8 [color-scheme:light] [overflow-wrap:anywhere] text-[14px] leading-[1.75] shadow-lift sm:px-10 sm:py-10 sm:text-[15px]">
         <p className="text-center font-bold tracking-wide">ТРУДОВОЙ ДОГОВОР</p>
         <div className="mt-2 flex justify-between text-[13px] text-[#555]">
           <span>г. Москва</span>

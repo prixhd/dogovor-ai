@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClipboardList, IdCard, ListChecks, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
+import { ArrowRight, ClipboardList, IdCard, ListChecks, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
 import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
 import { LiveSheet } from "@/components/landing/LiveSheet";
 import { Guilloche } from "@/components/landing/Guilloche";
@@ -50,20 +50,16 @@ export default async function Home() {
       </section>
 
       {/* Popular */}
-      <section aria-labelledby="popular-title" className="mx-auto max-w-[1240px] px-4 pb-28 sm:px-6">
-        <div className="mb-8 flex items-end justify-between gap-4">
-          <div>
-            <h2 id="popular-title" className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Популярные документы</h2>
-            <p className="mt-2 text-text-2">Самое нужное: от трудового договора до доверенности.</p>
-          </div>
-          <Link href="/catalog" className="hidden font-medium text-accent-text hover:underline sm:block">Весь каталог</Link>
-        </div>
+      <Topic id="popular" title="Популярные документы" kicker="От трудового договора до доверенности">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.length
             ? templates.slice(0, 6).map((t) => <TemplateCard key={t.slug} t={t} />)
             : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[220px] rounded-2xl" />)}
         </div>
-      </section>
+        <Link href="/catalog" className="mt-8 inline-flex items-center gap-2 font-semibold text-accent-text underline-offset-4 hover:underline">
+          Весь каталог<ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </Topic>
 
       <Topic id="how" title="Как это работает" kicker="Три шага до готового файла">
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
@@ -110,13 +106,13 @@ export default async function Home() {
 
       <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
         <Faq items={faq} />
-        <div data-testid="final-cta" className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
+        <div data-testid="final-cta" className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
           {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
           <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
           <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
           <Sparkles className="size-8" />
           <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
-          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-white px-8 font-medium text-[#14151a] transition-colors hover:bg-[#f1f1f3] dark:bg-[#14151a] dark:text-white dark:hover:bg-[#2c2e36]">
+          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-surface px-8 font-medium text-text transition-colors hover:bg-surface-2">
             Выбрать документ
           </Link>
         </div>

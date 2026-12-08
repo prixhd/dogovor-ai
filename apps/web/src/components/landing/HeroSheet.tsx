@@ -4,8 +4,8 @@ import { Sparkles, Check } from "lucide-react";
 export function HeroSheet() {
   return (
     <div aria-hidden className="relative mx-auto w-full max-w-[460px] select-none">
-      <div className="absolute -left-6 top-10 h-[88%] w-[92%] rotate-[-5deg] rounded-[22px] bg-accent/90" />
-      <div className="doc-sheet relative rotate-[1.5deg] rounded-[22px] p-8 shadow-lift">
+      <div className="absolute -left-6 top-10 h-[88%] w-[92%] rotate-[-5deg] rounded-lg bg-accent/90" />
+      <div className="doc-sheet relative rotate-[1.5deg] rounded-lg p-8 shadow-lift">
         <p className="text-center text-[13px] font-bold tracking-wide">ТРУДОВОЙ ДОГОВОР № 14</p>
         <p className="mt-1 text-center text-[11px] text-[#666]">г. Москва, 25 ноября 2026 г.</p>
         <div className="mt-5 space-y-2 text-[12px] leading-relaxed">

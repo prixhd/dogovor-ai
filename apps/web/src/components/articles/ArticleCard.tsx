@@ -7,7 +7,7 @@ const fmt = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", ye
 /** Article card for the list. */
 export function ArticleCard({ a }: { a: Card }) {
   return (
-    <Link href={`/articles/${a.slug}`} className="group flex flex-col overflow-hidden rounded-[22px] border border-line bg-surface transition-[translate,box-shadow] hover:-translate-y-1 hover:shadow-lift">
+    <Link href={`/articles/${a.slug}`} className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-[translate,box-shadow] hover:-translate-y-1 hover:shadow-lift">
       {a.cover ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={a.cover} alt="" className="aspect-[16/9] w-full object-cover" loading="lazy" />

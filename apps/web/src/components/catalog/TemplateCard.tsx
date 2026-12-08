@@ -13,7 +13,7 @@ export function TemplateCard({ t, layout = "grid" }: { t: TemplateSummary; layou
   const cat = categories[t.category];
   if (layout === "list") {
     return (
-      <Link href={`/c/${t.slug}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 transition-shadow hover:shadow-lift">
+      <Link href={`/c/${t.slug}`} className="group flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift">
         <span className={cn("grid size-12 shrink-0 place-items-center rounded-xl", tint(t.category))}><Icon className="size-5" /></span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-display text-base font-bold">{t.title}</span>
@@ -27,9 +27,9 @@ export function TemplateCard({ t, layout = "grid" }: { t: TemplateSummary; layou
   }
   // A document card looks like the first page of the document itself.
   return (
-    <Link href={`/c/${t.slug}`} className="group flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6 transition-shadow duration-200 hover:shadow-lift">
+    <Link href={`/c/${t.slug}`} className="group flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6 transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift">
       <div className="flex items-center gap-2">
-        <span className={cn("grid size-8 place-items-center rounded-lg", tint(t.category))}><Icon className="size-4" /></span>
+        <span className={cn("grid size-8 place-items-center rounded-xl", tint(t.category))}><Icon className="size-4" /></span>
         {cat && <Tag tone={cat.tone}>{cat.label}</Tag>}
       </div>
       <div className="flex flex-1 flex-col gap-2 border-t border-line pt-4">

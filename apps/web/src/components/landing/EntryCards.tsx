@@ -22,7 +22,7 @@ export function HeroAsk({ count }: { count: number }) {
   };
   return (
     <div data-testid="hero-ask" className="flex flex-col gap-3">
-      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-surface p-2 shadow-soft focus-within:border-accent/60 focus-within:ring-4 focus-within:ring-accent/10 sm:flex-row sm:items-end">
+      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="flex flex-col gap-2 rounded-3xl border border-line-strong bg-surface p-2 shadow-soft focus-within:border-accent/60 focus-within:ring-4 focus-within:ring-accent/10 sm:flex-row sm:items-end">
         <label htmlFor="hero-story" className="sr-only">Расскажите, что случилось</label>
         <textarea
           id="hero-story"
@@ -34,7 +34,7 @@ export function HeroAsk({ count }: { count: number }) {
           placeholder="Например: покупатель не оплатил поставку на 250 000 ₽, срок давно прошёл"
           className="min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base leading-6 text-text outline-none [field-sizing:content] placeholder:text-text-2 max-sm:min-h-[72px]"
         />
-        <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-ui font-semibold text-accent-ink hover:bg-accent-hover">
+        <button type="submit" className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-6 text-ui font-semibold text-accent-ink hover:bg-accent-hover">
           <Sparkles className="size-4" aria-hidden />Подобрать документ
         </button>
       </form>
