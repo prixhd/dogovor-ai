@@ -9,7 +9,7 @@ describe("questions", () => {
 });
 
 describe("plans", () => {
-  const list = plans({ guest: 5, user: 30, checkCost: 5 });
+  const list = plans({ guest: 5, user: 30, unverified: 10, checkCost: 5 });
   it("has three tariffs, only the free one works today", () => {
     expect(list.map((p) => p.id)).toEqual(["free", "standard", "business"]);
     expect(list.map((p) => p.soon)).toEqual([false, true, true]);
@@ -19,7 +19,12 @@ describe("plans", () => {
   it("puts the server limits into the free tariff", () => {
     const text = list[0].features.join(" ");
     expect(text).toContain("гостю 5 вопросов в день");
+    expect(text).toContain("после входа 10 вопросов в день, с подтверждённой почтой 30 вопросов в день");
+  });
+  it("names one signed-in limit when confirming the address adds nothing", () => {
+    const text = plans({ guest: 5, user: 30, unverified: 30, checkCost: 5 })[0].features.join(" ");
     expect(text).toContain("после входа 30 вопросов в день");
+    expect(text).not.toContain("подтверждённой");
   });
   it("says which free features need an account", () => {
     const text = list[0].features.join(" ");
@@ -39,20 +44,22 @@ describe("compareRows", () => {
       expect(r.values).toHaveLength(3);
       expect(r.values).not.toContain("—");
     }
-    expect(rows.map((r) => r.values[0]).join(" ")).toContain("30");
+    expect(rows.map((r) => r.values[0]).join(" ")).toContain("10 после входа, 30 с подтверждённой почтой");
   });
 });
 
 describe("parseLimits", () => {
   it("accepts positive integers only", () => {
-    expect(parseLimits({ guest: 3, user: 10, checkCost: 5 })).toEqual({ guest: 3, user: 10, checkCost: 5 });
+    expect(parseLimits({ guest: 3, user: 10, unverified: 4, checkCost: 5 })).toEqual({ guest: 3, user: 10, unverified: 4, checkCost: 5 });
+    // An API from before 08.12 has no unverified limit: it equals the user limit.
+    expect(parseLimits({ guest: 3, user: 10, checkCost: 5 })).toEqual({ guest: 3, user: 10, unverified: 10, checkCost: 5 });
     expect(parseLimits({ guest: "x", user: -1 })).toBeNull();
     expect(parseLimits(null)).toBeNull();
   });
 });
 
 describe("fetchLimits", () => {
-  const ok = { guest: 7, user: 40, checkCost: 5 };
+  const ok = { guest: 7, user: 40, unverified: 10, checkCost: 5 };
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it("reads the limits from the API without a fetch-level cache (the page is cached)", async () => {

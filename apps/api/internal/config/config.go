@@ -60,6 +60,8 @@ type Config struct {
 	AIGuestLimit                                                  int
 	AIUserLimit                                                   int
 	AIGlobalLimit                                                 int
+	AIUnverifiedLimit                                             int // signed in, address not confirmed
+	AIGlobalReservePct                                            int // share of AIGlobalLimit kept for confirmed users
 	RegisterPerHour                                               int
 	SupportGuestPerHour                                           int // help-widget requests per guest IP
 	// PDFConcurrency is how many LibreOffice conversions run at once. Each
@@ -117,6 +119,8 @@ func Load() Config {
 		AIGuestLimit:              envInt("AI_DAILY_GUEST_LIMIT", 5),
 		AIUserLimit:               envInt("AI_DAILY_USER_LIMIT", 30),
 		AIGlobalLimit:             envInt("AI_DAILY_GLOBAL_LIMIT", 500),
+		AIUnverifiedLimit:         envInt("AI_DAILY_UNVERIFIED_LIMIT", 10),
+		AIGlobalReservePct:        envInt("AI_GLOBAL_RESERVE_PCT", 20),
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
 		PDFConcurrency:            envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),

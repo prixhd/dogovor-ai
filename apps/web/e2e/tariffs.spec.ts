@@ -9,7 +9,8 @@ test("tariffs: three cards, limits from the API, no purchase", async ({ page }) 
   const limits = await (await page.request.get("/api/ai/limits")).json();
   const free = page.getByTestId("tariff-free");
   await expect(free).toContainText(`гостю ${limits.guest} `);
-  await expect(free).toContainText(`после входа ${limits.user} `);
+  await expect(free).toContainText(`после входа ${limits.unverified ?? limits.user} `);
+  if (limits.unverified < limits.user) await expect(free).toContainText(`с подтверждённой почтой ${limits.user} `);
   await expect(free).toContainText("После входа: скачивание DOCX");
 
   // Paid tariffs are a preview: disabled «Скоро», price to be confirmed.

@@ -58,11 +58,17 @@ type quota struct {
 	limit     int
 	ipSubject string // extra per-IP counter for guests ("" for users)
 	ipLimit   int
+	user      bool // signed in
+	verified  bool // signed in with a confirmed address: may use the reserve
 }
 
 func (s *Server) quotaFor(w http.ResponseWriter, r *http.Request) quota {
 	if sess := sessionFrom(r); sess != nil {
-		return quota{subject: "user:" + sess.User.ID.String(), limit: s.Cfg.AIUserLimit}
+		q := quota{subject: "user:" + sess.User.ID.String(), limit: s.Cfg.AIUserLimit, user: true, verified: sess.User.EmailVerifiedAt != nil}
+		if !q.verified && s.Cfg.AIUnverifiedLimit > 0 {
+			q.limit = min(q.limit, s.Cfg.AIUnverifiedLimit)
+		}
+		return q
 	}
 	gid := ""
 	if c, err := r.Cookie("gid"); err == nil && len(c.Value) >= 20 && len(c.Value) <= 64 {
@@ -123,7 +129,10 @@ func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cos
 	if !take(q.subject, q.limit) || (q.ipSubject != "" && !take(q.ipSubject, q.ipLimit)) {
 		undo()
 		msg := "Лимит бесплатных вопросов на сегодня исчерпан. Войдите, чтобы получить больше"
-		if q.ipSubject == "" {
+		switch {
+		case q.user && !q.verified && q.limit < s.Cfg.AIUserLimit:
+			msg = "Лимит ИИ-запросов на сегодня исчерпан. Подтвердите почту, чтобы получить больше: ссылка в письме после регистрации"
+		case q.user:
 			msg = "Лимит ИИ-запросов на сегодня исчерпан. Конструктор работает как обычно, лимит обновится завтра"
 		}
 		if rem := s.remaining(ctx, q); cost > 1 && rem > 0 {
@@ -132,12 +141,30 @@ func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cos
 		httpx.JSON(w, http.StatusTooManyRequests, map[string]any{"error": "ai_quota", "message": msg, "remaining": 0, "limit": q.limit})
 		return nil, false
 	}
-	if !take("global", s.Cfg.AIGlobalLimit) {
+	if !take("global", s.globalLimitFor(q)) {
 		undo()
-		httpx.Error(w, http.StatusServiceUnavailable, "ai_global_limit", "ИИ временно недоступен: исчерпан общий дневной лимит. Конструктор работает как обычно")
+		msg := "ИИ временно недоступен: исчерпан общий дневной лимит. Конструктор работает как обычно"
+		switch {
+		case !q.user && s.globalLimitFor(q) < s.Cfg.AIGlobalLimit:
+			msg = "ИИ временно недоступен для гостей. Войдите с подтверждённой почтой, чтобы продолжить. Конструктор работает как обычно"
+		case !q.verified && s.globalLimitFor(q) < s.Cfg.AIGlobalLimit:
+			msg = "ИИ временно доступен только с подтверждённой почтой. Подтвердите почту: ссылка в письме после регистрации"
+		}
+		httpx.Error(w, http.StatusServiceUnavailable, "ai_global_limit", msg)
 		return nil, false
 	}
 	return undo, true
+}
+
+// globalLimitFor is the caller's ceiling on the shared daily counter. One
+// counter, two ceilings: guests and unconfirmed users stop at the open share,
+// confirmed users may go on into the reserve (owner, 08.12).
+func (s *Server) globalLimitFor(q quota) int {
+	if q.verified {
+		return s.Cfg.AIGlobalLimit
+	}
+	pct := min(max(s.Cfg.AIGlobalReservePct, 0), 100)
+	return s.Cfg.AIGlobalLimit * (100 - pct) / 100
 }
 
 func (s *Server) aiQuota(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +176,15 @@ func (s *Server) aiQuota(w http.ResponseWriter, r *http.Request) {
 // aiLimits publishes the free daily limits (the tariffs page shows them).
 func (s *Server) aiLimits(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	httpx.JSON(w, http.StatusOK, map[string]int{"guest": s.Cfg.AIGuestLimit, "user": s.Cfg.AIUserLimit, "checkCost": checkCost})
+	httpx.JSON(w, http.StatusOK, map[string]int{"guest": s.Cfg.AIGuestLimit, "user": s.Cfg.AIUserLimit, "unverified": s.unverifiedLimit(), "checkCost": checkCost})
+}
+
+// unverifiedLimit is the daily limit of a signed-in user without a confirmed address.
+func (s *Server) unverifiedLimit() int {
+	if s.Cfg.AIUnverifiedLimit > 0 {
+		return min(s.Cfg.AIUserLimit, s.Cfg.AIUnverifiedLimit)
+	}
+	return s.Cfg.AIUserLimit
 }
 
 func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err error) {
@@ -168,7 +203,21 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 	defer cancel()
 	if rerr := s.Store.RecordAIUsage(ctx, string(task), s.AI.Provider.Name(), ai.ModelOf(s.AI.Provider), u.PromptTokens, u.CompletionTokens, cost); rerr != nil {
 		s.Log.Error("record ai usage", "err", rerr)
+		return
 	}
+	if s.Cfg.AIMonthlyBudgetRub <= 0 && s.Cfg.AIMonthlyTokenLimit <= 0 {
+		return
+	}
+	after, rerr := s.Store.AIUsageSince(ctx, store.MonthStart(time.Now()))
+	if rerr != nil {
+		s.Log.Error("ai usage", "err", rerr)
+		return
+	}
+	before := after
+	before.PromptTokens -= int64(u.PromptTokens)
+	before.CompletionTokens -= int64(u.CompletionTokens)
+	before.CostKopecks -= cost
+	s.alertAIBudget(before, after)
 }
 
 // aiCost is the price of a request in kopecks, rounded up.
