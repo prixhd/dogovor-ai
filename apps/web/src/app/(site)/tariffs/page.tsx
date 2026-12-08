@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BadgePercent } from "lucide-react";
+import { Faq } from "@/components/landing/Faq";
 import { TariffCards } from "@/components/tariffs/TariffCards";
 import { compareRows, fetchLimits, plans } from "@/lib/tariffs";
 
@@ -17,7 +18,7 @@ const faq = [
   ["Что будет с бесплатным тарифом?", "Он останется: шаблоны, скачивание DOCX после входа и ИИ-помощник с дневным лимитом будут доступны бесплатно."],
   ["Как считается лимит вопросов ИИ?", "Лимит обновляется каждый день в 03:00 по Москве. У гостя он считается на устройство и общий для одной сети, после входа — на аккаунт. Составление документа стоит 1 вопрос, проверка договора — несколько. При очень высокой нагрузке ИИ может быть временно недоступен, конструктор при этом работает."],
   ["Что делать, если лимит ИИ закончился?", "Подождите до следующего дня. Шаблоны, анкета и скачивание документов работают без ограничений."],
-];
+] as const;
 
 export default async function TariffsPage() {
   const { limits, exact } = await fetchLimits();
@@ -59,18 +60,12 @@ export default async function TariffsPage() {
         <p className="text-sm text-text-2">Состав и цены платных тарифов уточняются.</p>
       </section>
 
-      <section aria-labelledby="tariff-faq" className="flex max-w-3xl flex-col gap-3">
-        <h2 id="tariff-faq" className="font-display text-2xl font-bold">Вопросы</h2>
-        {faq.map(([q, a]) => (
-          <details key={q} className="group rounded-2xl border border-line bg-surface px-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold [&::-webkit-details-marker]:hidden">
-              {q}
-              <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 transition-transform group-open:rotate-45">+</span>
-            </summary>
-            <p className="pb-5 text-text-2">{a}</p>
-          </details>
-        ))}
-      </section>
+      <Faq
+        items={faq}
+        level={2}
+        title="Про лимиты и тарифы"
+        text="Не нашли ответа? Спросите ИИ-помощника: вопросы о лимитах тоже можно задать ему."
+      />
     </div>
   );
 }
