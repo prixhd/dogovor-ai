@@ -42,47 +42,74 @@ type UserRow struct {
 	MFA bool `json:"mfa"`
 }
 
-// likePattern escapes LIKE wildcards so the search is literal.
-func likePattern(q string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + r.Replace(strings.TrimSpace(q)) + "%"
-}
-
 // ListUsers searches users by email or name; returns a page and the total.
+// Email and name are sealed, so the database cannot match a part of them:
+// the accounts are opened and filtered here. That reads every account on
+// each search, which is fine for thousands of accounts, not for millions
+// (docs/decisions.md, 09.12).
 func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]UserRow, int, error) {
 	limit = min(max(limit, 1), 100)
 	offset = max(offset, 0)
-	pat := likePattern(q)
-	var total int
-	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'`, pat).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	rows, err := s.DB.Query(ctx, `SELECT u.id, u.email, u.name, u.password_hash, u.role, u.blocked_at, u.created_at, u.email_verified_at,
-		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id),
-		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
-		FROM users u WHERE u.email ILIKE $1 ESCAPE '\' OR u.name ILIKE $1 ESCAPE '\'
-		ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, pat, limit, offset)
+	rows, err := s.DB.Query(ctx, `SELECT `+userCols+` FROM users ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, 0, err
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (UserRow, error) {
-		var u UserRow
-		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.BlockedAt, &u.CreatedAt, &u.EmailVerifiedAt, &u.Documents, &u.MFA)
-		return u, err
-	})
-	return out, total, err
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) { return s.scanUser(r) })
+	if err != nil {
+		return nil, 0, err
+	}
+	q = strings.ToLower(strings.TrimSpace(q))
+	var found []User
+	for _, u := range all {
+		if q == "" || strings.Contains(strings.ToLower(u.Email), q) || strings.Contains(strings.ToLower(u.Name), q) {
+			found = append(found, u)
+		}
+	}
+	total := len(found)
+	page := found[min(offset, total):min(offset+limit, total)]
+	out := make([]UserRow, len(page))
+	ids := make([]uuid.UUID, len(page))
+	for i, u := range page {
+		out[i] = UserRow{User: u}
+		ids[i] = u.ID
+	}
+	if len(ids) == 0 {
+		return out, total, nil
+	}
+	stats, err := s.DB.Query(ctx, `SELECT u.id,
+		(SELECT count(*) FROM documents d WHERE d.owner_id = u.id),
+		EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = u.id AND m.enabled_at IS NOT NULL)
+		FROM unnest($1::uuid[]) AS u(id)`, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer stats.Close()
+	at := make(map[uuid.UUID]int, len(ids))
+	for i, id := range ids {
+		at[id] = i
+	}
+	for stats.Next() {
+		var id uuid.UUID
+		var docs int
+		var mfa bool
+		if err := stats.Scan(&id, &docs, &mfa); err != nil {
+			return nil, 0, err
+		}
+		out[at[id]].Documents, out[at[id]].MFA = docs, mfa
+	}
+	return out, total, stats.Err()
 }
 
 // UserByID returns a user.
 func (s *Store) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
-	return scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1`, id))
+	return s.scanUser(s.DB.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1`, id))
 }
 
 // SetRole changes a user's role.
 // Confirmations of the second factor are cleared: a re-promoted user
 // confirms again.
 func (s *Store) SetRole(ctx context.Context, id uuid.UUID, role Role) (User, error) {
-	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
+	u, err := s.scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, role))
 	if err == nil {
 		err = s.clearMFAConfirmations(ctx, s.DB, u.ID)
 	}
@@ -100,7 +127,7 @@ func (s *Store) clearMFAConfirmations(ctx context.Context, db execer, id uuid.UU
 
 // SetBlocked blocks or unblocks a user; blocking ends all their sessions.
 func (s *Store) SetBlocked(ctx context.Context, id uuid.UUID, blocked bool) (User, error) {
-	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) ELSE NULL END
+	u, err := s.scanUser(s.DB.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) ELSE NULL END
 		WHERE id = $1 RETURNING `+userCols, id, blocked))
 	if err == nil && blocked {
 		_, err = s.DB.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, id)
@@ -191,7 +218,7 @@ func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry,
 	limit = min(max(limit, 1), 200)
 	// The target is a user id for account actions and a slug, date or file
 	// name otherwise: CASE casts only real ids (a bare ::uuid would fail).
-	rows, err := s.DB.Query(ctx, `SELECT a.id, COALESCE(u.email, ''), a.action, a.target, COALESCE(t.email, ''), a.details, a.created_at
+	rows, err := s.DB.Query(ctx, `SELECT a.id, u.id, u.email, u.email_enc, a.action, a.target, t.id, t.email, t.email_enc, a.details, a.created_at
 		FROM admin_audit a LEFT JOIN users u ON u.id = a.actor_id
 		LEFT JOIN users t ON t.id = CASE WHEN a.target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN a.target::uuid END
 		ORDER BY a.created_at DESC, a.id DESC LIMIT $1 OFFSET $2`, limit, max(offset, 0))
@@ -200,14 +227,28 @@ func (s *Store) ListAudit(ctx context.Context, limit, offset int) ([]AuditEntry,
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (AuditEntry, error) {
 		var e AuditEntry
-		err := r.Scan(&e.ID, &e.ActorEmail, &e.Action, &e.Target, &e.TargetEmail, &e.Details, &e.CreatedAt)
+		var actor, target *uuid.UUID
+		var actorEmail, targetEmail *string
+		var actorEnc, targetEnc []byte
+		if err := r.Scan(&e.ID, &actor, &actorEmail, &actorEnc, &e.Action, &e.Target, &target, &targetEmail, &targetEnc, &e.Details, &e.CreatedAt); err != nil {
+			return e, err
+		}
+		var err error
+		if e.ActorEmail, err = s.openEmail(actor, actorEmail, actorEnc); err != nil {
+			return e, err
+		}
+		e.TargetEmail, err = s.openEmail(target, targetEmail, targetEnc)
 		return e, err
 	})
 }
 
 // SetRoleByEmail changes the role of the user with this email (console use).
 func (s *Store) SetRoleByEmail(ctx context.Context, email string, role Role) (User, error) {
-	u, err := scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $2 WHERE email = $1 RETURNING `+userCols, NormalizeEmail(email), role))
+	h, err := s.emailHash(email)
+	if err != nil {
+		return User{}, err
+	}
+	u, err := s.scanUser(s.DB.QueryRow(ctx, `UPDATE users SET role = $3 WHERE `+byEmail+` RETURNING `+userCols, h, NormalizeEmail(email), role))
 	if err == nil {
 		err = s.clearMFAConfirmations(ctx, s.DB, u.ID)
 	}
@@ -223,7 +264,7 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor, id uuid.UUID, role *
 		return User{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	cur, err := scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1 FOR UPDATE`, id))
+	cur, err := s.scanUser(tx.QueryRow(ctx, `SELECT `+userCols+` FROM users WHERE id = $1 FOR UPDATE`, id))
 	if err != nil {
 		return User{}, err
 	}
@@ -237,7 +278,7 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor, id uuid.UUID, role *
 	}
 	if role != nil && *role != cur.Role {
 		from := cur.Role
-		if cur, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, *role)); err != nil {
+		if cur, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET role = $2 WHERE id = $1 RETURNING `+userCols, id, *role)); err != nil {
 			return User{}, err
 		}
 		if err := s.clearMFAConfirmations(ctx, tx, id); err != nil {
@@ -248,7 +289,7 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor, id uuid.UUID, role *
 		}
 	}
 	if blocked != nil && *blocked != (cur.BlockedAt != nil) {
-		if cur, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN now() ELSE NULL END
+		if cur, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET blocked_at = CASE WHEN $2 THEN now() ELSE NULL END
 			WHERE id = $1 RETURNING `+userCols, id, *blocked)); err != nil {
 			return User{}, err
 		}

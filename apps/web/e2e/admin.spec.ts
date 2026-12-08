@@ -18,9 +18,14 @@ function grantAdmin(email: string, role: Role = "admin") {
   grantRole(email, role);
 }
 
-/** Ages the admin's 2FA confirmation past 12 hours, straight in the dev database. */
-function expireMfa(email: string) {
-  const sql = `UPDATE sessions SET mfa_at = now() - interval '13 hours' WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`;
+/**
+ * Ages the admin's 2FA confirmation past 12 hours, straight in the dev database.
+ * The account is found by id: email is encrypted in the database (09.12).
+ */
+async function expireMfa(page: Page) {
+  const me = (await (await page.request.get("/api/auth/me")).json()) as { user: { id: string } };
+  if (!/^[0-9a-f-]{36}$/.test(me.user.id)) throw new Error(`unexpected user id: ${me.user.id}`);
+  const sql = `UPDATE sessions SET mfa_at = now() - interval '13 hours' WHERE user_id = '${me.user.id}'`;
   execFileSync("docker", ["compose", "-f", path.resolve(__dirname, "../../../infra/docker-compose.yml"), "exec", "-T", "postgres", "psql", "-U", "dogovor", "-d", "dogovor", "-c", sql], { stdio: "pipe" });
 }
 
@@ -67,7 +72,7 @@ test("admin: roles, 404 for users, role change with audit, blocking", async ({ b
   const firstSearch = admin.waitForResponse((r) => r.url().includes("/api/admin/users?q=") && decodeURIComponent(r.url()).includes("набранный текст"));
   await search.fill("набранный текст");
   await firstSearch;
-  expireMfa(adminEmail);
+  await expireMfa(admin);
   await search.fill(userEmail);
   const overlay = admin.getByRole("dialog", { name: "Подтверждение входа" });
   await expect(overlay.getByText("Подтверждение входа истекло")).toBeVisible();

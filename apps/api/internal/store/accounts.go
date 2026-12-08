@@ -67,7 +67,7 @@ func (s *Store) SpendToken(ctx context.Context, token, kind string, owner uuid.U
 
 // TokenUser returns the user of a valid, unused token without spending it.
 func (s *Store) TokenUser(ctx context.Context, token, kind string) (User, error) {
-	return scanUser(s.DB.QueryRow(ctx, `SELECT `+prefixed("u.", userCols)+` FROM email_tokens t JOIN users u ON u.id = t.user_id
+	return s.scanUser(s.DB.QueryRow(ctx, `SELECT `+prefixed("u.", userCols)+` FROM email_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1 AND t.kind = $2 AND t.used_at IS NULL AND t.expires_at > now()`, auth.HashToken(token), kind))
 }
 
@@ -81,7 +81,7 @@ func (s *Store) VerifyEmail(ctx context.Context, token string, userID uuid.UUID)
 		if err != nil {
 			return err
 		}
-		u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1 RETURNING `+userCols, id))
+		u, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1 RETURNING `+userCols, id))
 		return err
 	})
 	return u, err
@@ -96,7 +96,7 @@ func (s *Store) ResetPassword(ctx context.Context, token, hash string) (User, er
 		if err != nil {
 			return err
 		}
-		if u, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, now())
+		if u, err = s.scanUser(tx.QueryRow(ctx, `UPDATE users SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, now())
 			WHERE id = $1 RETURNING `+userCols, id, hash)); err != nil {
 			return err
 		}

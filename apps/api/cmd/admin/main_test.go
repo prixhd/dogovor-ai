@@ -13,7 +13,7 @@ import (
 )
 
 func TestApplyResetMFA(t *testing.T) {
-	s := store.New(testutil.DB(t))
+	s := store.New(testutil.DB(t)).WithCipher(testutil.DataBox(t))
 	ctx := context.Background()
 	email := "cli-" + uuid.NewString()[:8] + "@test.ru"
 	u, err := s.CreateUser(ctx, email, "Админ", "hash")
@@ -52,7 +52,7 @@ func TestApplyResetMFA(t *testing.T) {
 }
 
 func TestApplyUnknownUser(t *testing.T) {
-	s := store.New(testutil.DB(t))
+	s := store.New(testutil.DB(t)).WithCipher(testutil.DataBox(t))
 	_, err := apply(context.Background(), s, "nobody-"+uuid.NewString()[:8]+"@test.ru", "", true)
 	var ue userErr
 	if !errors.As(err, &ue) {

@@ -172,8 +172,11 @@ func TestEncryptLegacyRows(t *testing.T) {
 }
 
 func TestStoreWithoutCipherRefusesUserData(t *testing.T) {
+	u := newUser(t, newStore(t))
 	s := New(testutil.DB(t))
-	u := newUser(t, s)
+	if _, err := s.CreateUser(context.Background(), "nocipher-"+uuid.NewString()[:8]+"@test.ru", "X", "h"); err == nil {
+		t.Fatal("account saved without a cipher")
+	}
 	if _, err := s.CreateParty(context.Background(), u.ID, "person", "X", map[string]string{"a": "b"}); err == nil {
 		t.Fatal("card saved without a cipher")
 	}

@@ -66,12 +66,18 @@ type LawyerMessage struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-const lawyerListCols = "r.id, r.user_id, r.document_id, r.template_slug, r.template_version, r.title, r.complete, r.status, r.topic, r.category, r.created_at, r.updated_at"
+const lawyerListCols = "r.id, r.user_id, r.document_id, r.template_slug, r.template_version, r.title, r.complete, r.status, r.topic, r.category, r.created_at, r.updated_at, r.title_enc"
 
-func scanLawyerListRow(row pgx.Row, extra ...any) (LawyerRequest, error) {
+func (s *Store) scanLawyerListRow(row pgx.Row, extra ...any) (LawyerRequest, error) {
 	var r LawyerRequest
-	dst := append([]any{&r.ID, &r.UserID, &r.DocumentID, &r.TemplateSlug, &r.TemplateVersion, &r.Title, &r.Complete, &r.Status, &r.Topic, &r.Category, &r.CreatedAt, &r.UpdatedAt}, extra...)
-	return r, notFound(row.Scan(dst...))
+	var encTitle []byte
+	dst := append([]any{&r.ID, &r.UserID, &r.DocumentID, &r.TemplateSlug, &r.TemplateVersion, &r.Title, &r.Complete, &r.Status, &r.Topic, &r.Category, &r.CreatedAt, &r.UpdatedAt, &encTitle}, extra...)
+	if err := row.Scan(dst...); err != nil {
+		return r, notFound(err)
+	}
+	var err error
+	r.Title, err = s.openString(rowKey{ownerKey(r.UserID), r.ID}, colLawyerTitle, encTitle, r.Title)
+	return r, err
 }
 
 // ownerKey is the owner part of a request's row key: uuid.Nil for a guest.
@@ -105,9 +111,13 @@ func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID 
 			return LawyerRequest{}, err
 		}
 	}
+	encTitle, err := s.sealString(k, colLawyerTitle, title)
+	if err != nil {
+		return LawyerRequest{}, err
+	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, document_id, template_slug, template_version, title, data_enc, edits_enc, complete)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, id, owner, docID, slug, version, title, encData, encEdits, complete); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, document_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, complete)
+			VALUES ($1, $2, $3, $4, $5, '', $6, $7, $8, $9)`, id, owner, docID, slug, version, encTitle, encData, encEdits, complete); err != nil {
 			return err
 		}
 		if encMsg != nil {
@@ -166,9 +176,13 @@ func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (Lawy
 			return LawyerRequest{}, err
 		}
 	}
+	encTitle, err := s.sealString(k, colLawyerTitle, in.Title)
+	if err != nil {
+		return LawyerRequest{}, err
+	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, data_enc, edits_enc, complete, topic, category, guest_email_enc)
-			VALUES ($1, $2, '', 0, $3, $4, $5, true, $6, $7, $8)`, id, in.Owner, in.Title, empty, emptyEdits, in.Topic, in.Category, email); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, complete, topic, category, guest_email_enc)
+			VALUES ($1, $2, '', 0, '', $3, $4, $5, true, $6, $7, $8)`, id, in.Owner, encTitle, empty, emptyEdits, in.Topic, in.Category, email); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, msg)
@@ -218,7 +232,7 @@ func (s *Store) ListLawyerRequests(ctx context.Context, owner uuid.UUID) ([]Lawy
 	defer rows.Close()
 	out := []LawyerRequest{}
 	for rows.Next() {
-		r, err := scanLawyerListRow(rows)
+		r, err := s.scanLawyerListRow(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -232,7 +246,7 @@ func (s *Store) ListLawyerRequests(ctx context.Context, owner uuid.UUID) ([]Lawy
 func (s *Store) getLawyer(ctx context.Context, owner *uuid.UUID, id uuid.UUID) (LawyerRequest, []LawyerMessage, error) {
 	var encData, encEdits []byte
 	var encEmail []byte
-	r, err := scanLawyerListRow(s.DB.QueryRow(ctx, `SELECT `+lawyerListCols+`, r.data_enc, r.edits_enc, r.guest_email_enc FROM lawyer_requests r
+	r, err := s.scanLawyerListRow(s.DB.QueryRow(ctx, `SELECT `+lawyerListCols+`, r.data_enc, r.edits_enc, r.guest_email_enc FROM lawyer_requests r
 		WHERE r.id = $1 AND ($2::uuid IS NULL OR r.user_id = $2)`, id, owner), &encData, &encEdits, &encEmail)
 	if err != nil {
 		return r, nil, err
@@ -375,7 +389,7 @@ func (s *Store) AdminListLawyerRequests(ctx context.Context, status, topic strin
 	out := []LawyerRequest{}
 	for rows.Next() {
 		var unread int
-		r, err := scanLawyerListRow(rows, &unread)
+		r, err := s.scanLawyerListRow(rows, &unread)
 		if err != nil {
 			return nil, err
 		}

@@ -35,8 +35,13 @@ func Derive(master []byte, purpose string) ([]byte, error) {
 	return hkdf.Key(sha256.New, master, nil, purpose, 32)
 }
 
-// Box seals and opens values with one derived key.
-type Box struct{ aead cipher.AEAD }
+// Box seals and opens values with one derived key. It also carries a
+// separate key for keyed hashes (lookups of sealed values), derived from the
+// same master key for another purpose, so the two never coincide.
+type Box struct {
+	aead  cipher.AEAD
+	index []byte
+}
 
 // New derives the key for purpose and prepares the cipher.
 func New(master []byte, purpose string) (*Box, error) {
@@ -52,8 +57,15 @@ func New(master []byte, purpose string) (*Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Box{aead}, nil
+	index, err := Derive(master, purpose+" | lookup index")
+	if err != nil {
+		return nil, err
+	}
+	return &Box{aead: aead, index: index}, nil
 }
+
+// IndexKey is the key for keyed hashes of values sealed by this box.
+func (b *Box) IndexKey() []byte { return b.index }
 
 // Seal returns nonce || ciphertext. aad (associated data) is not stored but
 // must match on Open: it binds the value to its owner and place.

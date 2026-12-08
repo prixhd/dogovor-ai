@@ -27,6 +27,9 @@ const (
 	colGuestEmail   = "lawyer_requests.guest_email"
 	colAIMsg        = "ai_messages.content"
 	colAIConvTitle  = "ai_conversations.title"
+	colDocTitle     = "documents.title"
+	colPartyTitle   = "parties.title"
+	colLawyerTitle  = "lawyer_requests.title"
 )
 
 // sealString encrypts a text value (AI history).
@@ -65,6 +68,7 @@ type rowKey struct{ owner, id uuid.UUID }
 // WithCipher sets the cipher for documents and cards.
 func (s *Store) WithCipher(b *seal.Box) *Store {
 	s.cipher = b
+	s.emailKey = b.IndexKey()
 	return s
 }
 
@@ -150,6 +154,16 @@ func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 	for _, step := range []func(context.Context) (int, error){
 		func(ctx context.Context) (int, error) { return s.encryptLegacyParties(ctx, uuid.Nil, uuid.Nil) },
 		func(ctx context.Context) (int, error) { return s.encryptLegacyDocuments(ctx, uuid.Nil, uuid.Nil) },
+		func(ctx context.Context) (int, error) {
+			return s.encryptLegacyTitles(ctx, titleDocuments, uuid.Nil, uuid.Nil)
+		},
+		func(ctx context.Context) (int, error) {
+			return s.encryptLegacyTitles(ctx, titleParties, uuid.Nil, uuid.Nil)
+		},
+		func(ctx context.Context) (int, error) {
+			return s.encryptLegacyTitles(ctx, titleLawyer, uuid.Nil, uuid.Nil)
+		},
+		s.encryptLegacyUsers,
 	} {
 		for {
 			n, err := step(ctx)
@@ -168,15 +182,72 @@ func (s *Store) EncryptLegacy(ctx context.Context) (int, error) {
 // VacuumUserData rewrites the tables so the old plain row versions are
 // removed from the data files (an UPDATE only marks them dead).
 func (s *Store) VacuumUserData(ctx context.Context) error {
-	_, err := s.DB.Exec(ctx, `VACUUM FULL parties, documents`)
+	_, err := s.DB.Exec(ctx, `VACUUM FULL parties, documents, lawyer_requests, users`)
 	return err
 }
 
 // encryptLegacyDocument moves one row before a partial update, so the
 // update never mixes an encrypted column with plain ones.
 func (s *Store) encryptLegacyDocument(ctx context.Context, owner, id uuid.UUID) error {
-	_, err := s.encryptLegacyDocuments(ctx, owner, id)
+	if _, err := s.encryptLegacyDocuments(ctx, owner, id); err != nil {
+		return err
+	}
+	_, err := s.encryptLegacyTitles(ctx, titleDocuments, owner, id)
 	return err
+}
+
+// titleTable describes a table whose plain title column is moved to
+// title_enc. ownerExpr is the owner part of the row key (a guest request
+// has no user: uuid.Nil, as ownerKey gives).
+type titleTable struct {
+	table, ownerExpr, col string
+}
+
+var (
+	titleDocuments = titleTable{"documents", "owner_id", colDocTitle}
+	titleParties   = titleTable{"parties", "owner_id", colPartyTitle}
+	titleLawyer    = titleTable{"lawyer_requests", "COALESCE(user_id, '00000000-0000-0000-0000-000000000000'::uuid)", colLawyerTitle}
+)
+
+// encryptLegacyTitles seals plain titles (title_enc IS NULL AND title <> ”)
+// and empties the plain column. With id set it moves that row only (and
+// waits for its lock); owner is then the row's owner (documents, cards).
+func (s *Store) encryptLegacyTitles(ctx context.Context, t titleTable, owner, id uuid.UUID) (int, error) {
+	n := 0
+	where, args := rowFilter(owner, id)
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		lock := " FOR UPDATE SKIP LOCKED"
+		if id != uuid.Nil {
+			lock = " FOR UPDATE"
+		}
+		rows, err := tx.Query(ctx, `SELECT id, `+t.ownerExpr+`, title FROM `+t.table+` WHERE title_enc IS NULL AND title <> ''`+where+` LIMIT $1`+lock, args...)
+		if err != nil {
+			return err
+		}
+		type row struct {
+			id, owner uuid.UUID
+			title     string
+		}
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+			var x row
+			return x, r.Scan(&x.id, &x.owner, &x.title)
+		})
+		if err != nil {
+			return err
+		}
+		for _, x := range list {
+			enc, err := s.sealString(rowKey{x.owner, x.id}, t.col, x.title)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET title_enc = $2, title = '' WHERE id = $1`, x.id, enc); err != nil {
+				return err
+			}
+		}
+		n = len(list)
+		return nil
+	})
+	return n, err
 }
 
 // rowFilter limits a batch to one row of one owner when id is set.

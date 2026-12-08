@@ -324,8 +324,12 @@ func TestYandexLinkIsReportedToTheOwner(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	u, err := s.Store.UserByEmail(context.Background(), email)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var n int
-	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM admin_audit a JOIN users u ON u.id::text = a.target WHERE a.action = 'user.yandex_linked' AND u.email = $1`, email).Scan(&n)
+	_ = s.DB.QueryRow(context.Background(), `SELECT count(*) FROM admin_audit WHERE action = 'user.yandex_linked' AND target = $1`, u.ID.String()).Scan(&n)
 	if n != 1 {
 		t.Fatalf("audit entries: %d", n)
 	}

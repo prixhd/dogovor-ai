@@ -9,7 +9,11 @@ import (
 // markVerified confirms the client's address directly in the database.
 func markVerified(t *testing.T, s *Server, email string) {
 	t.Helper()
-	if _, err := s.DB.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE email = $1`, email); err != nil {
+	u, err := s.Store.UserByEmail(context.Background(), email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE id = $1`, u.ID); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-import { ApiError } from "./api";
+import { ApiError, csrfToken } from "./api";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
@@ -16,16 +16,11 @@ export type ChatDone = { citations: Citation[]; remaining: number; limit: number
 /** onReplace swaps the answer shown so far (a late off-topic refusal). */
 type StreamHandlers = { onDelta: (text: string) => void; onReplace: (text: string) => void; onDone: (d: ChatDone) => void };
 
-function csrf(): string {
-  const m = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
 /** Streams an AI chat answer over SSE (fetch + ReadableStream, POST body). */
 export async function streamChat(body: unknown, h: StreamHandlers, signal?: AbortSignal): Promise<void> {
   const res = await fetch("/api/ai/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
     body: JSON.stringify(body),
     signal,
   });
