@@ -79,14 +79,25 @@ func TestSavedAnswerHasNoMarker(t *testing.T) {
 	p := &replyAs{reply: "Направьте претензию (ст. 309 ГК РФ).\n[[DOC:pretenziya]]"}
 	ts, s := newTestServer(t, func(s *Server) { s.AI.Provider = p })
 	c := newClient(t, ts)
-	c.register()
+	email := c.register()
 	if r := chat(c, "Должник не возвращает долг", nil); r.Code != 200 {
 		t.Fatalf("chat: %d", r.Code)
 	}
-	var saved string
-	if err := s.DB.QueryRow(context.Background(), `SELECT content FROM ai_messages WHERE role = 'assistant' ORDER BY created_at DESC LIMIT 1`).Scan(&saved); err != nil {
+	// History is sealed at rest (09.12): read it back through the store.
+	ctx := context.Background()
+	u, err := s.Store.UserByEmail(ctx, email)
+	if err != nil {
 		t.Fatal(err)
 	}
+	convs, err := s.Store.ListConversations(ctx, u.ID)
+	if err != nil || len(convs) == 0 {
+		t.Fatalf("conversations: %v %d", err, len(convs))
+	}
+	_, msgs, err := s.Store.GetConversation(ctx, u.ID, convs[0].ID)
+	if err != nil || len(msgs) < 2 {
+		t.Fatalf("messages: %v %d", err, len(msgs))
+	}
+	saved := msgs[len(msgs)-1].Content
 	if !strings.Contains(saved, "Направьте претензию") || strings.Contains(saved, "DOC") || strings.Contains(saved, "[[") {
 		t.Fatalf("saved answer = %q", saved)
 	}

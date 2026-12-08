@@ -32,18 +32,37 @@ type AIMessage struct {
 	DutySaved bool            `json:"-"`
 }
 
-const convCols = "id, kind, title, document_id, created_at, updated_at"
+// The title (the first question) and the message text are sealed with
+// DATA_KEY (audit 09.12); title and content stay empty for new rows.
+const convCols = "id, kind, title, title_enc, document_id, created_at, updated_at"
 
-func scanConv(r pgx.Row) (Conversation, error) {
+func (s *Store) scanConv(owner uuid.UUID, r pgx.Row) (Conversation, error) {
 	var c Conversation
-	err := r.Scan(&c.ID, &c.Kind, &c.Title, &c.DocumentID, &c.CreatedAt, &c.UpdatedAt)
-	return c, notFound(err)
+	var enc []byte
+	if err := r.Scan(&c.ID, &c.Kind, &c.Title, &enc, &c.DocumentID, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		return c, notFound(err)
+	}
+	t, err := s.openString(rowKey{owner, c.ID}, colAIConvTitle, enc, c.Title)
+	c.Title = t
+	return c, err
+}
+
+// insertConv adds a conversation with its sealed title.
+func (s *Store) insertConv(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, owner uuid.UUID, kind, title string, docID *uuid.UUID) (Conversation, error) {
+	id := newID()
+	enc, err := s.sealString(rowKey{owner, id}, colAIConvTitle, title)
+	if err != nil {
+		return Conversation{}, err
+	}
+	return s.scanConv(owner, q.QueryRow(ctx, `INSERT INTO ai_conversations (id, owner_id, kind, title, title_enc, document_id)
+		VALUES ($1, $2, $3, '', $4, $5) RETURNING `+convCols, id, owner, kind, enc, docID))
 }
 
 // CreateConversation starts a conversation of the owner.
 func (s *Store) CreateConversation(ctx context.Context, owner uuid.UUID, kind, title string, docID *uuid.UUID) (Conversation, error) {
-	return scanConv(s.DB.QueryRow(ctx, `INSERT INTO ai_conversations (id, owner_id, kind, title, document_id)
-		VALUES ($1, $2, $3, $4, $5) RETURNING `+convCols, newID(), owner, kind, title, docID))
+	return s.insertConv(ctx, s.DB, owner, kind, title, docID)
 }
 
 // AddAIMessage appends a message to a conversation of the owner.
@@ -51,11 +70,16 @@ func (s *Store) AddAIMessage(ctx context.Context, owner, convID uuid.UUID, role,
 	if len(citations) == 0 {
 		citations = json.RawMessage("[]")
 	}
+	id := newID()
+	enc, err := s.sealString(rowKey{owner, id}, colAIMsg, content)
+	if err != nil {
+		return err
+	}
 	tag, err := s.DB.Exec(ctx, `WITH c AS (
 			UPDATE ai_conversations SET updated_at = now() WHERE id = $1 AND owner_id = $2 RETURNING id
 		)
-		INSERT INTO ai_messages (id, conversation_id, role, content, citations)
-		SELECT $3, c.id, $4, $5, $6 FROM c`, convID, owner, newID(), role, content, citations)
+		INSERT INTO ai_messages (id, conversation_id, role, content, content_enc, citations)
+		SELECT $3, c.id, $4, '', $5, $6 FROM c`, convID, owner, id, role, enc, citations)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -68,22 +92,28 @@ func (s *Store) ListConversations(ctx context.Context, owner uuid.UUID) ([]Conve
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) { return scanConv(r) })
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) { return s.scanConv(owner, r) })
 }
 
 // GetConversation returns a conversation of the owner with its messages.
 func (s *Store) GetConversation(ctx context.Context, owner, id uuid.UUID) (Conversation, []AIMessage, error) {
-	c, err := scanConv(s.DB.QueryRow(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE id = $1 AND owner_id = $2`, id, owner))
+	c, err := s.scanConv(owner, s.DB.QueryRow(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE id = $1 AND owner_id = $2`, id, owner))
 	if err != nil {
 		return c, nil, err
 	}
-	rows, err := s.DB.Query(ctx, `SELECT role, content, citations, created_at, duty, duty_saved FROM ai_messages WHERE conversation_id = $1 ORDER BY created_at, id`, id)
+	rows, err := s.DB.Query(ctx, `SELECT id, role, content, content_enc, citations, created_at, duty, duty_saved FROM ai_messages WHERE conversation_id = $1 ORDER BY created_at, id`, id)
 	if err != nil {
 		return c, nil, err
 	}
 	msgs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AIMessage, error) {
 		var m AIMessage
-		err := r.Scan(&m.Role, &m.Content, &m.Citations, &m.CreatedAt, &m.Duty, &m.DutySaved)
+		var mid uuid.UUID
+		var enc []byte
+		if err := r.Scan(&mid, &m.Role, &m.Content, &enc, &m.Citations, &m.CreatedAt, &m.Duty, &m.DutySaved); err != nil {
+			return m, err
+		}
+		t, err := s.openString(rowKey{owner, mid}, colAIMsg, enc, m.Content)
+		m.Content = t
 		return m, err
 	})
 	return c, msgs, err
@@ -123,21 +153,32 @@ func (s *Store) SaveAITurn(ctx context.Context, owner uuid.UUID, convID *uuid.UU
 		}
 	}
 	if id == uuid.Nil {
-		id = newID()
-		if _, err := tx.Exec(ctx, `INSERT INTO ai_conversations (id, owner_id, kind, title, document_id) VALUES ($1, $2, $3, $4, $5)`, id, owner, kind, title, docID); err != nil {
+		c, err := s.insertConv(ctx, tx, owner, kind, title, docID)
+		if err != nil {
 			return uuid.Nil, err
 		}
+		id = c.ID
 	}
 	cites := t.Citations
 	if len(cites) == 0 {
 		cites = json.RawMessage("[]")
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content) VALUES ($1, $2, 'user', $3)`, newID(), id, t.Question); err != nil {
+	qID := newID()
+	qEnc, err := s.sealString(rowKey{owner, qID}, colAIMsg, t.Question)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, content_enc) VALUES ($1, $2, 'user', '', $3)`, qID, id, qEnc); err != nil {
 		return uuid.Nil, err
 	}
 	// The answer is inserted after the question: ordering is by created_at, id
 	// and UUIDv7 ids grow, so the pair keeps its order inside one transaction.
-	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, citations, duty, duty_saved) VALUES ($1, $2, 'assistant', $3, $4, $5, true)`, newID(), id, t.Answer, cites, t.Duty); err != nil {
+	aID := newID()
+	aEnc, err := s.sealString(rowKey{owner, aID}, colAIMsg, t.Answer)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_messages (id, conversation_id, role, content, content_enc, citations, duty, duty_saved) VALUES ($1, $2, 'assistant', '', $3, $4, $5, true)`, aID, id, aEnc, cites, t.Duty); err != nil {
 		return uuid.Nil, err
 	}
 	return id, tx.Commit(ctx)

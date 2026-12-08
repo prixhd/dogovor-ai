@@ -25,7 +25,33 @@ const (
 	colLawyerEdits  = "lawyer_requests.edits"
 	colLawyerMsg    = "lawyer_messages.text"
 	colGuestEmail   = "lawyer_requests.guest_email"
+	colAIMsg        = "ai_messages.content"
+	colAIConvTitle  = "ai_conversations.title"
 )
+
+// sealString encrypts a text value (AI history).
+func (s *Store) sealString(k rowKey, col, v string) ([]byte, error) {
+	if s.cipher == nil {
+		return nil, errNoCipher
+	}
+	return s.cipher.Seal([]byte(v), aad(k, col))
+}
+
+// openString decrypts a text value; rows written before encryption (nil
+// ciphertext) give their plain column.
+func (s *Store) openString(k rowKey, col string, c []byte, plain string) (string, error) {
+	if c == nil {
+		return plain, nil
+	}
+	if s.cipher == nil {
+		return "", errNoCipher
+	}
+	p, err := s.cipher.Open(c, aad(k, col))
+	if err != nil {
+		return "", errors.New("store: cannot decrypt user data (wrong DATA_KEY or tampered row)")
+	}
+	return string(p), nil
+}
 
 var errNoCipher = errors.New("store: user data cipher is not configured (DATA_KEY)")
 
