@@ -66,22 +66,22 @@ export default async function Home() {
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
         <FeatureGrid as="ol">
           {[
-            [<ClipboardList key="i" />, "Ответьте на вопросы", "Анкета по шагам: только то, что нужно для вашего документа. Лист справа обновляется на лету."],
-            [<IdCard key="i" />, "Подставьте реквизиты", "Выберите сохранённую карточку компании или человека, или вставьте реквизиты текстом: ИИ разложит их по полям."],
-            [<Download key="i" />, "Скачайте документ", "Проверьте текст, при желании доработайте с ИИ и скачайте .docx. Документ сохранится в кабинете."],
-          ].map(([icon, title, text], i) => (
-            <FeatureCard key={i} as="li" icon={icon} title={title as string} mark={`0${i + 1}`}>{text}</FeatureCard>
+            { icon: <ClipboardList />, title: "Ответьте на вопросы", text: "Анкета по шагам: только то, что нужно для вашего документа. Лист справа обновляется на лету." },
+            { icon: <IdCard />, title: "Подставьте реквизиты", text: "Выберите сохранённую карточку компании или человека, или вставьте реквизиты текстом: ИИ разложит их по полям." },
+            { icon: <Download />, title: "Скачайте документ", text: "Проверьте текст, при желании доработайте с ИИ и скачайте .docx. Документ сохранится в кабинете." },
+          ].map(({ icon, title, text }, i) => (
+            <FeatureCard key={title} as="li" icon={icon} title={title} mark={`0${i + 1}`}>{text}</FeatureCard>
           ))}
         </FeatureGrid>
           <LiveSheet />
         </div>
         <FeatureGrid className="mt-8 md:grid-cols-3">
           {[
-            [<ListChecks key="i" />, "Конструктор", "Классическая анкета без ИИ: работает всегда и для всех."],
-            [<IdCard key="i" />, "По карточке", "Реквизиты сторон из профиля в один клик."],
-            [<Sparkles key="i" />, "С ИИ", "Подбор документа по вашему описанию и правки в пользу нужной стороны."],
-          ].map(([icon, t, d]) => (
-            <FeatureCard key={t as string} icon={icon} title={t as string}>{d}</FeatureCard>
+            { icon: <ListChecks />, title: "Конструктор", text: "Классическая анкета без ИИ: работает всегда и для всех." },
+            { icon: <IdCard />, title: "По карточке", text: "Реквизиты сторон из профиля в один клик." },
+            { icon: <Sparkles />, title: "С ИИ", text: "Подбор документа по вашему описанию и правки в пользу нужной стороны." },
+          ].map(({ icon, title, text }) => (
+            <FeatureCard key={title} icon={icon} title={title}>{text}</FeatureCard>
           ))}
         </FeatureGrid>
       </Topic>
@@ -89,12 +89,12 @@ export default async function Home() {
       <Topic id="security" title="Безопасность" kicker="Ваши данные остаются вашими">
         <FeatureGrid className="sm:grid-cols-2 lg:grid-cols-4">
           {[
-            [<Lock key="i" />, "Шифрованные пароли", "Пароли хранятся только как хеш argon2id, сессии в защищённых cookie."],
-            [<EyeOff key="i" />, "Минимум данных в ИИ", "Паспортные данные и лишние персональные сведения не уходят в модель."],
-            [<ShieldCheck key="i" />, "Доступ только у вас", "Каждый запрос проверяет владельца документа или карточки."],
-            [<ServerCog key="i" />, "Лимиты и защита", "Ограничение частоты входа и ИИ-запросов, защита от подмены запросов."],
-          ].map(([icon, t, d]) => (
-            <FeatureCard key={t as string} icon={icon} title={t as string}>{d}</FeatureCard>
+            { icon: <Lock />, title: "Шифрованные пароли", text: "Пароли хранятся только как хеш argon2id, сессии в защищённых cookie." },
+            { icon: <EyeOff />, title: "Минимум данных в ИИ", text: "Паспортные данные и лишние персональные сведения не уходят в модель." },
+            { icon: <ShieldCheck />, title: "Доступ только у вас", text: "Каждый запрос проверяет владельца документа или карточки." },
+            { icon: <ServerCog />, title: "Лимиты и защита", text: "Ограничение частоты входа и ИИ-запросов, защита от подмены запросов." },
+          ].map(({ icon, title, text }) => (
+            <FeatureCard key={title} icon={icon} title={title}>{text}</FeatureCard>
           ))}
         </FeatureGrid>
         <div className="mt-6 flex items-start gap-4 rounded-3xl border border-tag-amber-fg/25 bg-tag-amber/50 p-6">

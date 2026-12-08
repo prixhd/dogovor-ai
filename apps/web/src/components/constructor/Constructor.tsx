@@ -50,11 +50,11 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const [mobileTab, setMobileTab] = useState<"form" | "doc">("form");
   const [authModal, setAuthModal] = useState(false);
   const [busy, setBusy] = useState<"" | "save" | "docx" | "pdf">("");
-  // Marks the page sets itself («Ваши условия» just added); the AI editor's
-  // proposals add theirs, worked out while rendering.
-  const [marks, setMarks] = useState<Highlight>({});
+  // «Ваши условия» just added flashes for a moment on top of the AI editor's
+  // proposals (worked out while rendering).
+  const [flashConditions, setFlashConditions] = useState(false);
   const ai = useProposals(d.edits);
-  const highlight = useMemo(() => ({ ...ai.highlight, ...marks }), [ai.highlight, marks]);
+  const highlight = useMemo<Highlight>(() => (flashConditions ? { ...ai.highlight, [CONDITIONS_ID]: "add" } : ai.highlight), [ai.highlight, flashConditions]);
   const [lawyerOpen, setLawyerOpen] = useState(false);
   // One window in the corner at a time: «Наш юрист» hides the help button.
   const { setHidden: hideHelp } = useSupport();
@@ -146,12 +146,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     if (!e) return toast("Документ ещё загружается, попробуйте через секунду", "error");
     d.setEdits(e);
     setMobileTab("doc");
-    setMarks((h) => ({ ...h, [CONDITIONS_ID]: "add" }));
-    window.setTimeout(() => setMarks((h) => {
-      const rest = { ...h };
-      delete rest[CONDITIONS_ID];
-      return rest;
-    }), 4000);
+    setFlashConditions(true);
+    window.setTimeout(() => setFlashConditions(false), 4000);
     window.setTimeout(() => document.getElementById(`blk-${CONDITIONS_ID}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
     toast("Условия добавлены в договор отдельным пунктом", "success");
   };

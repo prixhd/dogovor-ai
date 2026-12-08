@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -6,21 +6,16 @@ import { cn } from "@/lib/cn";
  * The API of shadcn's Accordion (Accordion, AccordionItem, AccordionTrigger,
  * AccordionContent) on native <details>: answers stay in the HTML for search
  * engines, it works without JavaScript and needs no client bundle. Items of
- * one Accordion share a `name`, so opening one closes the others (like
+ * one group get the same `name`, so opening one closes the others (like
  * type="single" collapsible). The smooth opening is in globals.css.
  */
 
-type ItemProps = { children: ReactNode; className?: string; open?: boolean; name?: string };
-
-export function Accordion({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("divide-y divide-line", className)}>
-      {Children.map(children, (c) => (isValidElement(c) && c.type === AccordionItem ? cloneElement(c as ReactElement<ItemProps>, { name }) : c))}
-    </div>
-  );
+export function Accordion({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("divide-y divide-line", className)}>{children}</div>;
 }
 
-export function AccordionItem({ children, className, open, name }: ItemProps) {
+/** `name` groups the items: all items of one accordion pass the same one. */
+export function AccordionItem({ children, className, open, name }: { children: ReactNode; className?: string; open?: boolean; name: string }) {
   return (
     <details name={name} open={open} className={cn("group", className)}>
       {children}

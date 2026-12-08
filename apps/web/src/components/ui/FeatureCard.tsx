@@ -1,17 +1,19 @@
-"use client";
-
 import Link from "next/link";
-import { useId, type PointerEvent, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { CrossDecor } from "./CrossDecor";
+import { SpotlightArea } from "./Spotlight";
 
 /*
  * A feature card after Hirael Feature 08 (MIT, Mohammad Shehadeh; owner,
  * 08.12): hairlines that run past the card edges like a survey grid, two
  * corner crosshairs, a spotlight that follows the pointer. Rebuilt on the
  * site's tokens (line, surface, accent) without shadcn's Badge or cva.
- * Only the pointer handler needs the client; the text comes from the page.
+ * A server component: the grid (SpotlightArea) moves the spotlight.
  */
+
+// Survey-grid hairlines: they run 16 px past each edge of the card.
+const hairlines = ["-inset-y-4 -start-px w-px", "-inset-y-4 -end-px w-px", "-inset-x-4 -top-px h-px", "-inset-x-4 -bottom-px h-px"];
 
 type CardProps = {
   /** A ready element (<FileText />): a server page cannot pass a component
@@ -30,12 +32,6 @@ type CardProps = {
   "data-testid"?: string;
 };
 
-function follow(e: PointerEvent<HTMLElement>) {
-  const r = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
-  e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
-}
-
 export function FeatureCard({ icon, title, children, href, as = "div", level = 3, mark, className, "data-testid": testId }: CardProps) {
   const Heading = level === 2 ? "h2" : "h3";
   const id = useId();
@@ -43,10 +39,7 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
     <>
       {/* Spotlight: the accent at 14 %, fades in on hover at --mx/--my. */}
       <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(circle_200px_at_var(--mx)_var(--my),color-mix(in_oklch,var(--accent)_14%,transparent),transparent_70%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-      <span aria-hidden className="absolute -inset-y-4 -start-px w-px bg-line" />
-      <span aria-hidden className="absolute -inset-y-4 -end-px w-px bg-line" />
-      <span aria-hidden className="absolute -inset-x-4 -top-px h-px bg-line" />
-      <span aria-hidden className="absolute -inset-x-4 -bottom-px h-px bg-line" />
+      {hairlines.map((h) => <span key={h} aria-hidden className={`absolute bg-line ${h}`} />)}
       <CrossDecor at="top-start" />
       <CrossDecor at="bottom-end" />
       {mark && <span aria-hidden className="absolute end-5 top-5 font-display text-sm font-bold tabular-nums text-text-2">{mark}</span>}
@@ -69,12 +62,13 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
     href && "transition-[translate,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
     className,
   );
-  if (href) {
-    const link = <Link href={href} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} data-testid={testId} data-slot="feature-card" onPointerMove={follow} className={cls}>{body}</Link>;
-    return as === "li" ? <li className="list-none">{link}</li> : link;
+  const common = { "data-testid": testId, "data-slot": "feature-card", className: cls };
+  if (!href) {
+    const Tag = as;
+    return <Tag {...common}>{body}</Tag>;
   }
-  const Tag = as;
-  return <Tag data-testid={testId} data-slot="feature-card" onPointerMove={follow} className={cls}>{body}</Tag>;
+  const link = <Link href={href} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} {...common}>{body}</Link>;
+  return as === "li" ? <li className="list-none">{link}</li> : link;
 }
 
 /**
@@ -84,8 +78,8 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
  */
 export function FeatureGrid({ as: Tag = "div", className, children, "aria-label": label, "aria-labelledby": labelledBy }: { as?: "div" | "ul" | "ol" | "nav"; className?: string; children: ReactNode; "aria-label"?: string; "aria-labelledby"?: string }) {
   return (
-    <div className="-mx-4 overflow-x-clip px-4 py-4">
+    <SpotlightArea className="-mx-4 overflow-x-clip px-4 py-4">
       <Tag aria-label={label} aria-labelledby={labelledBy} className={cn("grid gap-8", className)}>{children}</Tag>
-    </div>
+    </SpotlightArea>
   );
 }

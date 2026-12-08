@@ -31,9 +31,9 @@ export function Faq({ items, title = "Что спрашивают чаще вс�
           </Link>
         </div>
         <div className="flex flex-col justify-center px-6 py-2 md:px-10">
-          <Accordion name="faq">
+          <Accordion>
             {items.map(([q, a]) => (
-              <AccordionItem key={q}>
+              <AccordionItem key={q} name="faq">
                 <AccordionTrigger>{q}</AccordionTrigger>
                 <AccordionContent>{a}</AccordionContent>
               </AccordionItem>

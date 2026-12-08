@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { FileText } from "lucide-react";
 import { FeatureCard, FeatureGrid } from "./FeatureCard";
@@ -24,13 +24,28 @@ describe("FeatureCard", () => {
     expect(screen.getByRole("listitem")).toHaveTextContent("Шаг");
   });
 
-  it("moves the spotlight to the pointer", () => {
-    const { container } = render(<FeatureCard icon={<FileText />} title="Т">Текст</FeatureCard>);
+  afterEach(() => vi.useRealTimers());
+
+  // /simplify 08.12: the card is a server component; the grid moves the
+  // spotlight for a mouse, once per frame.
+  const spotlit = (pointerType: string) => {
+    vi.useFakeTimers();
+    const { container } = render(<FeatureGrid><FeatureCard icon={<FileText />} title="Т">Текст</FeatureCard></FeatureGrid>);
     const card = container.querySelector<HTMLElement>("[data-slot=feature-card]")!;
     card.getBoundingClientRect = () => ({ left: 10, top: 20 }) as DOMRect;
-    fireEvent.pointerMove(card, { clientX: 50, clientY: 70 });
+    fireEvent.pointerMove(card.querySelector("h3")!, { clientX: 50, clientY: 70, pointerType });
+    vi.advanceTimersByTime(20);
+    return card;
+  };
+
+  it("moves the spotlight to a mouse pointer", () => {
+    const card = spotlit("mouse");
     expect(card.style.getPropertyValue("--mx")).toBe("40px");
     expect(card.style.getPropertyValue("--my")).toBe("50px");
+  });
+
+  it("leaves the spotlight alone for a finger", () => {
+    expect(spotlit("touch").style.getPropertyValue("--mx")).toBe("");
   });
 
   it("names a card link by its title and describes it by the text", () => {

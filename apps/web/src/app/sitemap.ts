@@ -20,11 +20,12 @@ async function fetchArticleSlugs(): Promise<{ slug: string; publishedAt?: string
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
+  const withArticles = articlesEnabled();
   // Asked in parallel. An API outage drops the templates from this answer,
   // not the whole sitemap.
   const [templates, articles, support] = await Promise.all([
     fetchCatalog().catch(() => []),
-    articlesEnabled() ? fetchArticleSlugs() : [],
+    withArticles ? fetchArticleSlugs() : [],
     supportEnabled(),
   ]);
   return [
@@ -35,7 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(support ? [{ url: `${base}/lawyer`, changeFrequency: "monthly" as const, priority: 0.7 }, { url: `${base}/court`, changeFrequency: "monthly" as const, priority: 0.7 }] : []),
     { url: `${base}/tariffs`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${base}/calculator`, changeFrequency: "monthly", priority: 0.7 },
-    ...(articlesEnabled() ? [{ url: `${base}/articles`, changeFrequency: "weekly" as const, priority: 0.6 }] : []),
+    ...(withArticles ? [{ url: `${base}/articles`, changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     ...(siteContacts().length ? [{ url: `${base}/contacts`, changeFrequency: "yearly" as const, priority: 0.4 }] : []),
     ...articles.map((a) => ({ url: `${base}/articles/${a.slug}`, lastModified: a.publishedAt, changeFrequency: "monthly" as const, priority: 0.6 })),
     ...templates.map((t) => ({ url: `${base}/c/${t.slug}`, changeFrequency: "monthly" as const, priority: 0.8 })),

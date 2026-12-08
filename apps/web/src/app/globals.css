@@ -207,9 +207,9 @@ body { padding-bottom: var(--cookie-notice-h, 0px); }
 .topic-head {
   position: sticky;
   top: 64px;
-  /* Above everything in the sections (cards lift their icons to z-10), below
-     the site header (z-40) and floating help (z-50). */
-  z-index: 30;
+  /* Cards are isolated (their inner z-10 stays inside), so a small value is
+     enough; below the site header (z-40) and floating help (z-50). */
+  z-index: 5;
   backdrop-filter: blur(10px);
 }
 /* Desktop only: on phones the header isn't pinned, so the fade has nothing to explain. */

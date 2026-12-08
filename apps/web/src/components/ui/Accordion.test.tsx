@@ -5,12 +5,12 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 
 function Faq() {
   return (
-    <Accordion name="faq">
-      <AccordionItem>
+    <Accordion>
+      <AccordionItem name="faq">
         <AccordionTrigger>Это бесплатно?</AccordionTrigger>
         <AccordionContent>Да.</AccordionContent>
       </AccordionItem>
-      <AccordionItem>
+      <AccordionItem name="faq">
         <AccordionTrigger>Где данные?</AccordionTrigger>
         <AccordionContent>В базе.</AccordionContent>
       </AccordionItem>
@@ -18,6 +18,7 @@ function Faq() {
   );
 }
 
+// Items of one group share a `name` (passed to each item, /simplify 08.12).
 // FAQ block (owner, 08.12): the API of shadcn's Accordion on native <details>,
 // so answers stay in the HTML for search engines and need no JavaScript.
 describe("Accordion", () => {
@@ -37,8 +38,8 @@ describe("Accordion", () => {
 
   it("an item opened by default", () => {
     const { container } = render(
-      <Accordion name="x">
-        <AccordionItem open>
+      <Accordion>
+        <AccordionItem name="x" open>
           <AccordionTrigger>В</AccordionTrigger>
           <AccordionContent>О</AccordionContent>
         </AccordionItem>
@@ -47,14 +48,4 @@ describe("Accordion", () => {
     expect(container.querySelector("details")?.open).toBe(true);
   });
 
-  it("gives the shared name only to items, not to other children", () => {
-    const { container } = render(
-      <Accordion name="faq">
-        <p data-testid="note">Справка</p>
-        <AccordionItem><AccordionTrigger>Вопрос</AccordionTrigger><AccordionContent>Ответ</AccordionContent></AccordionItem>
-      </Accordion>,
-    );
-    expect(container.querySelector("[data-testid=note]")).not.toHaveAttribute("name");
-    expect(container.querySelector("details")).toHaveAttribute("name", "faq");
-  });
 });
