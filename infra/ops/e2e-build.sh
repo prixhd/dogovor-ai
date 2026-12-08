@@ -32,7 +32,7 @@ wait_for() { # url, what
 # day used them up and AI tests got 429 (08.12).
 (cd "$root/apps/api" && go build -o "$logs/e2e-api" ./cmd/api)
 (cd "$root/apps/api" && API_ADDR=":$api" APP_URL="http://localhost:$web" LLM_PROVIDER=stub \
-  AUTH_REGISTER_PER_HOUR=1000 SUPPORT_GUEST_PER_HOUR=1000 AI_DAILY_GUEST_LIMIT=1000 AI_DAILY_GLOBAL_LIMIT=100000 SUPPORT_NOTIFY_EMAIL=support@dogovor.local \
+  AUTH_REGISTER_PER_HOUR=1000 SUPPORT_GUEST_PER_HOUR=1000 API_PER_MINUTE_IP=0 AI_DAILY_GUEST_LIMIT=1000 AI_DAILY_GLOBAL_LIMIT=100000 SUPPORT_NOTIFY_EMAIL=support@dogovor.local \
   exec "$logs/e2e-api" >"$logs/e2e-api.log" 2>&1) &
 pids+=($!)
 wait_for "http://localhost:$api/healthz" API

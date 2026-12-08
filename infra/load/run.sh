@@ -5,11 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [ -f infra/prod-local.env ] || infra/prod-local.sh
-# Settings of the local stack plus higher registration and AI limits: all the
+# Settings of the local stack plus higher registration and AI limits and no
+# per-address request limit: all the
 # load comes from one address, and the AI here is the stub.
 envf=infra/load/.load.env
 { cat infra/prod-local.env
   echo "AUTH_REGISTER_PER_HOUR=100000"
+  echo "API_PER_MINUTE_IP=0"
   echo "AI_DAILY_GUEST_LIMIT=1000000"
   echo "AI_DAILY_USER_LIMIT=1000000"
   echo "AI_DAILY_GLOBAL_LIMIT=10000000"

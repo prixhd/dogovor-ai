@@ -69,7 +69,7 @@ func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	// errtrack sits inside the logger, so its 500 for a panic is logged too;
 	// chi's Recoverer stays outermost as the last resort.
-	r.Use(middleware.Recoverer, httpx.SecurityHeaders, httpx.Logger(s.Log), s.Errors.Middleware)
+	r.Use(middleware.Recoverer, httpx.SecurityHeaders, httpx.Logger(s.Log), s.Errors.Middleware, s.ipLimit)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})

@@ -64,6 +64,7 @@ type Config struct {
 	AIGlobalReservePct                                            int // share of AIGlobalLimit kept for confirmed users
 	RegisterPerHour                                               int
 	SupportGuestPerHour                                           int // help-widget requests per guest IP
+	APIPerMinuteIP                                                int // all API requests per address (0: off)
 	// PDFConcurrency is how many LibreOffice conversions run at once. Each
 	// takes a whole core: by default half of the cores, so the site always
 	// keeps the rest (docs/load-test.md).
@@ -123,6 +124,7 @@ func Load() Config {
 		AIGlobalReservePct:        envInt("AI_GLOBAL_RESERVE_PCT", 20),
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
+		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 300),
 		PDFConcurrency:            envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),
 	}
 }
