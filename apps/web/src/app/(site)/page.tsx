@@ -5,6 +5,7 @@ import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
 import { LiveSheet } from "@/components/landing/LiveSheet";
 import { Guilloche } from "@/components/landing/Guilloche";
 import { Topic } from "@/components/landing/Topic";
+import { Faq } from "@/components/landing/Faq";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
@@ -23,7 +24,7 @@ const faq = [
   ["ИИ сам меняет мой договор?", "Нет. ИИ только предлагает правки. Каждую вы видите как подсвеченную разницу и принимаете или отклоняете отдельно."],
   ["Что такое карточки сторон?", "Сохранённые реквизиты: ваша компания, ИП или физлицо. Выберите карточку для роли «Работодатель» или «Арендатор», и поля заполнятся сами."],
   ["Где хранятся мои данные?", "В базе сервиса, доступ только у вас. Паспортные данные не отправляются в ИИ, а документы и карточки можно удалить в любой момент."],
-];
+] as const;
 
 export default async function Home() {
   const templates = await fetchCatalog();
@@ -125,17 +126,7 @@ export default async function Home() {
       </Topic>
 
       <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
-        <div className="flex max-w-3xl flex-col gap-3">
-          {faq.map(([q, a]) => (
-            <details key={q} className="group rounded-2xl border border-line bg-surface px-6 shadow-soft open:shadow-lift">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
-                {q}
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-xl transition-transform group-open:rotate-45">+</span>
-              </summary>
-              <p className="pb-6 leading-relaxed text-text-2">{a}</p>
-            </details>
-          ))}
-        </div>
+        <Faq items={faq} />
         <div data-testid="final-cta" className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-[32px] bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
           {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
           <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
