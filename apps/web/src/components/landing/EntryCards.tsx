@@ -57,7 +57,9 @@ const entries = [
 /** The three ways to work with the service, as feature cards that are links. */
 export function EntryStrip() {
   return (
-    <FeatureGrid as="nav" aria-label="Что можно сделать" className="md:grid-cols-3">
+    <FeatureGrid as="nav" aria-labelledby="entry-title" className="md:grid-cols-3">
+      {/* Keeps the heading levels in order (h1, then h2, then the cards' h3). */}
+      <h2 id="entry-title" className="sr-only">Что можно сделать</h2>
       {entries.map(({ id, href, Icon, title, text }) => (
         <FeatureCard key={id} data-testid={id} href={href} icon={<Icon />} title={title}>{text}</FeatureCard>
       ))}

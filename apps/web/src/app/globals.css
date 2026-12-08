@@ -164,6 +164,12 @@ body {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
+/* While the cookie notice stands at the bottom (CookieNotice sets the
+   variable), the page gets room under it, so the footer's last line and a
+   focused link never stay hidden behind it. */
+html { scroll-padding-bottom: var(--cookie-notice-h, 0px); }
+body { padding-bottom: var(--cookie-notice-h, 0px); }
+
 :focus-visible {
   outline: 2px solid var(--ai);
   outline-offset: 2px;

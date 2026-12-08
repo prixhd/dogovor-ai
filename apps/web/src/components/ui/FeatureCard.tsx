@@ -68,7 +68,7 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
       <span aria-hidden className="absolute -inset-x-4 -bottom-px h-px bg-line" />
       <CrossDecor at="top-start" />
       <CrossDecor at="bottom-end" />
-      {mark && <span aria-hidden className="absolute end-5 top-5 font-display text-sm font-bold tabular-nums text-text-2/70">{mark}</span>}
+      {mark && <span aria-hidden className="absolute end-5 top-5 font-display text-sm font-bold tabular-nums text-text-2">{mark}</span>}
       <span aria-hidden className="relative z-10 flex w-fit items-center justify-center rounded-xl border border-line bg-surface-2/60 p-3 text-text transition-colors duration-300 group-hover:border-accent/40 [&_svg]:size-5 [&_svg]:stroke-[1.5]">
         {icon}
       </span>
@@ -98,10 +98,10 @@ export function FeatureCard({ icon, title, children, href, as = "div", level = 3
  * The lines and crosses stick out 16 px, so the grid keeps 16 px of room on
  * the sides and clips only horizontally (no sideways scroll on a phone).
  */
-export function FeatureGrid({ as: Tag = "div", className, children, "aria-label": label }: { as?: "div" | "ul" | "ol" | "nav"; className?: string; children: ReactNode; "aria-label"?: string }) {
+export function FeatureGrid({ as: Tag = "div", className, children, "aria-label": label, "aria-labelledby": labelledBy }: { as?: "div" | "ul" | "ol" | "nav"; className?: string; children: ReactNode; "aria-label"?: string; "aria-labelledby"?: string }) {
   return (
     <div className="-mx-4 overflow-x-clip px-4 py-4">
-      <Tag aria-label={label} className={cn("grid gap-8", className)}>{children}</Tag>
+      <Tag aria-label={label} aria-labelledby={labelledBy} className={cn("grid gap-8", className)}>{children}</Tag>
     </div>
   );
 }
