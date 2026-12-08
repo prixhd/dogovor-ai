@@ -78,3 +78,16 @@ test("constructor: no «Вписать в договор» for a power of attorn
   await expect(card.getByRole("button", { name: "Учесть с ИИ" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Вписать в договор" })).toHaveCount(0);
 });
+
+// Polish QA 08.12: printing the constructor printed the form; now only the
+// document sheet goes to paper, even on a phone with the «Анкета» tab open.
+test("constructor: print shows the document sheet only", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto("/c/zaym");
+  const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
+  await expect(sheet).toBeHidden(); // the «Анкета» tab is open on a phone
+  await page.emulateMedia({ media: "print" });
+  await expect(sheet).toBeVisible();
+  await expect(page.getByRole("button", { name: "Далее" })).toBeHidden();
+  await expect(page.locator("header").first()).toBeHidden();
+});

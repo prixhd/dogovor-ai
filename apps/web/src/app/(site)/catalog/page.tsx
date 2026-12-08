@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CatalogView } from "./CatalogView";
 import { fetchCatalog } from "@/lib/catalog";
-import { Skeleton } from "@/components/ui/Card";
+import { TemplateCard } from "@/components/catalog/TemplateCard";
 
 // Cached for everyone and regenerated every 60 s (public CSP, lib/csp.ts).
 export const revalidate = 60;
@@ -25,7 +25,17 @@ export default async function CatalogPage() {
       </nav>
       <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Каталог документов</h1>
       <p className="mt-3 max-w-2xl text-lg text-text-2">Выберите документ: анкета займёт несколько минут, а лист документа будет собираться у вас на глазах.</p>
-      <Suspense fallback={<Skeleton className="mt-10 h-96" />}>
+      {/* CatalogView reads the URL (useSearchParams), so the static page holds
+          only this fallback: the same cards as plain links, for crawlers and
+          for the moment before the interactive view takes over. */}
+      <Suspense
+        fallback={
+          <section aria-labelledby="catalog-list-title" className="mt-8">
+            <h2 id="catalog-list-title" className="sr-only">Шаблоны</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{templates.map((t) => <TemplateCard key={t.slug} t={t} />)}</div>
+          </section>
+        }
+      >
         <CatalogView templates={templates} />
       </Suspense>
     </div>

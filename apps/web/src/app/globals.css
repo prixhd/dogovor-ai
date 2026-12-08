@@ -305,4 +305,11 @@ html { scroll-behavior: smooth; }
   body:has(.print-slip:not([hidden] *)) *:not(:has(.print-slip)):not(.print-slip):not(.print-slip *) { display: none !important; }
   body:has(.print-slip:not([hidden] *)) :has(.print-slip) { margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; min-height: 0 !important; }
   body:has(.print-slip:not([hidden] *)) .print-slip { overflow: visible; }
+
+  /* Constructor: print the document sheet only, not the form around it. The
+     sheet's column may be hidden on a phone (the «Анкета» tab), so its
+     ancestors are forced visible. */
+  body:has(.print-doc) *:not(:has(.print-doc)):not(.print-doc):not(.print-doc *) { display: none !important; }
+  body:has(.print-doc) :has(.print-doc) { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; min-height: 0 !important; }
+  .print-doc, .print-doc .doc-sheet { padding: 0 !important; background: none !important; box-shadow: none !important; max-width: none !important; }
 }

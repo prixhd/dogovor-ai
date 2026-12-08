@@ -316,7 +316,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
               Документ составлен по предыдущей редакции шаблона (версия {t.version}).
             </p>
           )}
-          <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">
+          <div className="print-doc rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={renderUndo} />
           </div>
         </section>

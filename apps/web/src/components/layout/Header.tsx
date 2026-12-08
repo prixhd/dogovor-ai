@@ -38,7 +38,7 @@ export function Header({ articles = false, contacts = false, lawyer = false }: {
     if (to && !box.current?.contains(to)) close();
   };
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-line/70 bg-bg/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 h-16 border-b border-line/70 bg-bg/80 backdrop-blur-xl print:hidden">
       <div className="relative mx-auto flex h-full max-w-[1240px] items-center justify-between gap-2 px-4 sm:px-6">
         <Logo />
         <div className="flex items-center gap-1.5">

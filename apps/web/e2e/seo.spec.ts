@@ -50,3 +50,19 @@ test("seo: an unknown template answers 404", async ({ page }) => {
   await expect(page).toHaveTitle(/^Страница не найдена/);
   await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
 });
+
+// Polish QA 08.12: the catalog's cards were drawn only in the browser (the
+// static page held a skeleton), so crawlers found templates via the sitemap only.
+test("seo: the catalog HTML links every template without JavaScript", async ({ request }) => {
+  const html = await (await request.get("/catalog")).text();
+  expect(html).toContain('href="/c/zaym"');
+  expect(html.match(/href="\/c\/[a-z0-9-]+"/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
+});
+
+test("seo: favicon.ico and the home-screen icon are served", async ({ request }) => {
+  for (const [path, type] of [["/favicon.ico", "image/"], ["/apple-icon.png", "image/png"]]) {
+    const r = await request.get(path);
+    expect(r.status(), path).toBe(200);
+    expect(r.headers()["content-type"]).toContain(type);
+  }
+});

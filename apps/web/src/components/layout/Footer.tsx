@@ -14,7 +14,7 @@ export function Footer() {
   const contacts = siteContacts();
   const legal = siteLegal();
   return (
-    <footer className="border-t border-line bg-surface">
+    <footer className="border-t border-line bg-surface print:hidden">
       <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.2fr_1.4fr_1fr]">
         <div className="flex flex-col gap-4">
           <Logo />
