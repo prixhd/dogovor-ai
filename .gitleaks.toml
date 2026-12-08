@@ -16,4 +16,9 @@ regexes = [
   # An empty YANDEX_CLIENT_SECRET= followed by this setting on the next line
   # (initial .env.example and the MVP plan) reads as a secret.
   '''^AI_DAILY_GUEST_LIMIT=5$''',
+  # Same for the empty SMARTCAPTCHA_CLIENT_KEY= followed by the server key
+  # setting (.env.example, 08.12), and the made-up site key of the captcha
+  # unit test (apps/web/src/lib/captcha.test.ts).
+  '''^SMARTCAPTCHA_SERVER_KEY=$''',
+  '''^ysc1_abcDEF-123$''',
 ]
