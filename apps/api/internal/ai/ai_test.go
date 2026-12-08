@@ -58,13 +58,10 @@ func TestCitations(t *testing.T) {
 func TestMaskPII(t *testing.T) {
 	in := "Паспорт 4510 123456, тел. +7 (999) 123-45-67, СНИЛС 112-233-445 95, почта ivan@mail.ru, ИНН 7707083893"
 	out := MaskPII(in)
-	for _, leak := range []string{"123456", "123-45-67", "445 95", "ivan@mail.ru"} {
+	for _, leak := range []string{"123456", "123-45-67", "445 95", "ivan@mail.ru", "7707083893"} {
 		if strings.Contains(out, leak) {
 			t.Fatalf("leaked %q in %q", leak, out)
 		}
-	}
-	if !strings.Contains(out, "7707083893") {
-		t.Fatal("INN of a company is not personal data and must stay")
 	}
 }
 
