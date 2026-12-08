@@ -15,8 +15,18 @@ export function siteJsonLd(base: string) {
     "@context": "https://schema.org",
     "@graph": [
       { "@type": "WebSite", "@id": `${url}#website`, name: SITE_NAME, url, inLanguage: "ru-RU", publisher: { "@id": `${url}#org` } },
-      { "@type": "Organization", "@id": `${url}#org`, name: SITE_NAME, url, logo: abs("/icon.svg", base) },
+      { "@type": "Organization", "@id": `${url}#org`, name: SITE_NAME, url, logo: abs("/apple-icon.png", base) },
     ],
+  };
+}
+
+/** FAQPage from the questions shown on the page, word for word (the
+ * markup must match visible content). */
+export function faqJsonLd(items: readonly (readonly [string, string])[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
   };
 }
 

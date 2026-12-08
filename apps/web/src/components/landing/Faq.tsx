@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
+import { faqJsonLd, jsonLdHtml } from "@/lib/seo";
 import { plural } from "@/lib/heroSheet";
 import { CrossDecor } from "@/components/ui/CrossDecor";
 
@@ -31,6 +32,7 @@ export function Faq({ items, title = "Что спрашивают чаще вс�
           </Link>
         </div>
         <div className="flex flex-col justify-center px-6 py-2 md:px-10">
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd(items)) }} />
           <Accordion>
             {items.map(([q, a]) => (
               <AccordionItem key={q} name="faq">

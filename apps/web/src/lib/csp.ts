@@ -59,11 +59,14 @@ export function needsFullLoad(pathname: string, req: { data: boolean; referer: s
 
 /** A router data request rather than a page load. Next strips its own RSC
  * headers before middleware, so this reads the browser's Fetch Metadata:
- * Sec-Fetch-Mode is "navigate" only for page loads. Every current browser
- * sends it; a client without it (crawler, curl) is treated as a page load. */
+ * Sec-Fetch-Mode is "navigate" only for page loads, and the router fetches
+ * from its own origin (Sec-Fetch-Site "same-origin"; browsers send both).
+ * Other clients get the page: crawlers and curl send neither, and Node's
+ * fetch sends a fixed Sec-Fetch-Mode "cors" without Sec-Fetch-Site — link
+ * previews and SEO tools got an empty 204 (SEO review 08.12). */
 export function isDataRequest(headers: Headers): boolean {
   const mode = headers.get("sec-fetch-mode");
-  return mode !== null && mode !== "navigate";
+  return mode !== null && mode !== "navigate" && headers.get("sec-fetch-site") === "same-origin";
 }
 
 let themeHashCache: Promise<string> | undefined;

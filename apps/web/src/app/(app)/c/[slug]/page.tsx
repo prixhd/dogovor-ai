@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { Mode } from "@/components/constructor/Constructor";
 import { ConstructorLoader } from "@/components/constructor/ConstructorLoader";
+import { TemplateAbout } from "@/components/constructor/TemplateAbout";
 import { SHARE_IMAGE, breadcrumbJsonLd, jsonLdHtml, siteUrl } from "@/lib/seo";
 import { fetchPublishedTemplate as fetchTemplate } from "@/lib/templateFetch";
 import { supportEnabled } from "@/lib/supportConfig";
@@ -45,6 +46,7 @@ export default async function ConstructorPage({ params, searchParams }: Props) {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
       {loader}
+      <TemplateAbout t={t} />
     </>
   );
 }

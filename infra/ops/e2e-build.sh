@@ -25,11 +25,14 @@ wait_for() { # url, what
   return 1
 }
 
-# The API as in `make dev`, with the stub model and a generous sign-up limit:
-# the suite registers many users from one address.
+# The API as in `make dev`, with the stub model, a generous sign-up limit (the
+# suite registers many users from one address) and large daily AI quotas: the
+# counters live in the database, and every guest of every run shares the
+# localhost per-IP counter (4 × the guest limit), so a few local runs in one
+# day used them up and AI tests got 429 (08.12).
 (cd "$root/apps/api" && go build -o "$logs/e2e-api" ./cmd/api)
 (cd "$root/apps/api" && API_ADDR=":$api" APP_URL="http://localhost:$web" LLM_PROVIDER=stub \
-  AUTH_REGISTER_PER_HOUR=1000 SUPPORT_NOTIFY_EMAIL=support@dogovor.local \
+  AUTH_REGISTER_PER_HOUR=1000 AI_DAILY_GUEST_LIMIT=1000 AI_DAILY_GLOBAL_LIMIT=100000 SUPPORT_NOTIFY_EMAIL=support@dogovor.local \
   exec "$logs/e2e-api" >"$logs/e2e-api.log" 2>&1) &
 pids+=($!)
 wait_for "http://localhost:$api/healthz" API
@@ -40,6 +43,9 @@ cd "$root/apps/web"
 # Server-side fetches read API_INTERNAL_URL at run time too, not only the
 # rewrites at build time.
 export API_INTERNAL_URL="http://localhost:$api"
+# Next keeps fetch results between builds: a page built now must read this
+# run's API (its limits), not an answer cached by an earlier build.
+rm -rf .next/cache/fetch-cache
 npx next build
 (exec ./node_modules/.bin/next start -p "$web" >"$logs/e2e-web.log" 2>&1) &
 pids+=($!)

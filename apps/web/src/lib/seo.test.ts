@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { breadcrumbJsonLd, jsonLdHtml, siteJsonLd } from "./seo";
+import { breadcrumbJsonLd, faqJsonLd, jsonLdHtml, siteJsonLd } from "./seo";
 
 describe("siteJsonLd", () => {
   it("describes only what is true today: the site and its name, no legal details", () => {
@@ -7,7 +7,7 @@ describe("siteJsonLd", () => {
     expect(ld["@context"]).toBe("https://schema.org");
     const [site, org] = ld["@graph"];
     expect(site).toEqual({ "@type": "WebSite", "@id": "https://example.ru/#website", name: "договор.ai", url: "https://example.ru/", inLanguage: "ru-RU", publisher: { "@id": "https://example.ru/#org" } });
-    expect(org).toEqual({ "@type": "Organization", "@id": "https://example.ru/#org", name: "договор.ai", url: "https://example.ru/", logo: "https://example.ru/icon.svg" });
+    expect(org).toEqual({ "@type": "Organization", "@id": "https://example.ru/#org", name: "договор.ai", url: "https://example.ru/", logo: "https://example.ru/apple-icon.png" });
   });
 });
 
@@ -39,5 +39,15 @@ describe("siteUrl", () => {
     const { siteUrl } = await import("./seo");
     expect(siteUrl()).toBe("http://localhost:3000");
     vi.unstubAllEnvs();
+  });
+});
+
+describe("faqJsonLd", () => {
+  it("repeats the visible questions and answers word for word", () => {
+    expect(faqJsonLd([["Это бесплатно?", "Да, шаблоны бесплатные."]])).toEqual({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [{ "@type": "Question", name: "Это бесплатно?", acceptedAnswer: { "@type": "Answer", text: "Да, шаблоны бесплатные." } }],
+    });
   });
 });

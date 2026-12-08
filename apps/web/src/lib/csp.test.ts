@@ -96,8 +96,12 @@ describe("isDataRequest", () => {
     expect(isDataRequest(h({ "sec-fetch-mode": "navigate", accept: "text/html,*/*" }))).toBe(false);
   });
   it("a router fetch is", () => {
-    expect(isDataRequest(h({ "sec-fetch-mode": "cors", accept: "*/*" }))).toBe(true);
-    expect(isDataRequest(h({ "sec-fetch-mode": "same-origin" }))).toBe(true);
+    expect(isDataRequest(h({ "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin", accept: "*/*" }))).toBe(true);
+    expect(isDataRequest(h({ "sec-fetch-mode": "same-origin", "sec-fetch-site": "same-origin" }))).toBe(true);
+  });
+  it("a fetch from outside the site is not (Node's fetch: mode cors, no Sec-Fetch-Site)", () => {
+    expect(isDataRequest(h({ "sec-fetch-mode": "cors" }))).toBe(false);
+    expect(isDataRequest(h({ "sec-fetch-mode": "no-cors", "sec-fetch-site": "cross-site" }))).toBe(false);
   });
   // Every current browser sends Sec-Fetch-Mode; clients without it (crawlers,
   // curl, monitoring) are treated as page loads and get the page as before.

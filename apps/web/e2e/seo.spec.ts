@@ -66,3 +66,35 @@ test("seo: favicon.ico and the home-screen icon are served", async ({ request })
     expect(r.headers()["content-type"]).toContain(type);
   }
 });
+
+// SEO review 08.12: the template page holds its description and sections in
+// the HTML; the visible FAQ is marked up; llms.txt lists the catalog.
+test("seo: a template page describes the document in its HTML", async ({ request }) => {
+  const html = await (await request.get("/c/zaym")).text();
+  expect(html).toContain("О документе: ");
+  expect(html).toContain("Что заполняется в анкете");
+});
+
+test("seo: the home FAQ is marked up as FAQPage with the visible questions", async ({ page }) => {
+  await page.goto("/");
+  const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const faq = ld.map((s) => JSON.parse(s)).find((j) => j["@type"] === "FAQPage");
+  expect(faq?.mainEntity.length).toBeGreaterThan(0);
+  await expect(page.getByText(faq.mainEntity[0].name, { exact: true })).toBeVisible();
+});
+
+test("seo: llms.txt names the site and links the templates", async ({ request }) => {
+  const r = await request.get("/llms.txt");
+  expect(r.headers()["content-type"]).toContain("text/plain");
+  const txt = await r.text();
+  expect(txt.startsWith("# договор.ai")).toBe(true);
+  expect(txt).toMatch(/\]\(https?:\/\/[^)]+\/c\/zaym\)/);
+});
+
+// A client that is not a browser (Node's fetch, link previews) sends
+// Sec-Fetch-Mode "cors" without Sec-Fetch-Site: it got an empty 204.
+test("seo: a non-browser fetch of a private-mode page gets the page", async ({ request }) => {
+  const r = await request.get("/c/zaym", { headers: { "sec-fetch-mode": "cors" } });
+  expect(r.status()).toBe(200);
+  expect(await r.text()).toContain("<h1");
+});
