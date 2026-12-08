@@ -21,10 +21,9 @@ var supportCategories = map[string]map[string]string{
 }
 
 const (
-	supportMessageMin     = 10
-	supportGuestPerHourIP = 5
-	supportGuestPerEmail  = 3 // a day
-	supportUserPerDay     = 5
+	supportMessageMin    = 10
+	supportGuestPerEmail = 3 // a day
+	supportUserPerDay    = 5
 )
 
 // guestSubject is the daily counter of a guest address: a hash, so the
@@ -100,7 +99,7 @@ func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "bad_email", "Укажите почту для ответа")
 			return
 		}
-		if !s.limit(w, r, "support-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), supportGuestPerHourIP, time.Hour) {
+		if !s.limit(w, r, "support-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), max(s.Cfg.SupportGuestPerHour, 1), time.Hour) {
 			return
 		}
 		subject, kind = guestSubject(email), "support-request"

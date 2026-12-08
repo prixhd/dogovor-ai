@@ -120,7 +120,7 @@ make up
 | `make stop` | остановить локальные dev-серверы на 3000/8080 |
 | `make clean` | удалить кеши Next.js (`.next`, `.next-dev`) |
 
-Для e2e один раз установите браузер: `cd apps/web && npx playwright install chromium`. Прогоны регистрируют тестовые аккаунты; локально поднимите `AUTH_REGISTER_PER_HOUR` в `.env`, иначе после нескольких прогонов сработает лимит регистраций.
+Для e2e один раз установите браузер: `cd apps/web && npx playwright install chromium`. Прогоны регистрируют тестовые аккаунты; локально поднимите `AUTH_REGISTER_PER_HOUR` и `SUPPORT_GUEST_PER_HOUR` в `.env`, иначе после нескольких прогонов сработают лимиты регистраций и обращений в поддержку (`make e2e-build` поднимает их сам).
 
 ## Админка
 

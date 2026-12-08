@@ -286,3 +286,19 @@ func TestAdminListTopicFilter(t *testing.T) {
 		t.Fatalf("bad topic: %d", r.Code)
 	}
 }
+
+// The hourly per-IP guest limit comes from the config (SUPPORT_GUEST_PER_HOUR),
+// so e2e can raise it like AUTH_REGISTER_PER_HOUR.
+func TestSupportGuestPerHourFromConfig(t *testing.T) {
+	ts, s, _ := supportServer(t)
+	s.Cfg.SupportGuestPerHour = 2
+	ip := newClient(t, ts)
+	for i := 0; i < 2; i++ {
+		if r := ip.do("POST", "/support/requests", guestBody(uniq(fmt.Sprintf("cfg%d", i)))); r.Code != 201 {
+			t.Fatalf("%d: %d %s", i, r.Code, r.Body)
+		}
+	}
+	if r := ip.do("POST", "/support/requests", guestBody(uniq("cfg3"))); r.Code != 429 {
+		t.Fatalf("3rd with limit 2: %d", r.Code)
+	}
+}
