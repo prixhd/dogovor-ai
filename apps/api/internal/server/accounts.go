@@ -214,7 +214,8 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 type forgotReq struct {
-	Email string `json:"email"`
+	Email        string `json:"email"`
+	CaptchaToken string `json:"captchaToken"`
 }
 
 // forgotPassword always answers the same way and sends the email in the
@@ -233,6 +234,9 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
+		return
+	}
+	if !s.checkCaptcha(w, r, req.CaptchaToken) {
 		return
 	}
 	// The lookup and the insert run for every address, so the timing does not

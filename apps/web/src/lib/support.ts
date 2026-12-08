@@ -81,7 +81,7 @@ export function guestEmailOk(email: string): boolean {
   return e.length <= 254 && addrSpec.test(e);
 }
 
-export type SupportBody = { topic: Topic; category: string; message: string; email?: string; website?: string };
+export type SupportBody = { topic: Topic; category: string; message: string; email?: string; website?: string; captchaToken?: string };
 
 export async function createSupportRequest(body: SupportBody): Promise<{ request?: LawyerRequest; sent?: true }> {
   return api<{ request?: LawyerRequest; sent?: true }>("/support/requests", { method: "POST", json: body });

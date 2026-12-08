@@ -11,6 +11,8 @@ vi.mock("next/link", () => ({ default: LinkMock }));
 vi.mock("@/components/lawyer/LawyerThread", () => ({ LawyerThread: ({ requestId }: { requestId: string }) => <p>Переписка {requestId}</p> }));
 const auth = { user: null as null | { email: string }, loading: false };
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
+// The captcha is off here (no keys): these tests count the widget's own requests.
+vi.mock("@/components/ui/Captcha", () => ({ useCaptcha: () => ({ widget: null, token: "", reset: () => {} }) }));
 
 const created = { request: { id: "req-1" } };
 const box = () => screen.getByLabelText("Опишите вопрос");

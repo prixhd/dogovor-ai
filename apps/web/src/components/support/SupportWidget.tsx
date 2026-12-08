@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, LifeBuoy, X } from "lucide-react";
 import { LawyerThread } from "@/components/lawyer/LawyerThread";
 import { Button, LinkButton } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/Captcha";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { useAuth } from "@/lib/auth";
 import type { Contact } from "@/lib/siteInfo";
@@ -30,6 +31,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
   const box = useRef<HTMLDivElement>(null);
 
   const step = widgetStep({ topic, category, signedIn: !!user, authLoading: loading, requestId, sentTo });
+  const captcha = useCaptcha(!user && step === "compose"); // guests only; off without server keys
   // The clicked step button leaves the page: keep the focus in the widget so
   // the keyboard (and Escape) still works.
   useEffect(() => {
@@ -50,12 +52,13 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
     setBusy(true);
     setError("");
     try {
-      const r = await createSupportRequest({ topic, category: category ?? "other", message: message.trim(), email: user ? undefined : email.trim(), website });
+      const r = await createSupportRequest({ topic, category: category ?? "other", message: message.trim(), email: user ? undefined : email.trim(), website, captchaToken: user ? undefined : captcha.token || undefined });
       if (r.request) setRequestId(r.request.id);
       // No request back (a user caught by the trap field): the answer still
       // names the address the reply would go to.
       else setSentTo(sentAddress(user?.email ?? null, email));
     } catch (e) {
+      captcha.reset();
       setError(e instanceof Error ? e.message : "Не удалось отправить");
     } finally {
       setBusy(false);
@@ -130,6 +133,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
               <span className="text-caption text-text-2">Ответ придёт на эту почту.</span>
             </label>
           )}
+          {!user && captcha.widget}
           {/* Hidden from people; bots fill it in. */}
           <label aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
             Сайт

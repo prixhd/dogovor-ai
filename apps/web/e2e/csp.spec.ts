@@ -20,7 +20,7 @@ test("CSP: private pages get a nonce, cached public pages the public policy", { 
   }
   for (const path of ["/", "/catalog", "/tariffs", "/calculator", "/no-such-page"]) {
     const csp = (await request.get(path)).headers()["content-security-policy"];
-    expect(csp, path).toMatch(/script-src 'self' 'unsafe-inline'( 'unsafe-eval')?;/);
+    expect(csp, path).toMatch(/script-src 'self' 'unsafe-inline' https:\/\/smartcaptcha\.yandexcloud\.net( 'unsafe-eval')?;/);
     expect(csp, path).not.toContain("nonce-");
   }
 });

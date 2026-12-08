@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/Captcha";
 import { Checkbox, Input } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api, ApiError } from "@/lib/api";
@@ -30,6 +31,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState(oauthErrors[params.get("error") ?? ""] ?? "");
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha(mode === "register"); // off without server keys
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,10 +54,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     setErrors({});
     setMessage("");
     try {
-      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : { ...form, consent } });
+      await api(`/auth/${mode}`, { method: "POST", json: mode === "login" ? { email: form.email, password: form.password } : { ...form, consent, captchaToken: captcha.token || undefined } });
       await refresh();
       router.push(next);
     } catch (err) {
+      if (mode === "register") captcha.reset();
       if (err instanceof ApiError) {
         setMessage(err.message);
       } else setMessage("Сеть недоступна. Попробуйте ещё раз.");
@@ -111,6 +114,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {errors.consent && <p id="consent-error" className="text-caption text-danger">{errors.consent}</p>}
           </div>
         )}
+        {!isLogin && captcha.widget}
         {message && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{message}</p>}
         <Button type="submit" size="lg" loading={busy} className="mt-1">{isLogin ? "Войти" : "Зарегистрироваться"}</Button>
       </form>

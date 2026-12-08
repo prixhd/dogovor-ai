@@ -63,8 +63,10 @@ type Config struct {
 	AIUnverifiedLimit                                             int // signed in, address not confirmed
 	AIGlobalReservePct                                            int // share of AIGlobalLimit kept for confirmed users
 	RegisterPerHour                                               int
-	SupportGuestPerHour                                           int // help-widget requests per guest IP
-	APIPerMinuteIP                                                int // all API requests per address (0: off)
+	SupportGuestPerHour                                           int    // help-widget requests per guest IP
+	APIPerMinuteIP                                                int    // all API requests per address (0: off)
+	CaptchaClientKey                                              string // Yandex SmartCaptcha; both keys switch it on
+	CaptchaServerKey                                              string
 	// PDFConcurrency is how many LibreOffice conversions run at once. Each
 	// takes a whole core: by default half of the cores, so the site always
 	// keeps the rest (docs/load-test.md).
@@ -125,6 +127,8 @@ func Load() Config {
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
 		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 300),
+		CaptchaClientKey:          env("SMARTCAPTCHA_CLIENT_KEY", ""),
+		CaptchaServerKey:          os.Getenv("SMARTCAPTCHA_SERVER_KEY"),
 		PDFConcurrency:            envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),
 	}
 }

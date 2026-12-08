@@ -13,12 +13,17 @@ import { themeScript } from "./themeScript";
  * styles); images allow any https host because articles may embed external
  * pictures — an accepted risk.
  */
+/** Yandex SmartCaptcha (owner, 08.12): its script, frame and checks. Allowed
+ * always, not only when the keys are set: the policy is built in middleware,
+ * which does not know them, and the host serves only the captcha. */
+const captchaHost = "https://smartcaptcha.yandexcloud.net";
+
 export function buildCsp({ nonce, themeHash, dev }: { nonce?: string; themeHash?: string; dev: boolean }): string {
   const script = nonce
     ? ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(themeHash ? [`'${themeHash}'`] : [])]
-    : ["'self'", "'unsafe-inline'"];
+    : ["'self'", "'unsafe-inline'", captchaHost];
   if (dev) script.push("'unsafe-eval'");
-  const connect = ["'self'", ...(dev ? ["ws:"] : [])];
+  const connect = ["'self'", captchaHost, ...(dev ? ["ws:"] : [])];
   return [
     "default-src 'self'",
     `script-src ${script.join(" ")}`,
@@ -26,6 +31,7 @@ export function buildCsp({ nonce, themeHash, dev }: { nonce?: string; themeHash?
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${connect.join(" ")}`,
+    `frame-src 'self' ${captchaHost}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -36,7 +36,9 @@ type Server struct {
 	Log       *slog.Logger
 	Templates *TemplateService
 	Yandex    YandexEndpoints
-	rateInfo  keyRatesInfo
+	// CaptchaURL overrides the SmartCaptcha check address (tests).
+	CaptchaURL string
+	rateInfo   keyRatesInfo
 	// Limits counts rate limits (nil: Postgres; see limiter).
 	Limits Limiter
 	// Uploads stores article pictures (folder or S3 bucket; see uploadStorage).
@@ -88,6 +90,7 @@ func (s *Server) Router() http.Handler {
 	r.Get("/templates/{slug}", s.getTemplate)
 	// Public and the same for everyone: no session lookup.
 	r.Get("/ai/limits", s.aiLimits)
+	r.Get("/captcha/config", s.captchaConfig)
 	r.Get("/calc/rates", s.calcRates)
 	r.Get("/duty/requisites", s.dutyRequisites)
 	r.Get("/duty/rates", s.dutyRates)

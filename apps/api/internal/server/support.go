@@ -43,12 +43,13 @@ func (s *Server) supportConfig(w http.ResponseWriter, r *http.Request) {
 // lawyer. Nothing here carries a document.
 func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Topic      string     `json:"topic"`
-		Category   string     `json:"category"`
-		Message    string     `json:"message"`
-		Email      string     `json:"email"`
-		Website    string     `json:"website"` // honeypot: people never see it
-		DocumentID *uuid.UUID `json:"documentId"`
+		Topic        string     `json:"topic"`
+		Category     string     `json:"category"`
+		Message      string     `json:"message"`
+		Email        string     `json:"email"`
+		Website      string     `json:"website"` // honeypot: people never see it
+		DocumentID   *uuid.UUID `json:"documentId"`
+		CaptchaToken string     `json:"captchaToken"` // guests only
 	}
 	if err := httpx.Decode(w, r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
@@ -100,6 +101,9 @@ func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.limit(w, r, "support-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), max(s.Cfg.SupportGuestPerHour, 1), time.Hour) {
+			return
+		}
+		if !s.checkCaptcha(w, r, req.CaptchaToken) {
 			return
 		}
 		subject, kind = guestSubject(email), "support-request"

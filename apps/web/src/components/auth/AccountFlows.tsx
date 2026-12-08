@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/Captcha";
 import { Input } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { api, ApiError } from "@/lib/api";
@@ -29,6 +30,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : "Сеть не
 
 /** Asks for the address and always answers the same way (no enumeration). */
 export function ForgotForm() {
+  const captcha = useCaptcha();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -41,9 +43,10 @@ export function ForgotForm() {
     setError("");
     setFieldError("");
     try {
-      await api("/auth/password/forgot", { method: "POST", json: { email: email.trim() } });
+      await api("/auth/password/forgot", { method: "POST", json: { email: email.trim(), captchaToken: captcha.token || undefined } });
       setSent(true);
     } catch (err) {
+      captcha.reset();
       if (err instanceof ApiError && err.fields?.email) setFieldError(err.fields.email);
       else setError(errText(err));
     } finally {
@@ -64,6 +67,7 @@ export function ForgotForm() {
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <Heading title="Забыли пароль?" text="Укажите почту аккаунта: пришлём ссылку, чтобы задать новый пароль." />
       <Input label="Почта" type="email" autoComplete="email" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} error={fieldError} placeholder="you@example.ru" />
+      {captcha.widget}
       <Alert text={error} />
       <Button type="submit" size="lg" loading={busy}>Отправить ссылку</Button>
       <Link href="/login" className="text-center text-sm text-text-2 hover:text-text hover:underline">Вспомнили пароль? Войти</Link>

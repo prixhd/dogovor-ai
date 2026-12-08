@@ -30,7 +30,7 @@ cd /opt/dogovor && C="docker compose --env-file .env -f infra/docker-compose.pro
 | `MFA_KEY` (2FA сотрудников) | да | копия (без неё сотрудники подключат 2FA заново) |
 | Закрытый ключ `age` (расшифровка бэкапов) | **нет** | **только здесь** (менеджер паролей, флешка в сейфе) |
 | Публичный ключ `age` (`BACKUP_AGE_RECIPIENT`) | да | — |
-| `POSTGRES_PASSWORD`, `GLITCHTIP_SECRET_KEY`, `GLITCHTIP_DB_PASSWORD`, ключи ИИ, SMTP, Яндекс ID, Telegram | да | по желанию |
+| `POSTGRES_PASSWORD`, `GLITCHTIP_SECRET_KEY`, `GLITCHTIP_DB_PASSWORD`, ключи ИИ, SMTP, Яндекс ID, SmartCaptcha, Telegram | да | по желанию |
 
 Ключи генерируются так:
 

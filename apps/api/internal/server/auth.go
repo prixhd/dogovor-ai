@@ -24,7 +24,8 @@ type credentials struct {
 type registration struct {
 	credentials
 	// Consent: the terms and the processing of personal data are accepted.
-	Consent bool `json:"consent"`
+	Consent      bool   `json:"consent"`
+	CaptchaToken string `json:"captchaToken"`
 }
 
 type publicUser struct {
@@ -66,6 +67,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	c := reg.credentials
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
 	if !s.limit(w, r, "register:"+ip, max(s.Cfg.RegisterPerHour, 1), time.Hour) {
+		return
+	}
+	if !s.checkCaptcha(w, r, reg.CaptchaToken) {
 		return
 	}
 	fieldErrs := map[string]string{}

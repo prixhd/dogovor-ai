@@ -16,7 +16,8 @@ describe("content security policy", () => {
     expect(d["frame-ancestors"]).toEqual(["'none'"]);
     expect(d["base-uri"]).toEqual(["'self'"]);
     expect(d["form-action"]).toEqual(["'self'"]);
-    expect(d["connect-src"]).toEqual(["'self'"]);
+    expect(d["connect-src"]).toEqual(["'self'", "https://smartcaptcha.yandexcloud.net"]);
+    expect(d["frame-src"]).toEqual(["'self'", "https://smartcaptcha.yandexcloud.net"]);
     expect(d["img-src"]).toEqual(["'self'", "data:", "blob:", "https:"]);
     expect(d["report-uri"]).toEqual(["/api/csp-report"]);
     expect(buildCsp({ nonce: "abc123", themeHash: "sha256-h", dev: false })).not.toContain("unsafe-eval");
@@ -26,7 +27,7 @@ describe("content security policy", () => {
   // nonce; a hash would switch 'unsafe-inline' off (CSP spec), so none is added.
   it("public policy: inline scripts allowed, no nonce, no hash", () => {
     const csp = buildCsp({ dev: false });
-    expect(directives(csp)["script-src"]).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(directives(csp)["script-src"]).toEqual(["'self'", "'unsafe-inline'", "https://smartcaptcha.yandexcloud.net"]);
     expect(csp).not.toContain("nonce-");
     expect(csp).not.toContain("sha256-");
   });
