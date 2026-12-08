@@ -1,4 +1,4 @@
-import { expect, signUp, test, watchCsp, type Page } from "./fixtures";
+import { expect, signUpApi, test, watchCsp, type Page } from "./fixtures";
 
 // Owner, 05.12: every help button opens one widget on the site; nobody is
 // sent to Telegram. The widget exists only when the API takes requests.
@@ -16,7 +16,7 @@ async function openHelp(page: Page) {
   await expect(widget(page)).toContainText("С чем помочь?");
 }
 
-test("help widget: a guest writes to support and leaves an email", async ({ page }) => {
+test("help widget: a guest writes to support and leaves an email", { tag: "@smoke" }, async ({ page }) => {
   test.skip(!(await supportOn(page)), "requests are off on this server");
   await page.goto("/");
   await openHelp(page);
@@ -48,9 +48,7 @@ test("help widget: a guest is asked to sign in before writing to the lawyer", as
 
 test("help widget: a signed-in user writes to the lawyer and sees the thread", async ({ page }) => {
   test.skip(!(await supportOn(page)), "requests are off on this server");
-  await page.goto("/register");
-  await signUp(page, `e2e-help-u-${Date.now()}@example.test`, "e2e-help-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-help-u-${Date.now()}@example.test`, "e2e-help-password");
   await page.goto("/lawyer");
   await page.getByRole("main").getByRole("button", { name: "Написать юристу" }).click();
   await expect(widget(page)).toContainText("Что нужно?");

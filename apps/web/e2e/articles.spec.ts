@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { enrollMfa, expect, hydrated, signUp, test } from "./fixtures";
+import { enrollMfa, expect, grantRole, hydrated, signUpApi, test } from "./fixtures";
 
 const image = path.resolve(__dirname, "fixtures/cover.png");
 
@@ -11,10 +10,8 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
   test.slow(); // waits up to a minute for the cached article page to expire
   const stamp = Date.now();
   const email = `e2e-editor-${stamp}@example.test`;
-  await page.goto("/register");
-  await signUp(page, email, "e2e-editor-password");
-  await expect(page).toHaveURL(/\/account/);
-  execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "editor"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await signUpApi(page, email, "e2e-editor-password");
+  grantRole(email, "editor");
   await enrollMfa(page);
 
   const slug = `e2e-dogovor-arendy-${stamp}`;
@@ -51,9 +48,9 @@ test("articles: editor writes, publishes, the site and sitemap show it", async (
     await hydrated(page); // a client-side navigation: wait until the page is live
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Как составить договор аренды");
     await expect(page.getByRole("navigation", { name: "Содержание" })).toContainText("Что указать в договоре");
-    const img = page.locator(".article-body img");
+    const img = page.getByTestId("article-body").locator("img");
     await expect(img).toHaveCount(1);
-    expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
     await page.getByTestId("article-templates").getByRole("link", { name: /квартиры/ }).click();
     await expect(page).toHaveURL(/\/c\/arenda-zhilya/, { timeout: 30_000 }); // the constructor compiles on first visit in dev
 

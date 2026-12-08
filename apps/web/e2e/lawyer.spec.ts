@@ -47,7 +47,7 @@ test("lawyer: sections and the check option follow the help requests setting", a
   for (const path of ["/lawyer", "/court", "/check"]) {
     await page.goto(path);
     await expect(page.getByRole("main").getByRole("button", { name: "Написать юристу" }).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   }
 
 });

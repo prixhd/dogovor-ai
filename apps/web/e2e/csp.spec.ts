@@ -1,4 +1,4 @@
-import { expect, hydrated, signUp, test, watchCsp } from "./fixtures";
+import { expect, hydrated, signUpApi, test, watchCsp } from "./fixtures";
 
 test("CSP: injected markup with an inline handler does not run and is reported", async ({ browser }) => {
   // Its own context, outside the automatic CSP guard: here a violation is the point.
@@ -13,7 +13,7 @@ test("CSP: injected markup with an inline handler does not run and is reported",
   expect(await page.evaluate(() => (window as unknown as { __injected?: boolean }).__injected)).toBeUndefined();
 });
 
-test("CSP: private pages get a nonce, cached public pages the public policy", async ({ request }) => {
+test("CSP: private pages get a nonce, cached public pages the public policy", { tag: "@smoke" }, async ({ request }) => {
   for (const path of ["/c/zaym", "/ai", "/check", "/login", "/register", "/account", "/admin"]) {
     const res = await request.get(path);
     expect(res.headers()["content-security-policy"], path).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic' 'sha256-/);
@@ -43,9 +43,7 @@ test("CSP: static and cached pages run their scripts without violations", async 
 
 test("sign-out removes questionnaire drafts from the browser", async ({ page }) => {
   const email = `e2e-drafts-${Date.now()}@example.test`;
-  await page.goto("/register");
-  await signUp(page, email, "e2e-drafts-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, email, "e2e-drafts-password");
   await page.evaluate(() => {
     localStorage.setItem("draft:zaym", JSON.stringify({ data: { passport: "4510 135790" } }));
     localStorage.setItem("theme", "dark");

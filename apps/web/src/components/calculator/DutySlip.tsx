@@ -141,7 +141,7 @@ export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; dut
             <Input label="ФИО плательщика" value={payer} onChange={setPayer} />
             <Input label="Адрес плательщика" value={address} onChange={setAddress} />
           </div>
-          <div className="print-slip overflow-x-auto rounded-lg bg-white text-black">
+          <div data-testid="duty-slip-print" className="print-slip overflow-x-auto rounded-lg bg-white text-black">
             <p className="px-2 py-1 text-xs font-semibold">Государственная пошлина · {courtName}</p>
             <div className="min-w-[34rem] border border-black/70">
               <SlipHalf title="Извещение" rows={slipRows} />

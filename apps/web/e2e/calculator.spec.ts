@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { enrollMfa, expect, signUp, test } from "./fixtures";
+import { enrollMfa, expect, grantRole, signUpApi, test } from "./fixtures";
 
 test("calculator: reference example, payment, copy and DOCX", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -15,7 +13,8 @@ test("calculator: reference example, payment, copy and DOCX", async ({ page, con
   await page.getByRole("button", { name: "Рассчитать" }).click();
   await expect(page.getByTestId("calc-total")).toContainText("17 500,01 ₽");
   const table = page.getByRole("table", { name: "Расчёт по периодам" });
-  await expect(table.locator("tbody tr")).toHaveCount(4);
+  // Rows count the header row too: 4 periods.
+  await expect(table.getByRole("row")).toHaveCount(5);
   await expect(table).toContainText("21 %");
 
   // A partial payment lowers the interest.
@@ -24,7 +23,7 @@ test("calculator: reference example, payment, copy and DOCX", async ({ page, con
   await page.getByLabel("Частичные оплаты: сумма 1").fill("50 000");
   await page.getByRole("button", { name: "Рассчитать" }).click();
   await expect(page.getByTestId("calc-total")).not.toContainText("17 500,01 ₽");
-  await expect(table.locator("tbody tr")).toHaveCount(5);
+  await expect(table.getByRole("row")).toHaveCount(6);
 
   // Copy and download.
   await page.getByRole("button", { name: "Скопировать расчёт" }).click();
@@ -40,10 +39,8 @@ test("calculator: reference example, payment, copy and DOCX", async ({ page, con
 
 test("calculator: admin adds and removes a key rate", async ({ page }) => {
   const email = `e2e-rates-${Date.now()}@example.test`;
-  await page.goto("/register");
-  await signUp(page, email, "e2e-rates-password");
-  await expect(page).toHaveURL(/\/account/);
-  execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await signUpApi(page, email, "e2e-rates-password");
+  grantRole(email, "admin");
   await enrollMfa(page);
 
   // A rate ~300 days ahead (the admin accepts up to a year), removed in finally.
@@ -57,8 +54,9 @@ test("calculator: admin adds and removes a key rate", async ({ page }) => {
     await page.getByLabel("Ставка, % годовых").fill("9,5");
     await page.getByRole("button", { name: "Сохранить ставку" }).click();
     const table = page.getByRole("table", { name: "Ключевые ставки" });
-    await expect(table.locator("tbody tr").first()).toContainText(ru);
-    await expect(table.locator("tbody tr").first()).toContainText("9,5 %");
+    const newest = table.getByRole("row").nth(1); // after the header row
+    await expect(newest).toContainText(ru);
+    await expect(newest).toContainText("9,5 %");
     // The first rate (01.08.2016) has no delete button.
     await expect(page.getByRole("button", { name: "Удалить ставку с 01.08.2016" })).toHaveCount(0);
     await page.getByRole("button", { name: `Удалить ставку с ${ru}` }).click();
@@ -77,7 +75,7 @@ test("calculator fits a phone screen with a result", async ({ page }) => {
   await page.getByLabel("Начало просрочки").fill("2024-01-01");
   await page.getByRole("button", { name: "Рассчитать" }).click();
   await expect(page.getByTestId("calc-total")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 // State duty (client's edits of 02.12): arts. 333.19 and 333.21 of the Tax Code.
@@ -167,7 +165,7 @@ test("calculator: the printed slip names the court and fits one page", async ({ 
   await page.getByLabel("Цена иска, ₽").fill("1 000 000");
   await page.getByRole("radio", { name: "Арбитражный суд г. Москвы" }).check();
   await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
-  await expect(page.locator(".print-slip")).toContainText("Арбитражный суд г. Москвы");
+  await expect(page.getByTestId("duty-slip-print")).toContainText("Арбитражный суд г. Москвы");
   // Hidden page parts must not take room on paper (no blank pages).
   const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
   expect(pdf.match(/\/Type\s*\/Page[^s]/g)?.length).toBe(1);
@@ -181,12 +179,12 @@ test("calculator: printing the interest tab with a slip on the duty tab prints t
   await page.getByLabel("Цена иска, ₽").fill("1 000 000");
   await page.getByRole("radio", { name: "Арбитражный суд г. Москвы" }).check();
   await page.getByRole("button", { name: "Квитанция для оплаты" }).click();
-  await expect(page.locator(".print-slip")).toContainText("Арбитражный суд г. Москвы");
+  await expect(page.getByTestId("duty-slip-print")).toContainText("Арбитражный суд г. Москвы");
   await page.getByRole("tab", { name: "Проценты по ст. 395 ГК РФ" }).click();
   await page.emulateMedia({ media: "print" });
   await expect(page.getByLabel("Сумма долга, ₽")).toBeVisible();
   await page.getByRole("tab", { name: "Госпошлина" }).click();
   // Back on the duty tab, printing gives the slip alone, as before.
-  await expect(page.locator(".print-slip")).toBeVisible();
+  await expect(page.getByTestId("duty-slip-print")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Калькуляторы для споров" })).toBeHidden();
 });

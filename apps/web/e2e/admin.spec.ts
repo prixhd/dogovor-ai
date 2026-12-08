@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { type Browser, enrollMfa, expect, gotoRedirecting, newReadyPage, type Page, signUp, test, totp } from "./fixtures";
+import { enrollMfa, expect, gotoRedirecting, grantRole, newReadyPage, signUpApi, test, totp, type Browser, type Page, type Role } from "./fixtures";
 
 const password = "e2e-admin-password";
 const stamp = Date.now();
@@ -10,18 +10,12 @@ const editorEmail = `e2e-editor2fa-${stamp}@example.test`;
 
 async function register(browser: Browser, email: string): Promise<Page> {
   const page = await newReadyPage(browser);
-  await page.goto("/register");
-  await signUp(page, email, password);
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, email, password);
   return page;
 }
 
-function grantAdmin(email: string, role = "admin") {
-  execFileSync("go", ["run", "./cmd/admin", "-email", email, "-role", role], {
-    cwd: path.resolve(__dirname, "../../api"),
-    env: process.env,
-    stdio: "pipe",
-  });
+function grantAdmin(email: string, role: Role = "admin") {
+  grantRole(email, role);
 }
 
 /** Ages the admin's 2FA confirmation past 12 hours, straight in the dev database. */

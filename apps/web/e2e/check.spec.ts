@@ -1,13 +1,11 @@
 import path from "node:path";
-import { confirmEmail, expect, signUp, test } from "./fixtures";
+import { confirmEmail, expect, signUpApi, test } from "./fixtures";
 
 const contract = path.resolve(__dirname, "fixtures/contract.docx");
 
-test("contract check: upload, risk table, edits, downloads, history", async ({ page }) => {
-  await page.goto("/register");
+test("contract check: upload, risk table, edits, downloads, history", { tag: "@smoke" }, async ({ page }) => {
   const email = `e2e-check-${Date.now()}@example.test`;
-  await signUp(page, email, "e2e-check-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, email, "e2e-check-password");
   await confirmEmail(page, email); // downloads need a confirmed address
 
   // Wrong files get a clear message: by extension in the browser, by content on the server.
@@ -69,5 +67,5 @@ test("contract check: upload, risk table, edits, downloads, history", async ({ p
   await page.setViewportSize({ width: 360, height: 780 });
   await page.reload();
   await expect(page.getByTestId("check-summary")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

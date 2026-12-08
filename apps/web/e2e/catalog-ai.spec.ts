@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-test("catalog: «Не нашли нужный документ?» leads to the AI draft mode with the search text", async ({ page }) => {
+test("catalog: «Не нашли нужный документ?» leads to the AI draft mode with the search text", { tag: "@smoke" }, async ({ page }) => {
   // Any request to the chat endpoint would mean the prefill was sent.
   let chatRequests = 0;
   page.on("request", (r) => {
@@ -47,5 +47,5 @@ test("catalog banner and search fit the first screen on a phone", async ({ page 
   expect(search!.y).toBeGreaterThanOrEqual(box!.y + box!.height);
   expect(search!.y + search!.height).toBeLessThanOrEqual(780);
   expect(search!.height).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });

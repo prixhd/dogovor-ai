@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import path from "node:path";
-import { enrollMfa, expect, newReadyPage, signUp, test, type Page } from "./fixtures";
+import { enrollMfa, expect, grantRole, newReadyPage, signUpApi, test, type Page } from "./fixtures";
 
 // Client, 05.12: «Наш юрист» in the constructor. The window exists only while
 // the API takes help requests (SUPPORT_NOTIFY_* on the server).
@@ -29,9 +27,7 @@ test("lawyer chat: a guest is asked to sign in", async ({ page }) => {
 
 test("lawyer chat: an incomplete document, sending as is, and the thread after a reload", async ({ page }) => {
   test.skip(!(await lawyerSet(page)), "no lawyer on this server");
-  await page.goto("/register");
-  await signUp(page, `e2e-lawyer-${Date.now()}@example.test`, "e2e-lawyer-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-lawyer-${Date.now()}@example.test`, "e2e-lawyer-password");
 
   await page.goto(`/c/${slug}`);
   await page.getByRole("button", { name: "Наш юрист" }).click();
@@ -64,9 +60,7 @@ test("lawyer chat: an incomplete document, sending as is, and the thread after a
 
 test("lawyer chat: requests in the account, and deleting one", async ({ page }) => {
   test.skip(!(await lawyerSet(page)), "no lawyer on this server");
-  await page.goto("/register");
-  await signUp(page, `e2e-lawyer-acc-${Date.now()}@example.test`, "e2e-lawyer-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-lawyer-acc-${Date.now()}@example.test`, "e2e-lawyer-password");
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const r = await page.request.post("/api/lawyer/requests", {
     data: { templateSlug: slug, data: {}, edits: {}, message: "Вопрос из кабинета", partial: true },
@@ -93,9 +87,7 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
   test.skip(!(await lawyerSet(page)), "no lawyer on this server");
   const stamp = Date.now();
   const userEmail = `e2e-lawyer-u-${stamp}@example.test`;
-  await page.goto("/register");
-  await signUp(page, userEmail, "e2e-lawyer-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, userEmail, "e2e-lawyer-password");
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const created = await page.request.post("/api/lawyer/requests", {
     data: { templateSlug: slug, data: { "employer.name": "ООО «Пример»" }, edits: {}, message: "Можно ли без испытательного срока?", partial: true },
@@ -105,10 +97,8 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
 
   const admin = await newReadyPage(browser);
   const adminEmail = `e2e-lawyer-a-${stamp}@example.test`;
-  await admin.goto("/register");
-  await signUp(admin, adminEmail, "e2e-lawyer-password");
-  await expect(admin).toHaveURL(/\/account/);
-  execFileSync("go", ["run", "./cmd/admin", "-email", adminEmail, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await signUpApi(admin, adminEmail, "e2e-lawyer-password");
+  grantRole(adminEmail, "admin");
   await admin.goto("/admin");
   await enrollMfa(admin);
 
@@ -136,9 +126,7 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
 test("lawyer chat: the lawyer role answers in the admin area", async ({ browser, page }) => {
   test.skip(!(await lawyerSet(page)), "no lawyer on this server");
   const stamp = Date.now();
-  await page.goto("/register");
-  await signUp(page, `e2e-lawyer-r-${stamp}@example.test`, "e2e-lawyer-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-lawyer-r-${stamp}@example.test`, "e2e-lawyer-password");
   const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
   const created = await page.request.post("/api/lawyer/requests", {
     data: { templateSlug: slug, data: { "employer.name": "ООО «Юрист»" }, edits: {}, message: "Нужен ли испытательный срок?", partial: true },
@@ -149,10 +137,8 @@ test("lawyer chat: the lawyer role answers in the admin area", async ({ browser,
 
   const lawyer = await newReadyPage(browser);
   const lawyerEmail = `e2e-lawyer-l-${stamp}@example.test`;
-  await lawyer.goto("/register");
-  await signUp(lawyer, lawyerEmail, "e2e-lawyer-password");
-  await expect(lawyer).toHaveURL(/\/account/);
-  execFileSync("go", ["run", "./cmd/admin", "-email", lawyerEmail, "-role", "lawyer"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await signUpApi(lawyer, lawyerEmail, "e2e-lawyer-password");
+  grantRole(lawyerEmail, "lawyer");
   await lawyer.goto("/admin");
   await enrollMfa(lawyer);
 
@@ -182,10 +168,8 @@ test("help requests: an admin filters site requests and answers a guest", async 
 
   const admin = await newReadyPage(browser);
   const adminEmail = `e2e-help-a-${stamp}@example.test`;
-  await admin.goto("/register");
-  await signUp(admin, adminEmail, "e2e-lawyer-password");
-  await expect(admin).toHaveURL(/\/account/);
-  execFileSync("go", ["run", "./cmd/admin", "-email", adminEmail, "-role", "admin"], { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" });
+  await signUpApi(admin, adminEmail, "e2e-lawyer-password");
+  grantRole(adminEmail, "admin");
   await admin.goto("/admin");
   await enrollMfa(admin);
 

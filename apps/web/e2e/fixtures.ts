@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createHmac } from "node:crypto";
 import { test as base, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
@@ -178,6 +182,32 @@ export async function signUp(page: Page, email: string, password: string) {
     await expect(consent).toBeChecked({ timeout: 500 });
   }).toPass({ timeout: 20_000 });
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+}
+
+/**
+ * Registers through the API and opens the cabinet, as the form would. For
+ * tests that need a signed-in user, not the form itself (the form has its
+ * own tests: demo, qa-boundaries); faster and steadier (Playwright review 08.12).
+ */
+export async function signUpApi(page: Page, email: string, password: string) {
+  const res = await page.request.post("/api/auth/register", { data: { name: "", email, password, consent: true } });
+  if (!res.ok()) throw new Error(`register ${email}: ${res.status()} ${await res.text()}`);
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/account/);
+}
+
+/** The admin tool (`apps/api/cmd/admin`), built once by global-setup. */
+export const ADMIN_BIN = path.join(os.tmpdir(), "dogovor-e2e-admin");
+
+/** Gives a registered user a role through the admin tool, as an owner would. */
+export type Role = "admin" | "lawyer" | "editor" | "user";
+
+export function grantRole(email: string, role: Role) {
+  const opts = { cwd: path.resolve(__dirname, "../../api"), env: process.env, stdio: "pipe" as const };
+  const args = ["-email", email, "-role", role];
+  // Without the built tool (a spec run outside global-setup) fall back to go run.
+  if (existsSync(ADMIN_BIN)) execFileSync(ADMIN_BIN, args, opts);
+  else execFileSync("go", ["run", "./cmd/admin", ...args], opts);
 }
 
 /** Opens the header's hamburger menu (all widths, owner 05.12) and returns the menu. */

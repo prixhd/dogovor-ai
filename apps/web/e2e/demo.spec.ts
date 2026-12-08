@@ -8,11 +8,11 @@ async function csrf(page: Page) {
   return cookies.find((c) => c.name === "csrf_token")?.value ?? "";
 }
 
-test("demo: landing → constructor A/B/C → login → docx → cabinet", async ({ page, browser }) => {
+test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag: "@smoke" }, async ({ page, browser }) => {
   // 1. Landing with search and sticky topics.
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Конструктор юридических документов");
-  await expect(page.locator("#how .topic-head")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
   await page.getByTestId("entry-templates").click();
 
   // 2. Catalog → employment contract.

@@ -1,4 +1,4 @@
-import { expect, signUp, test, type Page } from "./fixtures";
+import { expect, signUpApi, test, type Page } from "./fixtures";
 
 async function csrf(page: Page) {
   return (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
@@ -28,9 +28,7 @@ test("catalog: site documents — the category, the pack and an offer from a car
   await expect(links.nth(3)).toHaveAttribute("href", "/c/soglasie-pd");
 
   // A sole trader's card fills the offer's details.
-  await page.goto("/register");
-  await signUp(page, `e2e-sites-${Date.now()}@example.test`, "e2e-sites-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-sites-${Date.now()}@example.test`, "e2e-sites-password");
   const r = await page.request.post("/api/parties", {
     data: { kind: "ip", title: "", data: { name: "Петрова Анна Сергеевна", inn: "500100732259", ogrn: "304500116000157", email: "hello@risuem-vmeste.ru" } },
     headers: { "X-CSRF-Token": await csrf(page) },

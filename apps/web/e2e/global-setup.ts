@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { get } from "node:http";
 import { join } from "node:path";
+import { ADMIN_BIN } from "./fixtures";
 
 // `next dev` compiles a page on its first request. Cold pages took longer
 // than a test's 10 s wait, so full runs failed on whichever spec opened a
@@ -40,6 +42,13 @@ function load(path: string, timeout: number): Promise<number> {
 }
 
 export default async function globalSetup() {
+  // The admin tool once, instead of `go run` (a compile) in every spec that
+  // gives a role; without Go, grantRole falls back and says why.
+  try {
+    execFileSync("go", ["build", "-o", ADMIN_BIN, "./cmd/admin"], { cwd: join(__dirname, "../../api"), stdio: "pipe" });
+  } catch (e) {
+    console.warn(`e2e: admin tool not built (${e instanceof Error ? e.message : e})`);
+  }
   if (process.env.E2E_BASE_URL) return;
   // One budget for all pages: a hung dev server must not stall the run.
   const until = Date.now() + 180_000;

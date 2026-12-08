@@ -80,7 +80,7 @@ export default async function ArticlePage({ params }: Props) {
             <Toc toc={d.toc} />
           </details>
         )}
-        <div className="article-body" dangerouslySetInnerHTML={{ __html: d.html }} />
+        <div className="article-body" data-testid="article-body" dangerouslySetInnerHTML={{ __html: d.html }} />
       </div>
       <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
         {d.toc.length >= 2 && (

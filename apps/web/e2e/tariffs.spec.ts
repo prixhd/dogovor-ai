@@ -1,4 +1,4 @@
-import { expect, signUp, test } from "./fixtures";
+import { expect, signUpApi, test } from "./fixtures";
 
 test("tariffs: three cards, limits from the API, no purchase", async ({ page }) => {
   await page.goto("/tariffs");
@@ -23,9 +23,7 @@ test("tariffs: three cards, limits from the API, no purchase", async ({ page }) 
 });
 
 test("tariffs: a signed-in user is offered to create a document", async ({ page }) => {
-  await page.goto("/register");
-  await signUp(page, `e2e-tariffs-${Date.now()}@example.test`, "e2e-tariffs-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-tariffs-${Date.now()}@example.test`, "e2e-tariffs-password");
   await page.goto("/tariffs");
   const free = page.getByTestId("tariff-free");
   await expect(free.getByRole("link", { name: "Создать документ" })).toHaveAttribute("href", "/catalog");
@@ -37,6 +35,6 @@ test("tariffs fit a phone screen; the table scrolls inside its block", async ({ 
   await page.goto("/tariffs");
   const table = page.getByTestId("tariff-compare");
   await expect(table).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  expect(await table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 });

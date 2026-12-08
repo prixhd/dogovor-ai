@@ -1,11 +1,11 @@
-import { expect, openMenu, signUp, test } from "./fixtures";
+import { expect, openMenu, signUpApi, test } from "./fixtures";
 import { taskExamples } from "../src/lib/aiSection";
 
 const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ?? "").trim().toLowerCase());
 
-test("home: sections in the header, the main action and three entries on the first screen", async ({ page }) => {
+test("home: sections in the header, the main action and three entries on the first screen", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   const menu = await openMenu(page);
   for (const label of ["Составить документ", "Проверка документов", "ИИ-помощник", "Тарифы"]) {
     await expect(menu.getByRole("link", { name: label })).toBeVisible();
@@ -49,11 +49,9 @@ test("home: sections in the header, the main action and three entries on the fir
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Проверьте документ до подписания");
 });
 
-test("home: a question from the first screen is answered in the AI section", async ({ page }) => {
+test("home: a question from the first screen is answered in the AI section", { tag: "@smoke" }, async ({ page }) => {
   // A fresh account has its own daily quota (guest quota is shared per IP in e2e runs).
-  await page.goto("/register");
-  await signUp(page, `e2e-home-${Date.now()}@example.test`, "e2e-home-password");
-  await expect(page).toHaveURL(/\/account/);
+  await signUpApi(page, `e2e-home-${Date.now()}@example.test`, "e2e-home-password");
 
   let chatRequests = 0;
   const urls: string[] = [];
@@ -95,7 +93,7 @@ test("home: the live sheet fits a phone screen even with long values", async ({ 
   const sheet = page.getByTestId("live-sheet");
   await sheet.getByLabel("Должность").fill("ведущего специалиста по информационной безопасности");
   await sheet.getByLabel("Работодатель").fill("ООО«ОченьДлинноеНазваниеБезПробеловДляПроверки»");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test("articles are on, contacts stay hidden until set", async ({ page }) => {
