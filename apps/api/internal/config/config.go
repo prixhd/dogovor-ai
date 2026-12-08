@@ -126,7 +126,7 @@ func Load() Config {
 		AIGlobalReservePct:        envInt("AI_GLOBAL_RESERVE_PCT", 20),
 		RegisterPerHour:           envInt("AUTH_REGISTER_PER_HOUR", 10),
 		SupportGuestPerHour:       envInt("SUPPORT_GUEST_PER_HOUR", 5),
-		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 300),
+		APIPerMinuteIP:            envInt("API_PER_MINUTE_IP", 1200),
 		CaptchaClientKey:          env("SMARTCAPTCHA_CLIENT_KEY", ""),
 		CaptchaServerKey:          os.Getenv("SMARTCAPTCHA_SERVER_KEY"),
 		PDFConcurrency:            envInt("PDF_CONCURRENCY", defaultPDFConcurrency(runtime.NumCPU())),

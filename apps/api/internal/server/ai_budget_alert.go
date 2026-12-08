@@ -39,8 +39,9 @@ func aiBudgetThresholdsCrossed(before, after float64) []int {
 }
 
 // alertAIBudget tells the admins when a request carries the month's AI
-// spending past a step. Two requests finishing together can both see the
-// crossing: the shared claim lets one of them post.
+// spending past a step. before/after come from RecordAIUsageMonth, which
+// records requests in turn, so one request crosses each step; the shared
+// claim is a second guard (a retried request, a clock at the month edge).
 func (s *Server) alertAIBudget(before, after store.AIUsage) {
 	steps := aiBudgetThresholdsCrossed(s.aiBudgetShare(before), s.aiBudgetShare(after))
 	if len(steps) == 0 || s.NotifyAdmins == nil {

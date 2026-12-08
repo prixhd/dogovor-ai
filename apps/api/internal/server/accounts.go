@@ -233,10 +233,10 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
-	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
-		return
-	}
-	if !s.checkCaptcha(w, r, req.CaptchaToken) {
+	// The per-address limit comes after the captcha: a bot without one must
+	// not use up someone's resets (review 08.12).
+	if !s.limit(w, r, "forgot-ip:"+ip, 10, time.Hour) || !s.checkCaptcha(w, r, req.CaptchaToken) ||
+		!s.limit(w, r, "forgot-email:"+emailKey(req.Email), 3, time.Hour) {
 		return
 	}
 	// The lookup and the insert run for every address, so the timing does not

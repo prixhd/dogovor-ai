@@ -89,6 +89,11 @@ func (s *Server) remaining(ctx context.Context, q quota) int {
 		ipUsed, _ := s.Store.UsedDaily(ctx, q.ipSubject, "ai")
 		rem = min(rem, q.ipLimit-ipUsed)
 	}
+	// The shared counter too: past the open share a guest has nothing left,
+	// whatever their own counter says (review 08.12).
+	if globalUsed, err := s.Store.UsedDaily(ctx, "global", "ai"); err == nil {
+		rem = min(rem, s.globalLimitFor(q)-globalUsed)
+	}
 	return max(rem, 0)
 }
 
@@ -201,22 +206,11 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if rerr := s.Store.RecordAIUsage(ctx, string(task), s.AI.Provider.Name(), ai.ModelOf(s.AI.Provider), u.PromptTokens, u.CompletionTokens, cost); rerr != nil {
+	before, after, rerr := s.Store.RecordAIUsageMonth(ctx, string(task), s.AI.Provider.Name(), ai.ModelOf(s.AI.Provider), u.PromptTokens, u.CompletionTokens, cost, store.MonthStart(time.Now()))
+	if rerr != nil {
 		s.Log.Error("record ai usage", "err", rerr)
 		return
 	}
-	if s.Cfg.AIMonthlyBudgetRub <= 0 && s.Cfg.AIMonthlyTokenLimit <= 0 {
-		return
-	}
-	after, rerr := s.Store.AIUsageSince(ctx, store.MonthStart(time.Now()))
-	if rerr != nil {
-		s.Log.Error("ai usage", "err", rerr)
-		return
-	}
-	before := after
-	before.PromptTokens -= int64(u.PromptTokens)
-	before.CompletionTokens -= int64(u.CompletionTokens)
-	before.CostKopecks -= cost
 	s.alertAIBudget(before, after)
 }
 

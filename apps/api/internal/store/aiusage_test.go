@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,5 +30,45 @@ func TestAIUsageTotals(t *testing.T) {
 	}
 	if got := MonthStart(time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC)); got.Day() != 1 || got.Month() != 11 {
 		t.Fatalf("month start: %v", got)
+	}
+}
+
+// Review 08.12: the budget notices need the month total just before and just
+// after each request. Concurrent requests must see back-to-back totals, so
+// exactly one of them sees a step being crossed.
+func TestRecordAIUsageMonthTotalsAreBackToBack(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	type pair struct{ before, after AIUsage }
+	var mu sync.Mutex
+	var got []pair
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			b, a, err := s.RecordAIUsageMonth(ctx, "chat", "test", "backtoback", 3, 2, 7, MonthStart(time.Now()))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			mu.Lock()
+			got = append(got, pair{b, a})
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	for _, p := range got {
+		if p.after.CostKopecks-p.before.CostKopecks != 7 || p.after.Tokens()-p.before.Tokens() != 5 || p.after.Requests-p.before.Requests != 1 {
+			t.Fatalf("after is not before + this request: %+v", p)
+		}
+	}
+	// No two requests share a «before»: each saw the other's spending or none of it.
+	seen := map[int64]bool{}
+	for _, p := range got {
+		if seen[p.before.CostKopecks] {
+			t.Fatalf("two requests saw the same total before them: %+v", got)
+		}
+		seen[p.before.CostKopecks] = true
 	}
 }

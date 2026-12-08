@@ -36,7 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(r.user);
       rememberSession(!!r.user);
     } catch {
-      setUser(null);
+      // A failed check (429 from the rate limit, 5xx, no network) says nothing
+      // about the session: keep what we know. Signed out is {user: null}.
     } finally {
       setLoading(false);
     }

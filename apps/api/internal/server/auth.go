@@ -66,10 +66,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	c := reg.credentials
 	ip := httpx.ClientIP(r, s.Cfg.ProxyHops)
-	if !s.limit(w, r, "register:"+ip, max(s.Cfg.RegisterPerHour, 1), time.Hour) {
-		return
-	}
-	if !s.checkCaptcha(w, r, reg.CaptchaToken) {
+	// Captcha first: failed attempts do not spend the address's sign-ups
+	// (review 08.12); API_PER_MINUTE_IP bounds the checks sent to Yandex.
+	if !s.checkCaptcha(w, r, reg.CaptchaToken) || !s.limit(w, r, "register:"+ip, max(s.Cfg.RegisterPerHour, 1), time.Hour) {
 		return
 	}
 	fieldErrs := map[string]string{}

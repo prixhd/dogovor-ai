@@ -119,3 +119,24 @@ func TestCaptchaGuardsForgotAndGuestSupport(t *testing.T) {
 		t.Fatalf("user support: %d %s", r.Code, r.Body)
 	}
 }
+
+// Review 08.12: failed captcha attempts must not use up a victim's password
+// resets (3 an hour per address) or the sign-up limit of an address.
+func TestCaptchaFailuresDoNotSpendLimits(t *testing.T) {
+	ts, s, _ := captchaServer(t)
+	s.Cfg.RegisterPerHour = 2
+	victim := uniqueEmail()
+	for i := 0; i < 5; i++ {
+		newClient(t, ts).do("POST", "/auth/password/forgot", map[string]any{"email": victim, "captchaToken": "bad"})
+	}
+	if r := newClient(t, ts).do("POST", "/auth/password/forgot", map[string]any{"email": victim, "captchaToken": "good"}); r.Code >= 400 {
+		t.Fatalf("real reset after bot attempts: %d %s", r.Code, r.Body)
+	}
+	c := newClient(t, ts)
+	for i := 0; i < 3; i++ {
+		c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "bad"})
+	}
+	if r := c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "good"}); r.Code != 200 {
+		t.Fatalf("sign-up after failed captchas: %d %s", r.Code, r.Body)
+	}
+}

@@ -23,10 +23,18 @@ func TestAIGlobalReserveIsForVerifiedUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The open share (1 %) is already used up; the reserve still has room.
-	s.Cfg.AIGlobalLimit, s.Cfg.AIGlobalReservePct = used+10, 99
+	// Everything is reserve (100 %): guests and unconfirmed users have no open
+	// share at all, and the wide margin survives other tests' requests to the
+	// shared counter (review 08.12).
+	s.Cfg.AIGlobalLimit, s.Cfg.AIGlobalReservePct = used+1000, 100
 
 	guest := newClient(t, ts)
+	// The quota shows no questions left instead of the guest's own five.
+	var q struct{ Remaining int }
+	guest.do("GET", "/ai/quota", nil).JSON(t, &q)
+	if q.Remaining != 0 {
+		t.Fatalf("guest quota past the open share: %+v", q)
+	}
 	if r := chat(guest, "вопрос про отпуск", nil); r.Code != 503 || !strings.Contains(r.Body, "подтверждённой почтой") {
 		t.Fatalf("guest past the open share: %d %s", r.Code, r.Body)
 	}
