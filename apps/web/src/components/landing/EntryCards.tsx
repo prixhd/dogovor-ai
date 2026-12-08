@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Calculator, FileSearch, FileText, Sparkles } from "lucide-react";
 import { passQuestion } from "@/lib/aiQuestion";
 import { plural } from "@/lib/heroSheet";
+import { FeatureCard, FeatureGrid } from "@/components/ui/FeatureCard";
 
 /**
  * The first screen's main action: the visitor tells what happened, the AI
@@ -48,24 +49,18 @@ export function HeroAsk({ count }: { count: number }) {
 }
 
 const entries = [
-  { id: "entry-templates", href: "/catalog", Icon: FileText, tone: "bg-accent text-accent-ink", title: "Составить по шаблону", text: "Анкета по шагам, документ собирается на глазах. Скачивание в Word." },
-  { id: "entry-check", href: "/check", Icon: FileSearch, tone: "bg-ai-strong text-surface", title: "Проверить готовый договор", text: "Загрузите DOCX или PDF, и ИИ найдёт рискованные условия." },
-  { id: "entry-calc", href: "/calculator", Icon: Calculator, tone: "bg-surface-2 text-text", title: "Рассчитать проценты", text: "Проценты за просрочку по ст. 395 ГК РФ с учётом ключевых ставок Банка России." },
+  { id: "entry-templates", href: "/catalog", Icon: FileText, title: "Составить по шаблону", text: "Анкета по шагам, документ собирается на глазах. Скачивание в Word." },
+  { id: "entry-check", href: "/check", Icon: FileSearch, title: "Проверить готовый договор", text: "Загрузите DOCX или PDF, и ИИ найдёт рискованные условия." },
+  { id: "entry-calc", href: "/calculator", Icon: Calculator, title: "Рассчитать проценты", text: "Проценты за просрочку по ст. 395 ГК РФ с учётом ключевых ставок Банка России." },
 ] as const;
 
-/** The three ways to work with the service, as one strip of links. */
+/** The three ways to work with the service, as feature cards that are links. */
 export function EntryStrip() {
   return (
-    <nav aria-label="Что можно сделать" className="grid overflow-hidden rounded-2xl border border-line bg-surface md:grid-cols-3">
-      {entries.map(({ id, href, Icon, tone, title, text }, i) => (
-        <Link key={id} data-testid={id} href={href} className={`group flex gap-4 p-5 transition-colors hover:bg-surface-2/60 sm:p-6 ${i > 0 ? "border-t border-line md:border-l md:border-t-0" : ""}`}>
-          <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-5" aria-hidden /></span>
-          <span className="flex flex-col gap-1">
-            <span className="font-display text-lg font-bold">{title}</span>
-            <span className="text-sm leading-relaxed text-text-2">{text}</span>
-          </span>
-        </Link>
+    <FeatureGrid as="nav" aria-label="Что можно сделать" className="md:grid-cols-3">
+      {entries.map(({ id, href, Icon, title, text }) => (
+        <FeatureCard key={id} data-testid={id} href={href} icon={<Icon />} title={title}>{text}</FeatureCard>
       ))}
-    </nav>
+    </FeatureGrid>
   );
 }

@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
-import { CopyBlock } from "@/components/ui/CopyBlock";
 import { siteContacts, siteLegal } from "@/lib/siteInfo";
 
 /**
  * Site footer (client's edits of 02.12): no duplicate navigation (the main
  * sections are in the header); the company's requisites, required by law, as a
  * table that shows «будет указано» until the legal entity is set (LEGAL_* in
- * the environment); the site's legal documents; contacts once they are set.
+ * the environment); the site's legal documents; contacts once they are set,
+ * as plain text in the same quiet style as the requisites (owner, 08.12: the
+ * copy buttons belong to the support chat, not here; never links, 05.12).
  */
 export function Footer() {
   const contacts = siteContacts();
@@ -21,9 +22,17 @@ export function Footer() {
             Конструктор документов по российскому праву. Помогает составить документ, но не заменяет консультацию юриста.
           </p>
           {contacts.length > 0 && (
-            <div className="flex max-w-xs flex-col gap-2">
-              {contacts.map((c) => <CopyBlock key={c.label} label={c.label} value={c.value} compact />)}
-            </div>
+            <section aria-labelledby="footer-contacts" className="mt-2 flex max-w-xs flex-col gap-2">
+              <h2 id="footer-contacts" className="text-sm font-semibold">Контакты</h2>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                {contacts.map((c) => (
+                  <div key={c.label} className="contents">
+                    <dt className="text-text-2">{c.label}</dt>
+                    <dd className="select-all break-all text-text">{c.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
         </div>
 

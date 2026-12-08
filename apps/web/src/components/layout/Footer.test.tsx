@@ -1,0 +1,27 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { Footer } from "./Footer";
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("Footer", () => {
+  it("lists the contacts as plain text, with no copy buttons and no links", () => {
+    vi.stubEnv("CONTACT_PHONE", "+7 900 000-00-00");
+    vi.stubEnv("CONTACT_TELEGRAM", "@dogovor_ai");
+    render(<Footer />);
+    const block = screen.getByRole("region", { name: "Контакты" });
+    expect(within(block).getByText("+7 900 000-00-00")).toBeInTheDocument();
+    expect(within(block).getByText("@dogovor_ai")).toBeInTheDocument();
+    expect(within(block).queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Копировать/ })).toBeNull();
+  });
+
+  it("has no contacts block until contacts are set", () => {
+    vi.stubEnv("CONTACT_PHONE", "");
+    vi.stubEnv("CONTACT_TELEGRAM", "");
+    vi.stubEnv("CONTACT_EMAIL", "");
+    render(<Footer />);
+    expect(screen.queryByRole("region", { name: "Контакты" })).toBeNull();
+  });
+});
