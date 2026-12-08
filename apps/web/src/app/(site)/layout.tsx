@@ -9,9 +9,12 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const contacts = siteContacts();
   return (
     <SupportProvider enabled={support} contacts={contacts}>
-      <Header articles={articlesEnabled()} contacts={contacts.length > 0} lawyer={support} />
-      <main id="main">{children}</main>
-      <Footer />
+      {/* The footer stays at the bottom of the screen on short pages. */}
+      <div className="flex min-h-dvh flex-col">
+        <Header articles={articlesEnabled()} contacts={contacts.length > 0} lawyer={support} />
+        <main id="main" className="flex-1">{children}</main>
+        <Footer />
+      </div>
     </SupportProvider>
   );
 }

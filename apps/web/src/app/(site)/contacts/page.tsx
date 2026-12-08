@@ -22,7 +22,7 @@ export default async function ContactsPage() {
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-8 px-4 py-14 sm:px-6">
       <header className="flex flex-col gap-3">
-        <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Контакты</h1>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Контакты</h1>
         <p className="text-lg text-text-2">Вопросы о сервисе, документах и оплате. С юридическим вопросом — к юристу: кнопка «Помощь» внизу экрана.</p>
       </header>
       <div className="flex flex-col gap-3">

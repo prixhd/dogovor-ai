@@ -7,6 +7,7 @@ import { Guilloche } from "@/components/landing/Guilloche";
 import { Topic } from "@/components/landing/Topic";
 import { Faq } from "@/components/landing/Faq";
 import { FeatureCard, FeatureGrid } from "@/components/ui/FeatureCard";
+import { CrossDecor } from "@/components/ui/CrossDecor";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import { Skeleton } from "@/components/ui/Card";
 import { fetchCatalog } from "@/lib/catalog";
@@ -38,14 +39,14 @@ export default async function Home() {
         {/* The one decorative element: a faint guilloché, as on official papers. */}
         <Guilloche className="pointer-events-none absolute right-2 top-6 -z-10 hidden w-[440px] text-accent opacity-[0.14] lg:block dark:opacity-[0.11]" />
         <div className="flex max-w-3xl flex-col gap-5">
-          <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
+          <h1 className="animate-rise font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
             Конструктор юридических документов
           </h1>
-          <p className="max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
+          <p className="animate-rise text-lg leading-relaxed text-text-2 [animation-delay:80ms] max-w-2xl sm:text-xl">
             Объясните ИИ, какую задачу хотите решить. ИИ поможет выбрать шаблон и составит необходимый вам документ.
           </p>
         </div>
-        <div className="-mt-5 max-w-[940px]"><HeroAsk count={templates.length} /></div>
+        <div className="-mt-5 max-w-[940px] animate-rise [animation-delay:160ms]"><HeroAsk count={templates.length} /></div>
         <EntryStrip />
       </section>
 
@@ -106,15 +107,19 @@ export default async function Home() {
 
       <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
         <Faq items={faq} />
-        <div data-testid="final-cta" className="relative isolate mt-20 flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
-          {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
-          <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
-          <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
-          <Sparkles className="size-8" />
-          <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
-          <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-surface px-8 font-medium text-text transition-colors hover:bg-surface-2">
-            Выбрать документ
-          </Link>
+        <div className="relative mt-20">
+          <CrossDecor at="top-start" />
+          <CrossDecor at="bottom-end" />
+          <div data-testid="final-cta" className="relative isolate flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
+            {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
+            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
+            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
+            <Sparkles className="size-8" />
+            <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
+            <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-surface px-8 font-medium text-text transition-colors hover:bg-surface-2">
+              Выбрать документ
+            </Link>
+          </div>
         </div>
       </Topic>
     </>

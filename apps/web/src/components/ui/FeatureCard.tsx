@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { PointerEvent, ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { CrossDecor } from "./CrossDecor";
 
 /*
  * A feature card after Hirael Feature 08 (MIT, Mohammad Shehadeh; owner,
@@ -28,27 +29,6 @@ type CardProps = {
   className?: string;
   "data-testid"?: string;
 };
-
-/** Corner crosshair, drawn half outside the card edge. */
-function CrossDecor({ at }: { at: "top-start" | "bottom-end" }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1"
-      strokeLinecap="round"
-      className={cn(
-        "pointer-events-none absolute z-10 size-3.5 text-text-2",
-        at === "top-start" ? "start-0 top-0 -translate-x-1/2 -translate-y-1/2" : "bottom-0 end-0 translate-x-1/2 translate-y-1/2",
-      )}
-    >
-      <path d="M5 12h14" />
-      <path d="M12 5v14" />
-    </svg>
-  );
-}
 
 function follow(e: PointerEvent<HTMLElement>) {
   const r = e.currentTarget.getBoundingClientRect();

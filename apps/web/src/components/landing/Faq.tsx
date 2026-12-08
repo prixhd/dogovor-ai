@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import { plural } from "@/lib/heroSheet";
+import { CrossDecor } from "@/components/ui/CrossDecor";
 
 type Props = {
   items: readonly (readonly [string, string])[];
@@ -16,25 +17,29 @@ type Props = {
 export function Faq({ items, title = "Что спрашивают чаще всего", text = "Не нашли ответа? Спросите ИИ-помощника: он отвечает со ссылками на статьи закона.", level = 3 }: Props) {
   const Heading = level === 2 ? "h2" : "h3";
   return (
-    <div data-testid="faq" className="grid overflow-hidden rounded-3xl border border-line bg-surface shadow-soft md:grid-cols-[2fr_3fr]">
-      <div className="flex flex-col gap-4 border-b border-line px-6 pb-8 pt-10 md:border-b-0 md:border-e md:px-10 md:py-14">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-text">{items.length} {plural(items.length, "частый вопрос", "частых вопроса", "частых вопросов")}</span>
-        <Heading className="text-balance font-display text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{title}</Heading>
-        <p className="max-w-sm text-text-2">{text}</p>
-        <Link href="/ai" className="mt-2 inline-flex items-center gap-2 self-start font-semibold text-accent-text underline-offset-4 hover:underline">
-          Спросить ИИ
-          <ArrowRight className="size-4" />
-        </Link>
-      </div>
-      <div className="flex flex-col justify-center px-6 py-2 md:px-10">
-        <Accordion name="faq">
-          {items.map(([q, a]) => (
-            <AccordionItem key={q}>
-              <AccordionTrigger>{q}</AccordionTrigger>
-              <AccordionContent>{a}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+    <div className="relative">
+      <CrossDecor at="top-start" />
+      <CrossDecor at="bottom-end" />
+      <div data-testid="faq" className="grid overflow-hidden rounded-3xl border border-line bg-surface shadow-soft md:grid-cols-[2fr_3fr]">
+        <div className="flex flex-col gap-4 border-b border-line px-6 pb-8 pt-10 md:border-b-0 md:border-e md:px-10 md:py-14">
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-text">{items.length} {plural(items.length, "частый вопрос", "частых вопроса", "частых вопросов")}</span>
+          <Heading className="text-balance font-display text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{title}</Heading>
+          <p className="max-w-sm text-text-2">{text}</p>
+          <Link href="/ai" className="mt-2 inline-flex items-center gap-2 self-start font-semibold text-accent-text underline-offset-4 hover:underline">
+            Спросить ИИ
+            <ArrowRight className="size-4" />
+          </Link>
+        </div>
+        <div className="flex flex-col justify-center px-6 py-2 md:px-10">
+          <Accordion name="faq">
+            {items.map(([q, a]) => (
+              <AccordionItem key={q}>
+                <AccordionTrigger>{q}</AccordionTrigger>
+                <AccordionContent>{a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
       </div>
     </div>
   );

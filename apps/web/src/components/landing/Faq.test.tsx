@@ -22,4 +22,9 @@ describe("Faq", () => {
     expect(screen.getByText("4 частых вопроса")).toBeInTheDocument();
     expect(screen.getByText("Коротко.")).toBeInTheDocument();
   });
+
+  it("carries the survey crosses of the feature cards at two corners", () => {
+    const { container } = render(<Faq items={four} />);
+    expect(container.querySelectorAll("[data-slot=cross]")).toHaveLength(2);
+  });
 });
