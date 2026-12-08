@@ -219,3 +219,46 @@ func SanitizeUserText(s string, maxRunes int) string {
 	}
 	return strings.TrimSpace(s)
 }
+
+// LocalIDs finds company and bank identifiers in the original text: «inn»,
+// «ogrn», «bik» and «account» (a settlement account, 40…; correspondent
+// accounts 301… are left out). The server fills these fields itself, so the
+// model only ever sees their MaskPII placeholders (audit 09.12). Each kind
+// lists distinct values in order of appearance.
+func LocalIDs(s string) map[string][]string {
+	out := map[string][]string{}
+	add := func(kind, v string) {
+		for _, x := range out[kind] {
+			if x == v {
+				return
+			}
+		}
+		out[kind] = append(out[kind], v)
+	}
+	each := func(re *regexp.Regexp, grp int, f func(d string)) {
+		for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
+			from, to := m[2*grp], m[2*grp+1]
+			if from > 0 && isDigit(s[from-1]) || to < len(s) && isDigit(s[to]) {
+				continue
+			}
+			f(s[from:to])
+		}
+	}
+	each(account20Re, 0, func(d string) {
+		if strings.HasPrefix(d, "40") {
+			add("account", d)
+		}
+	})
+	each(bikRe, 1, func(d string) { add("bik", d) })
+	each(ogrnCardRe, 0, func(d string) {
+		if validOGRN(d) {
+			add("ogrn", d)
+		}
+	})
+	each(innRe, 0, func(d string) {
+		if validINN(d) {
+			add("inn", d)
+		}
+	})
+	return out
+}

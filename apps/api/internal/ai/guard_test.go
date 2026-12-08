@@ -1,6 +1,9 @@
 package ai
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMaskPIIForms(t *testing.T) {
 	cases := []struct{ name, in, want string }{
@@ -74,5 +77,24 @@ func TestHasMaskKnowsEveryPlaceholder(t *testing.T) {
 	}
 	if HasMask("обычный текст") {
 		t.Error("false positive")
+	}
+}
+
+func TestLocalIDs(t *testing.T) {
+	text := "ООО «Ромашка», ИНН 7707083893, ОГРН 1027700132195, р/с 40702810938000012345, к/с 30101810400000000225, БИК 044525225. ИНН 7707083893 повторно."
+	got := LocalIDs(text)
+	want := map[string][]string{
+		"inn":     {"7707083893"},
+		"ogrn":    {"1027700132195"},
+		"bik":     {"044525225"},
+		"account": {"40702810938000012345"},
+	}
+	for k, v := range want {
+		if strings.Join(got[k], ",") != strings.Join(v, ",") {
+			t.Errorf("%s: got %v, want %v", k, got[k], v)
+		}
+	}
+	if m := MaskPII(text); strings.Contains(m, "7707083893") || strings.Contains(m, "40702810938000012345") {
+		t.Errorf("identifiers reach the model: %s", m)
 	}
 }

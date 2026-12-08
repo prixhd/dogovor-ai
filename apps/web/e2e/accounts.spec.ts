@@ -13,19 +13,17 @@ test("accounts: confirm the address, reset the password, delete the account", as
   await expect(page.getByText("Нужно согласие с условиями")).toBeVisible();
   await page.getByRole("checkbox", { name: /Принимаю/ }).check();
   await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/account/);
-
-  // The cabinet reminds to confirm; the link from the email confirms.
-  await expect(page.getByText("Подтвердите почту.")).toBeVisible();
+  // Sign-up starts no session (09.12): the link from the email signs in.
+  await expect(page.getByRole("heading", { name: "Проверьте почту" })).toBeVisible();
   const verifyLink = `/verify?token=${await mailToken(email, /Подтвердите/, started)}`;
-  // Opened without signing in (or by a mail scanner), the link confirms nothing.
+  // Merely opened (e.g. by a mail scanner), the link confirms nothing: it waits for a click.
   const stranger = await newReadyPage(browser);
   await stranger.goto(verifyLink);
-  await expect(stranger.getByRole("link", { name: "Войти и подтвердить" })).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Подтвердить и войти" })).toBeVisible();
   await stranger.context().close();
   await page.goto(verifyLink);
   await expect(page).toHaveURL(/\/verify$/); // the token left the address bar
-  await page.getByRole("button", { name: "Подтвердить почту" }).click();
+  await page.getByRole("button", { name: "Подтвердить и войти" }).click();
   await expect(page.getByRole("heading", { name: "Почта подтверждена" })).toBeVisible();
   await page.getByRole("link", { name: "В кабинет" }).click();
   await expect(page).toHaveURL(/\/account$/);

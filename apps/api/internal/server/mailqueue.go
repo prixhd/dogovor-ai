@@ -175,6 +175,8 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 			return mail.Message{}, false, nil
 		}
 		m, err = s.verificationMail(ctx, u)
+	case store.MailAccountExists:
+		m = s.accountExistsMail(u)
 	case store.MailReset:
 		if !s.selfResetAllowed(ctx, u) {
 			return mail.Message{}, false, nil

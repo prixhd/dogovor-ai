@@ -1,4 +1,4 @@
-import { expect, signUp, test, type Page } from "./fixtures";
+import { expect, finishSignUp, signUp, test, type Page } from "./fixtures";
 
 // QA negatives that need a real browser: native <dialog> and Escape, real
 // paste into a length-limited field, maxLength, double clicks against a real
@@ -35,6 +35,7 @@ test("sign-up: password 7 and 129 characters refused under the field, 8 Cyrillic
   await page.getByRole("button", { name: "Скрыть пароль" }).click();
   await expect(password).toHaveAttribute("type", "password");
   await signUp(page, email, "ж".repeat(8));
+  await finishSignUp(page, email);
   await expect(page).toHaveURL(/\/account/);
 });
 
@@ -42,6 +43,7 @@ test("login: wrong password, then a double click on «Войти» sends one req
   const email = `e2e-qa-login-${Date.now()}@example.test`;
   await page.goto("/register");
   await signUp(page, email, "надёжный-пароль");
+  await finishSignUp(page, email);
   await expect(page).toHaveURL(/\/account/);
 
   const guest = await (await browser.newContext()).newPage();
@@ -62,7 +64,9 @@ test("login: wrong password, then a double click on «Войти» sends one req
 
 test("party card modal: Escape closes, pasted INN keeps all digits, 500-character limit, one request on a double click", async ({ page }) => {
   await page.goto("/register");
-  await signUp(page, `e2e-qa-card-${Date.now()}@example.test`, "надёжный-пароль");
+  const cardEmail = `e2e-qa-card-${Date.now()}@example.test`;
+  await signUp(page, cardEmail, "надёжный-пароль");
+  await finishSignUp(page, cardEmail);
   await expect(page).toHaveURL(/\/account/);
   await page.goto("/account/cards");
   const dialog = page.getByRole("dialog", { name: "Новая карточка" });
@@ -134,7 +138,9 @@ test("state duty: «1e6» is not a claim price, «250 000» with no-break spaces
 
 test("person card: a foreign passport is refused as an RF passport, saved as a foreign document", async ({ page }) => {
   await page.goto("/register");
-  await signUp(page, `e2e-qa-foreign-${Date.now()}@example.test`, "надёжный-пароль");
+  const foreignEmail = `e2e-qa-foreign-${Date.now()}@example.test`;
+  await signUp(page, foreignEmail, "надёжный-пароль");
+  await finishSignUp(page, foreignEmail);
   await expect(page).toHaveURL(/\/account/);
   await page.goto("/account/cards");
   await page.getByRole("button", { name: "Новая карточка" }).click();

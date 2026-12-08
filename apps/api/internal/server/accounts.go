@@ -134,8 +134,18 @@ func (s *Server) verificationMail(ctx context.Context, u store.User) (mail.Messa
 		return mail.Message{}, err
 	}
 	return mail.Message{To: u.Email, Subject: "Подтвердите почту на договор.ai", Text: "Здравствуйте!\n\n" +
-		"Чтобы подтвердить адрес и скачивать документы, войдите в аккаунт и откройте ссылку:\n" + s.link("/verify", tok) + "\n\n" +
+		"Чтобы подтвердить адрес и войти в аккаунт, откройте ссылку:\n" + s.link("/verify", tok) + "\n\n" +
 		"Ссылка действует 24 часа. Если вы не регистрировались на договор.ai, просто удалите это письмо.\n"}, nil
+}
+
+// accountExistsMail answers a sign-up with a taken address, to its owner.
+func (s *Server) accountExistsMail(u store.User) mail.Message {
+	base := strings.TrimRight(s.Cfg.AppURL, "/")
+	return mail.Message{To: u.Email, Subject: "Вы уже зарегистрированы на договор.ai", Text: "Здравствуйте!\n\n" +
+		"Кто-то (возможно, вы) пытался зарегистрироваться на договор.ai с этим адресом. Аккаунт с ним уже есть, новый не создан.\n\n" +
+		"Войти: " + base + "/login\n" +
+		"Забыли пароль: " + base + "/forgot\n\n" +
+		"Если это были не вы, ничего делать не нужно: без доступа к этой почте в аккаунт не войти.\n"}
 }
 
 // sendVerification issues a confirmation link and emails it now.
@@ -202,15 +212,26 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	if !s.limit(w, r, "token-ip:"+httpx.ClientIP(r, s.Cfg.ProxyHops), 30, 15*time.Minute) {
 		return
 	}
-	u, err := s.Store.VerifyEmail(r.Context(), req.Token, sessionFrom(r).User.ID)
+	// The link proves the address, so it also signs in (sign-up starts no
+	// session since 09.12). The token is single-use, hashed and lives 24 h,
+	// like a reset link; staff still need 2FA for the admin pages.
+	u, err := s.Store.VerifyEmail(r.Context(), req.Token, uuid.Nil)
 	if errors.Is(err, store.ErrNotFound) {
-		httpx.Error(w, http.StatusBadRequest, "bad_token", "Ссылка устарела, уже использована или пришла для другого аккаунта. Войдите в аккаунт, на который пришло письмо")
+		httpx.Error(w, http.StatusBadRequest, "bad_token", "Ссылка устарела или уже использована. Войдите с паролем или запросите письмо ещё раз")
 		return
 	} else if err != nil {
 		s.fail(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"user": toPublic(u)})
+	if u.BlockedAt != nil {
+		httpx.Error(w, http.StatusForbidden, "blocked", blockedMsg)
+		return
+	}
+	if sess := sessionFrom(r); sess != nil && sess.User.ID == u.ID {
+		httpx.JSON(w, http.StatusOK, map[string]any{"user": toPublic(u)})
+		return
+	}
+	s.startSession(w, r, u)
 }
 
 type forgotReq struct {

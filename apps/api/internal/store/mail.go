@@ -13,6 +13,7 @@ import (
 const (
 	MailVerify         = "verify"
 	MailReset          = "reset"
+	MailAccountExists  = "account_exists" // sign-up with a taken address, to its owner
 	MailYandexLinked   = "yandex_linked"
 	MailYandexTakeover = "yandex_takeover"
 	MailLawyerReply    = "lawyer_reply"

@@ -22,8 +22,20 @@ func TestRegisterLoginLogout(t *testing.T) {
 	if me.User == nil || me.User.Email != email {
 		t.Fatalf("me after register: %+v", me)
 	}
-	if r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": "надёжный-пароль", "consent": true}); r.Code != 409 {
-		t.Fatalf("duplicate: %d", r.Code)
+	// A taken address gets the same answer as a new one and no session; its
+	// owner gets an email instead (audit 09.12: sign-up must not reveal who
+	// is registered).
+	other := newClient(t, ts)
+	fresh := other.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": "надёжный-пароль", "consent": true})
+	dup := other.do("POST", "/auth/register", map[string]any{"email": email, "password": "надёжный-пароль", "consent": true})
+	if dup.Code != fresh.Code || dup.Body != fresh.Body || dup.Code != 202 {
+		t.Fatalf("taken vs new address: %d %s / %d %s", dup.Code, dup.Body, fresh.Code, fresh.Body)
+	}
+	if sc := dup.Header.Get("Set-Cookie") + fresh.Header.Get("Set-Cookie"); strings.Contains(sc, "sid=") {
+		t.Fatalf("sign-up started a session: %s", sc)
+	}
+	if m := c.mailWith(email, "уже зарегистрированы"); m.To != email {
+		t.Fatalf("owner of the taken address got no notice: %+v", m)
 	}
 	if r := c.do("POST", "/auth/logout", nil); r.Code != 204 {
 		t.Fatalf("logout: %d", r.Code)

@@ -143,6 +143,20 @@ describe("AuthForm: register", () => {
     await waitFor(() => expect(screen.queryByText("Слишком короткий")).not.toBeInTheDocument());
   });
 
+  it("sign-up asks to check the email and starts no session (09.12)", async () => {
+    mockFetch(json(202, { status: "check_email" }));
+    render(<AuthForm mode="register" />);
+    const u = user();
+    await u.type(email(), " a@b.ru ");
+    await u.type(password(), "долгий-пароль");
+    await u.click(screen.getByRole("checkbox"));
+    await u.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+    expect(await screen.findByRole("heading", { name: "Проверьте почту" })).toBeInTheDocument();
+    expect(screen.getByText("a@b.ru")).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
   it("sends name, consent and the password as is", async () => {
     const fetch = mockFetch(json(200, {}));
     render(<AuthForm mode="register" />);

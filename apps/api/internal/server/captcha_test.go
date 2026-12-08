@@ -70,7 +70,7 @@ func TestCaptchaGuardsRegistration(t *testing.T) {
 			t.Fatalf("token %q: %d %s", token, r.Code, r.Body)
 		}
 	}
-	if r := c.do("POST", "/auth/register", body("good")); r.Code != 200 {
+	if r := c.do("POST", "/auth/register", body("good")); r.Code != 202 {
 		t.Fatalf("good token: %d %s", r.Code, r.Body)
 	}
 	f.mu.Lock()
@@ -136,7 +136,7 @@ func TestCaptchaFailuresDoNotSpendLimits(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "bad"})
 	}
-	if r := c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "good"}); r.Code != 200 {
+	if r := c.do("POST", "/auth/register", map[string]any{"email": uniqueEmail(), "password": testPassword, "name": "Тест", "consent": true, "captchaToken": "good"}); r.Code != 202 {
 		t.Fatalf("sign-up after failed captchas: %d %s", r.Code, r.Body)
 	}
 }

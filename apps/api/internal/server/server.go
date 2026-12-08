@@ -111,6 +111,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/auth/logout", s.logout)
 		r.Post("/auth/password/forgot", s.forgotPassword)
 		r.Post("/auth/password/reset", s.resetPassword)
+		r.Post("/auth/verify", s.verifyEmail)
 		r.Get("/auth/yandex/start", s.yandexStart)
 		r.Get("/auth/yandex/callback", s.yandexCallback)
 		r.Group(func(r chi.Router) {
@@ -134,7 +135,6 @@ func (s *Server) Router() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireUser)
-			r.Post("/auth/verify", s.verifyEmail)
 			r.Post("/auth/verify/resend", s.resendVerification)
 			r.Post("/auth/logout-all", s.logoutEverywhere)
 			r.Delete("/auth/account", s.deleteAccount)

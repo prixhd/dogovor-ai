@@ -143,8 +143,12 @@ func (c *client) registerUnverified() string {
 	c.t.Helper()
 	email := uniqueEmail()
 	r := c.do("POST", "/auth/register", map[string]any{"email": email, "password": testPassword, "name": "Тест", "consent": true})
-	if r.Code != 200 {
+	if r.Code != http.StatusAccepted {
 		c.t.Fatalf("register: %d %s", r.Code, r.Body)
+	}
+	// Sign-up starts no session (09.12): sign in with the password.
+	if r := c.do("POST", "/auth/login", map[string]any{"email": email, "password": testPassword}); r.Code != 200 {
+		c.t.Fatalf("login after register: %d %s", r.Code, r.Body)
 	}
 	return email
 }
@@ -164,6 +168,20 @@ func (c *client) mailTo(to string) mail.Message {
 		time.Sleep(20 * time.Millisecond)
 	}
 	c.t.Fatalf("no email to %s", to)
+	return mail.Message{}
+}
+
+// mailWith waits for an email to an address whose subject contains part.
+func (c *client) mailWith(to, part string) mail.Message {
+	c.t.Helper()
+	v, _ := mailers.Load(c.base)
+	for i := 0; i < 250; i++ {
+		if m, ok := v.(*mail.Memory).Last(to); ok && strings.Contains(m.Subject, part) {
+			return m
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.t.Fatalf("no email %q to %s", part, to)
 	return mail.Message{}
 }
 

@@ -88,24 +88,43 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "validation", "message": "Проверьте поля формы", "fields": fieldErrs})
 		return
 	}
+	// Same limit for a new and a taken address: it bounds the emails one
+	// address can receive and says nothing about whether it is registered.
+	if !s.limit(w, r, "register-email:"+emailKey(c.Email), 3, time.Hour) {
+		return
+	}
 	hash, err := auth.HashPassword(c.Password)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	// The answer is the same for a new and a taken address and starts no
+	// session, so sign-up cannot tell whether someone is our client (audit
+	// 09.12). The owner of a taken address gets «you already have an account»
+	// (or a fresh confirmation link if it was never confirmed); a new person
+	// signs in through the link in the confirmation email, or with the
+	// password. The email goes in the background: a slow SMTP must not stall
+	// sign-up, nor make the two answers differ in time.
 	u, err := s.Store.CreateUser(r.Context(), c.Email, c.Name, hash)
-	if errors.Is(err, store.ErrEmailTaken) {
-		httpx.JSON(w, http.StatusConflict, map[string]any{"error": "email_taken", "message": "Этот адрес уже зарегистрирован", "fields": map[string]string{"email": "Этот адрес уже зарегистрирован. Войдите"}})
-		return
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrEmailTaken):
+		old, lerr := s.Store.UserByEmail(r.Context(), c.Email)
+		if lerr != nil {
+			s.fail(w, lerr)
+			return
+		}
+		kind := store.MailAccountExists
+		if old.EmailVerifiedAt == nil && old.PasswordHash != nil {
+			kind = store.MailVerify
+		}
+		s.enqueueMail(r.Context(), kind, &old.ID)
+	case err != nil:
 		s.fail(w, err)
 		return
+	default:
+		s.enqueueMail(r.Context(), store.MailVerify, &u.ID)
 	}
-	// The account works right away; downloads wait for the confirmation. The
-	// email goes in the background: a slow SMTP must not stall sign-up.
-	s.enqueueMail(r.Context(), store.MailVerify, &u.ID)
-	s.startSession(w, r, u)
+	httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "check_email"})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
