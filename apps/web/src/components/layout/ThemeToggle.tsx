@@ -28,7 +28,7 @@ export function ThemeToggle() {
     }
   };
   return (
-    <button onClick={toggle} className="grid size-10 place-items-center rounded-full text-text-2 transition-colors hover:bg-surface-2 hover:text-text" aria-label={dark ? "Светлая тема" : "Тёмная тема"}>
+    <button onClick={toggle} className="grid size-11 place-items-center rounded-full text-text-2 transition-colors hover:bg-surface-2 hover:text-text" aria-label={dark ? "Светлая тема" : "Тёмная тема"}>
       {dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
     </button>
   );

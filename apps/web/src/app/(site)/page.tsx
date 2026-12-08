@@ -57,7 +57,7 @@ export default async function Home() {
             ? templates.slice(0, 6).map((t) => <TemplateCard key={t.slug} t={t} />)
             : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[220px] rounded-2xl" />)}
         </div>
-        <Link href="/catalog" className="mt-8 inline-flex items-center gap-2 font-semibold text-accent-text underline-offset-4 hover:underline">
+        <Link href="/catalog" className="mt-8 inline-flex min-h-11 items-center gap-2 font-semibold text-accent-text underline-offset-4 hover:underline">
           Весь каталог<ArrowRight className="size-4" aria-hidden />
         </Link>
       </Topic>

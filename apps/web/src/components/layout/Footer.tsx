@@ -50,11 +50,11 @@ export function Footer() {
           </table>
         </section>
 
-        <nav aria-labelledby="footer-docs" className="flex flex-col gap-3">
+        <nav aria-labelledby="footer-docs" className="flex flex-col gap-1 sm:gap-3">
           <h2 id="footer-docs" className="text-sm font-semibold">Документы сайта</h2>
-          <Link href="/legal/terms" className="text-sm text-text-2 transition-colors hover:text-text">Пользовательское соглашение</Link>
-          <Link href="/legal/privacy" className="text-sm text-text-2 transition-colors hover:text-text">Политика обработки персональных данных</Link>
-          {contacts.length > 0 && <Link href="/contacts" className="text-sm text-text-2 transition-colors hover:text-text">Контакты</Link>}
+          <Link href="/legal/terms" className="flex min-h-11 items-center text-sm text-text-2 transition-colors hover:text-text sm:min-h-0">Пользовательское соглашение</Link>
+          <Link href="/legal/privacy" className="flex min-h-11 items-center text-sm text-text-2 transition-colors hover:text-text sm:min-h-0">Политика обработки персональных данных</Link>
+          {contacts.length > 0 && <Link href="/contacts" className="flex min-h-11 items-center text-sm text-text-2 transition-colors hover:text-text sm:min-h-0">Контакты</Link>}
         </nav>
       </div>
       <div className="border-t border-line">

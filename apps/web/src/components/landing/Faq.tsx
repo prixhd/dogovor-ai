@@ -25,7 +25,7 @@ export function Faq({ items, title = "Что спрашивают чаще вс�
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-text">{items.length} {plural(items.length, "частый вопрос", "частых вопроса", "частых вопросов")}</span>
           <Heading className="text-balance font-display text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{title}</Heading>
           <p className="max-w-sm text-text-2">{text}</p>
-          <Link href="/ai" className="mt-2 inline-flex items-center gap-2 self-start font-semibold text-accent-text underline-offset-4 hover:underline">
+          <Link href="/ai" className="mt-2 inline-flex min-h-11 items-center gap-2 self-start font-semibold text-accent-text underline-offset-4 hover:underline">
             Спросить ИИ
             <ArrowRight className="size-4" />
           </Link>

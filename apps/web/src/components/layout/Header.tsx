@@ -52,7 +52,7 @@ export function Header({ articles = false, contacts = false, lawyer = false }: {
             <Link href="/login" className="hidden px-3 text-ui font-medium text-text-2 hover:text-text sm:block">Войти</Link>
           ))}
           <div ref={box} onBlur={onBlur}>
-            <button ref={toggle} type="button" className="grid size-10 place-items-center rounded-full hover:bg-surface-2" onClick={() => setOpen(!open)} aria-label="Меню" aria-expanded={open} aria-controls={open ? menuId : undefined}>
+            <button ref={toggle} type="button" className="grid size-11 place-items-center rounded-full hover:bg-surface-2" onClick={() => setOpen(!open)} aria-label="Меню" aria-expanded={open} aria-controls={open ? menuId : undefined}>
               {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
             </button>
             {open && (
