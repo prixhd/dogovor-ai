@@ -1,5 +1,10 @@
 name: ci
 on: [push, pull_request]
+
+# Least privilege: no job writes to the repository, PRs or the security tab.
+permissions:
+  contents: read
+
 jobs:
   api:
     runs-on: ubuntu-latest
@@ -10,8 +15,9 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U dogovor" --health-interval 2s --health-retries 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
       - name: gofmt
         run: cd apps/api && test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -19,15 +25,16 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://dogovor:dogovor@localhost:5432/dogovor_test?sslmode=disable
           TEMPLATES_DIR: ${{ github.workspace }}/templates
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with: { working-directory: apps/api, version: v2.14.0 }
       - name: govulncheck (known vulnerabilities in reachable code)
         run: cd apps/api && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - run: cd apps/web && npm ci && npm run lint && npx tsc --noEmit && npm test
       - name: npm audit (high and critical)
@@ -43,17 +50,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: apps/api/go.mod, cache-dependency-path: apps/api/go.sum }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - run: cd apps/web && npm ci && npx playwright install --with-deps chromium
       # The compose file names ../.env for the full-stack profile only; an
       # empty one keeps compose from refusing to start.
       - run: touch .env && make e2e-build
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-traces
           path: |
@@ -63,8 +71,8 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
       - name: deploy script helpers
         run: infra/tests/envval_test.sh
       - name: secrets in git history (gitleaks)
@@ -73,7 +81,7 @@ jobs:
           detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner
       # The vulnerability database is cached: downloading it on every run is
       # often rate-limited on shared runners.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/trivy
           key: trivy-db-${{ github.run_id }}

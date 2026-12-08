@@ -12,6 +12,11 @@ on:
     types: [completed]
     branches: [main]
 
+# The job uses only repository secrets and SSH, and has no checkout step; it
+# needs no GitHub token rights beyond reading.
+permissions:
+  contents: read
+
 concurrency: { group: deploy, cancel-in-progress: false }
 
 jobs:
