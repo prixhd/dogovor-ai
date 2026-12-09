@@ -24,6 +24,10 @@ type openAICompat struct {
 	auth   func(ctx context.Context) (string, error) // returns Authorization header
 	client *http.Client
 	extra  map[string]string
+	// includeUsage asks for token counts in the stream (stream_options):
+	// vLLM-style servers send them only on request, and spending limits
+	// are counted from them.
+	includeUsage bool
 }
 
 func (o *openAICompat) Name() string { return o.name }
@@ -40,7 +44,11 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 	if maxTok == 0 {
 		maxTok = 800
 	}
-	body, _ := json.Marshal(map[string]any{"model": o.model, "messages": msgs, "stream": true, "max_tokens": maxTok, "temperature": 0.2})
+	payload := map[string]any{"model": o.model, "messages": msgs, "stream": true, "max_tokens": maxTok, "temperature": 0.2}
+	if o.includeUsage {
+		payload["stream_options"] = map[string]any{"include_usage": true}
+	}
+	body, _ := json.Marshal(payload)
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, o.url, bytes.NewReader(body))
 	if err != nil {
 		return Usage{}, err
@@ -113,6 +121,21 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 		return usage, ErrTruncated
 	}
 	return usage, nil
+}
+
+// NewCloudRu builds the Cloud.ru Foundation Models provider (OpenAI-compatible
+// API with an API key; GigaChat and other models, servers in Russia).
+// CloudRuURL is the base URL ending in /v1.
+func NewCloudRu(cfg config.Config) LLMProvider {
+	key := cfg.CloudRuKey
+	return &openAICompat{
+		name:         "cloudru",
+		url:          strings.TrimRight(cfg.CloudRuURL, "/") + "/chat/completions",
+		model:        cfg.CloudRuModel,
+		auth:         func(context.Context) (string, error) { return "Bearer " + key, nil },
+		client:       &http.Client{Timeout: 90 * time.Second},
+		includeUsage: true,
+	}
 }
 
 // NewOpenRouter builds the OpenRouter provider (OpenAI-compatible API).
