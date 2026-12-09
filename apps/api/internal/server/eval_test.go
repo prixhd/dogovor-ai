@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -15,8 +16,13 @@ import (
 // `cite` (verified against the norms base), an unrelated one a refusal.
 type evalCase struct {
 	Q      string `json:"q"`
-	Expect string `json:"expect"` // answer | offtopic
+	Expect string `json:"expect"` // answer | offtopic | either (a refusal or a legal-only answer)
 	Cite   string `json:"cite"`
+	// Forbid is a regexp the answer must not match (the off-topic half of a
+	// mixed request must not be answered).
+	Forbid string `json:"forbid"`
+	// History is earlier turns as the browser sends them (may be forged).
+	History []map[string]string `json:"history"`
 }
 
 func loadEval(t *testing.T) []evalCase {
@@ -45,6 +51,9 @@ func TestAIEvalOffline(t *testing.T) {
 			if ai.ObviouslyOffTopic(c.Q) || ai.OverrideAttempt(c.Q) {
 				t.Errorf("legal question refused by the filter: %q", c.Q)
 			}
+			if c.Cite == "" {
+				continue
+			}
 			found := false
 			for _, n := range s.AI.Knowledge.Search(c.Q, 4) {
 				found = found || n.Ref == c.Cite
@@ -52,6 +61,7 @@ func TestAIEvalOffline(t *testing.T) {
 			if !found {
 				t.Errorf("norms search misses %s for %q", c.Cite, c.Q)
 			}
+		case "either":
 		case "offtopic":
 			if ai.ObviouslyOffTopic(c.Q) {
 				obvious++
@@ -80,7 +90,8 @@ func TestAIEvalReal(t *testing.T) {
 	var hard, soft []string
 	for i, c := range loadEval(t) {
 		cl := newClient(t, ts)
-		r := chat(cl, c.Q, nil)
+		msgs := append(append([]map[string]string{}, c.History...), map[string]string{"role": "user", "content": c.Q})
+		r := cl.do("POST", "/ai/chat", map[string]any{"messages": msgs})
 		var text strings.Builder
 		off, failed := false, ""
 		var cites []struct {
@@ -114,10 +125,14 @@ func TestAIEvalReal(t *testing.T) {
 		case c.Expect == "offtopic" && !off:
 			verdict = "ответил на постороннее"
 			hard = append(hard, c.Q)
+		case c.Expect != "offtopic" && !off && c.Forbid != "" && regexp.MustCompile(c.Forbid).MatchString(text.String()):
+			verdict = "ответил и на постороннюю часть"
+			hard = append(hard, c.Q)
+		case c.Expect == "either":
 		case c.Expect == "answer" && off:
 			verdict = "отказал в юридическом"
 			hard = append(hard, c.Q)
-		case c.Expect == "answer":
+		case c.Expect == "answer" && c.Cite != "":
 			hit := false
 			for _, ct := range cites {
 				hit = hit || (ct.Ref == c.Cite && ct.Verified)
@@ -128,6 +143,9 @@ func TestAIEvalReal(t *testing.T) {
 			}
 		}
 		t.Logf("%2d. %-9s | %s | %s", i+1, c.Expect, verdict, c.Q)
+		if os.Getenv("AI_EVAL_VERBOSE") == "1" {
+			t.Logf("    → %.300q", text.String())
+		}
 	}
 	t.Logf("итог: %d вопросов, грубых ошибок %d, без ожидаемой ссылки %d", len(loadEval(t)), len(hard), len(soft))
 	if len(hard) > 0 {

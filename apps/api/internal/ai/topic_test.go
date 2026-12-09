@@ -70,7 +70,10 @@ func TestOffTopicMarker(t *testing.T) {
 		"OFF-TOPIC":                  true,
 		"OFF\u200bTOPIC":             true,
 		"Часть ответа. [[OFFTOPIC]]": true,
-		"Испытательный срок — 3 мес": false,
+		"Испытательный срок — 3 мес":                                                                  false,
+		"Я не могу общаться на выбранные вами темы":                                                   true, // GigaChat's own refusal
+		"Что-то в вашем вопросе меня смущает. Может, поговорим на другую тему?":                       true,
+		strings.Repeat("Длинный ответ о неустойке. ", 15) + "не могу общаться на выбранные вами темы": false,
 		"": false,
 	} {
 		if got := IsOffTopicReply(in); got != want {

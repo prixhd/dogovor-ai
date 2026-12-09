@@ -94,7 +94,7 @@ admin-mfa-reset:
 
 ## ai-eval: typical questions against the real AI model from .env (spends tokens; not in CI)
 ai-eval: test-db
-	set -o pipefail; cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run TestAIEvalReal -count=1 -v -timeout 15m | grep -E "eval_test|--- |^(ok|FAIL)"
+	set -o pipefail; cd apps/api && AI_EVAL=1 TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test ./internal/server -run "$(or $(EVAL_RUN),TestAIEvalReal(Docs)?$$)" -count=1 -v -timeout 15m | grep -E "eval_(docs_)?test|--- |^(ok|FAIL)"
 
 PROD_LOCAL = ENV_FILE=prod-local.env docker compose --env-file infra/prod-local.env -f infra/docker-compose.prod.yml -p dogovor-prodlocal
 
