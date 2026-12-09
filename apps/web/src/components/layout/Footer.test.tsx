@@ -17,6 +17,22 @@ describe("Footer", () => {
     expect(screen.queryByRole("button", { name: /Копировать/ })).toBeNull();
   });
 
+  it("shows the big wordmark only to sighted users, and collects nothing", () => {
+    const { container } = render(<Footer />);
+    const mark = container.querySelector("[data-slot=footer-wordmark]");
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    // No newsletter form or inputs: the footer must not collect personal data.
+    expect(container.querySelector("form, input")).toBeNull();
+  });
+
+  it("keeps the site documents and the requisites table", () => {
+    render(<Footer />);
+    expect(screen.getByRole("link", { name: "Пользовательское соглашение" })).toHaveAttribute("href", "/legal/terms");
+    expect(screen.getByRole("link", { name: "Политика обработки персональных данных" })).toHaveAttribute("href", "/legal/privacy");
+    expect(screen.getByRole("region", { name: "Юридическая информация" })).toBeInTheDocument();
+  });
+
   it("has no contacts block until contacts are set", () => {
     vi.stubEnv("CONTACT_PHONE", "");
     vi.stubEnv("CONTACT_TELEGRAM", "");
