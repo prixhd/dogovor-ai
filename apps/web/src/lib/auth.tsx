@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { Role } from "./roles";
-import { announceSignOut, onSignOut } from "@/lib/drafts";
+import { announceSignOut, onSignOut, pruneDrafts } from "@/lib/drafts";
 
 // Remembers that this browser had a session, to notice when it has expired.
 const hadSessionKey = "had-session";
@@ -51,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // Drafts older than DRAFT_TTL_MS leave this computer on any page load.
+  useEffect(() => pruneDrafts(), []);
   // Signed out in another tab: this tab follows.
   useEffect(() => onSignOut(() => setUser(null)), []);
   return <AuthCtx.Provider value={{ user, loading, refresh, logout }}>{children}</AuthCtx.Provider>;

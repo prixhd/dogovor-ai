@@ -4,21 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
-import { draftKey, onSignOut } from "@/lib/drafts";
+import { draftKey, loadDraft, onSignOut, saveDraft } from "@/lib/drafts";
 
 export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string };
 
-type Draft = { data: Data; edits: Edits; docId?: string; title?: string };
-
-
-function loadDraft(slug: string): Draft | null {
-  try {
-    const raw = localStorage.getItem(draftKey(slug));
-    return raw ? (JSON.parse(raw) as Draft) : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Holds questionnaire data + accepted edits, autosaves the draft in the
@@ -60,8 +49,8 @@ export function useDocument(t: Template, docId: string | null) {
       } else {
         const d = loadDraft(t.slug);
         if (d) {
-          setData(withDefaults(t, d.data));
-          setEdits(d.edits ?? {});
+          setData(withDefaults(t, d.data as Data));
+          setEdits((d.edits as Edits) ?? {});
           if (d.docId) setSavedId(d.docId);
           if (d.title) setTitle(d.title);
         }
@@ -81,11 +70,7 @@ export function useDocument(t: Template, docId: string | null) {
   // page right after typing (e.g. to sign in) must not lose the last edits.
   useEffect(() => {
     if (!ready || signedOut.current) return;
-    try {
-      localStorage.setItem(draftKey(t.slug), JSON.stringify({ data, edits, docId: savedId ?? undefined, title }));
-    } catch {
-      /* quota or blocked */
-    }
+    saveDraft(t.slug, { data, edits, docId: savedId ?? undefined, title });
   }, [data, edits, savedId, title, ready, t.slug]);
 
   // Live preview (debounced, latest response wins). A request the next
