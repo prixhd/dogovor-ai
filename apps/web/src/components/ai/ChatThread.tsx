@@ -7,6 +7,7 @@ import type { ChatMessage, Citation, DutyCard, Suggestion } from "@/lib/ai";
 import { groupDigits } from "@/lib/duty";
 import { handoffText, saveHandoff } from "@/lib/aiHandoff";
 import { cn } from "@/lib/cn";
+import { AnswerFeedback } from "./AnswerFeedback";
 import { nextShown } from "@/lib/typewriter";
 
 export type ThreadItem = ChatMessage & { citations?: Citation[]; pending?: boolean; suggest?: Suggestion; duty?: DutyCard };
@@ -167,6 +168,9 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
         )}
         {m.suggest && !typing && (
           <div className={cn(live && "animate-fade")}><SuggestCard s={m.suggest} items={items.slice(0, i + 1)} /></div>
+        )}
+        {!typing && !m.pending && total > 0 && (
+          <div className={cn(live && "animate-fade")}><AnswerFeedback citations={(m.citations ?? []).filter((c) => c.verified).map((c) => c.ref)} /></div>
         )}
       </div>
     </div>

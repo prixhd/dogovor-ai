@@ -393,7 +393,7 @@ func (s *Server) RunCleanup(ctx context.Context) {
 		if r, err := s.Store.Cleanup(ctx); err != nil {
 			s.Log.Error("cleanup", "err", err)
 		} else if r.Sessions+r.Tokens+r.Counters > 0 {
-			s.Log.Info("cleanup", "sessions", r.Sessions, "tokens", r.Tokens, "counters", r.Counters, "drafts", r.Drafts)
+			s.Log.Info("cleanup", "sessions", r.Sessions, "tokens", r.Tokens, "counters", r.Counters, "drafts", r.Drafts, "feedback", r.Feedback)
 		}
 		select {
 		case <-ctx.Done():

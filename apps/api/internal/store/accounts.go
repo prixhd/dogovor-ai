@@ -142,14 +142,14 @@ func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 }
 
 // CleanupResult counts what Cleanup removed.
-type CleanupResult struct{ Sessions, Tokens, Counters, Buckets, Mail, Drafts int64 }
+type CleanupResult struct{ Sessions, Tokens, Counters, Buckets, Mail, Drafts, Feedback int64 }
 
 // DraftTTL: an autosaved draft nobody changed for this long is deleted
 // (owner, 09.12): it holds personal data the person never came back to.
 const DraftTTL = "30 days"
 
 // Cleanup removes expired sessions, spent or expired email tokens, quota
-// counters older than 90 days and abandoned drafts.
+// counters older than 90 days, abandoned drafts and year-old AI ratings.
 func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 	var r CleanupResult
 	tag, err := s.DB.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`)
@@ -188,6 +188,11 @@ func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return r, err
 	}
 	r.Drafts = tag.RowsAffected()
+	tag, err = s.DB.Exec(ctx, `DELETE FROM ai_feedback WHERE created_at < now() - $1::interval`, FeedbackTTL)
+	if err != nil {
+		return r, err
+	}
+	r.Feedback = tag.RowsAffected()
 	return r, nil
 }
 

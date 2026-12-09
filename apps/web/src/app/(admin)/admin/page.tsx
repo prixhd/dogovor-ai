@@ -14,6 +14,16 @@ type Stats = {
   totals: { users: number; documents: number; parties: number; aiToday: number };
   days: { day: string; registrations: number; documents: number; aiRequests: number }[];
   aiMonth?: AIMonth;
+  aiFeedback?: AIFeedback;
+};
+type AIFeedback = { up: number; down: number; reasons: Record<string, number>; norms: { ref: string; down: number }[] };
+
+const reasonLabels: Record<string, string> = {
+  wrong: "Ошибка по существу",
+  no_norms: "Нет ссылок на закон",
+  refused: "Зря отказал",
+  unclear: "Непонятно",
+  other: "Другое",
 };
 type Metric = "registrations" | "documents" | "aiRequests";
 
@@ -81,6 +91,7 @@ function Overview() {
             : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[86px] rounded-2xl" />)}
         </div>
         {st?.aiMonth && <AIMonthCard m={st.aiMonth} />}
+        {st?.aiFeedback && <AIFeedbackCard f={st.aiFeedback} days={days} />}
         <section aria-labelledby="chart-title" className="rounded-2xl border border-line p-5">
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <h2 id="chart-title" className="font-semibold">Активность по дням</h2>
@@ -142,6 +153,50 @@ function AIMonthCard({ m }: { m: AIMonth }) {
             <div className={cn("h-full rounded-full", used >= 90 ? "bg-danger" : "bg-ai")} style={{ width: `${used}%` }} />
           </div>
           <p className="mt-1 text-sm text-text-2">Использовано {used}% лимита{used >= 100 ? ": ИИ на паузе до следующего месяца" : ""}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Ratings of AI chat answers for the period: what to improve first. */
+function AIFeedbackCard({ f, days }: { f: AIFeedback; days: number }) {
+  const reasons = Object.entries(f.reasons).sort((a, b) => b[1] - a[1]);
+  return (
+    <section aria-labelledby="ai-feedback-title" data-testid="admin-ai-feedback" className="rounded-2xl border border-line p-5">
+      <h2 id="ai-feedback-title" className="font-semibold">Оценки ответов ИИ за {days} дн.</h2>
+      {f.up + f.down === 0 ? (
+        <p className="mt-3 text-sm text-text-2">Оценок пока нет.</p>
+      ) : (
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <dl className="flex gap-6">
+            <div>
+              <dt className="text-sm text-text-2">Полезно</dt>
+              <dd className="font-medium tabular-nums">{f.up}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-text-2">Бесполезно</dt>
+              <dd className="font-medium tabular-nums">{f.down}</dd>
+            </div>
+          </dl>
+          <div>
+            <p className="text-sm text-text-2">Почему бесполезно</p>
+            <ul className="mt-1 text-sm">
+              {reasons.length === 0 && <li className="text-text-2">Причины не указаны</li>}
+              {reasons.map(([id, n]) => (
+                <li key={id} className="tabular-nums">{reasonLabels[id] ?? id}: {n}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="text-sm text-text-2">Нормы в плохих ответах</p>
+            <ul className="mt-1 text-sm">
+              {f.norms.length === 0 && <li className="text-text-2">Нет</li>}
+              {f.norms.map((n) => (
+                <li key={n.ref} className="tabular-nums">{n.ref}: {n.down}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       )}
     </section>
