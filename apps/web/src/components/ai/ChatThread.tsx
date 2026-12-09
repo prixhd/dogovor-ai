@@ -57,6 +57,7 @@ function SuggestCard({ s, items }: { s: Suggestion; items: ThreadItem[] }) {
           <p className="font-semibold leading-snug">{s.title}</p>
           <p className="mt-0.5 line-clamp-2 text-sm text-text-2">{s.description}</p>
           {s.minutes > 0 && <p className="mt-1 inline-flex items-center gap-1 text-xs text-text-2"><Clock className="size-3.5" />~{s.minutes} мин в конструкторе</p>}
+          {story && <p className="mt-2 text-sm text-text">В конструкторе ИИ заполнит анкету по вашим сообщениям: суммы, сроки, условия. Паспорта и адреса — вручную.</p>}
         </div>
       </div>
       <Link

@@ -10,6 +10,8 @@ test("AI suggests a document and fills its questionnaire from the story", async 
   const card = page.getByTestId("ai-suggest");
   await expect(card).toContainText("Досудебная претензия о взыскании долга", { timeout: 20_000 });
   await expect(page.getByText("[[DOC")).toHaveCount(0); // the marker is never shown
+  // The card says the story will be offered for the questionnaire.
+  await expect(card).toContainText("ИИ заполнит анкету по вашим сообщениям");
 
   await card.getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/c\/pretenziya\?from=ai$/, { timeout: 20_000 });
