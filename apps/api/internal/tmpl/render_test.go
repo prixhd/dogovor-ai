@@ -188,8 +188,8 @@ func TestSiteTemplates(t *testing.T) {
 			t.Errorf("template %s is missing", slug)
 			continue
 		}
-		if tp.Category != "sites" || tp.Status != "draft" {
-			t.Errorf("%s: category %q status %q, want sites/draft", slug, tp.Category, tp.Status)
+		if tp.Category != "sites" || tp.Status != "reviewed" {
+			t.Errorf("%s: category %q status %q, want sites/reviewed", slug, tp.Category, tp.Status)
 		}
 		if len(tp.Roles) != 1 || tp.Roles[0].ID != "owner" {
 			t.Errorf("%s: want the single role owner, got %+v", slug, tp.Roles)

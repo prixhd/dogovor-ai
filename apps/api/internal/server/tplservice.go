@@ -54,8 +54,8 @@ func (ts *TemplateService) Seed(ctx context.Context, dir string) (int, error) {
 		if err != nil {
 			return n, fmt.Errorf("%s: %w", filepath.Base(p), err)
 		}
-		// Seeding never marks a template «проверено»: only a lawyer does, in the admin.
-		created, err := ts.st.SeedTemplate(ctx, t.Slug, string(raw), false)
+		// The YAML status is the owner's decision (09.12); the admin can still change it.
+		created, err := ts.st.SeedTemplate(ctx, t.Slug, string(raw), t.Status == "reviewed")
 		if err != nil {
 			return n, err
 		}

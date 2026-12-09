@@ -4,7 +4,8 @@ order: 1
 title: Трудовой договор
 category: labor
 description: Бессрочный или срочный договор с работником. Испытательный срок, режим работы, оплата и отпуск по ТК РФ.
-status: draft
+status: reviewed
+reviewed_at: "2026-12-09"
 minutes: 7
 keywords: [работа, работник, найм, сотрудник, трудоустройство, тк]
 roles:

@@ -4,7 +4,8 @@ order: 2
 title: Договор оказания услуг
 category: services
 description: "Договор ГПХ с исполнителем: предмет, сроки, цена, порядок приёмки и оплаты по главе 39 ГК РФ."
-status: draft
+status: reviewed
+reviewed_at: "2026-12-09"
 minutes: 6
 keywords: [услуги, гпх, исполнитель, заказчик, подрядчик, фриланс, самозанятый]
 roles:
