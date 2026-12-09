@@ -12,7 +12,8 @@ test("AI section: question, drafting a document, DOCX, history", async ({ page }
   await page.getByLabel("Вопрос ИИ-помощнику").fill(question);
   await page.getByRole("button", { name: "Отправить" }).click();
   await expect(page.getByTestId("ai-suggest")).toContainText("Договор найма квартиры", { timeout: 20_000 });
-  await expect(page.getByText("ст. 606 ГК РФ").first()).toBeVisible();
+  // Renting out a flat to live in is residential lease (наём), not general lease.
+  await expect(page.getByText("ст. 671 ГК РФ").first()).toBeVisible();
   // The dialog is saved: «Новый диалог» appears and the URL points at it.
   await expect(page.getByRole("button", { name: "Новый диалог" })).toBeVisible();
   await expect(page).toHaveURL(/\/ai\?c=[0-9a-f-]{36}$/);
