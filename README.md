@@ -155,6 +155,7 @@ make admin EMAIL=you@example.ru
 
 - **GigaChat**: `LLM_PROVIDER=gigachat`, `GIGACHAT_AUTH_KEY` (Authorization key из кабинета developers.sber.ru), `GIGACHAT_SCOPE` (`GIGACHAT_API_PERS` для бесплатного тарифа физлица). Нужен корневой сертификат НУЦ Минцифры: скачайте его с gosuslugi.ru/crt в папку `certs/` (она не попадает в git) и укажите путь в `GIGACHAT_CA_FILE`. Адрес API по умолчанию `https://gigachat.devices.sberbank.ru` (переопределяется `GIGACHAT_URL`), модель — `GIGACHAT_MODEL`. На бесплатном ключе — только выдуманные данные.
 - **OpenRouter**: `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`.
+- **Cloud.ru (GigaChat для бизнеса)**: `LLM_PROVIDER=cloudru`, `CLOUDRU_API_KEY` (ключ из консоли cloud.ru), `CLOUDRU_MODEL` (точное имя из списка `GET /v1/models`, например `ai-sage/GigaChat3-10B-A1.8B`); адрес по умолчанию `https://foundation-models.api.cloud.ru/v1` (`CLOUDRU_URL`). С 30.11.2026 Сбер не подключает новых юрлиц к GigaChat API напрямую — бизнес-доступ теперь через cloud.ru.
 - **Яндекс ID**: `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET`, Callback URI `http://localhost:3000/api/auth/yandex/callback`.
 - **Почта**: при `make dev` письма (подтверждение адреса, сброс пароля) попадают в локальный Mailpit — откройте http://localhost:8025, реально они никуда не уходят. На сервере нужен SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS`; без `SMTP_HOST` API на https не запустится.
 
@@ -163,7 +164,7 @@ make admin EMAIL=you@example.ru
 ```
 apps/api      Go: chi, pgx, goose (миграции встроены в бинарь)
   internal/tmpl      формат шаблонов, валидатор, рендер, DOCX/PDF
-  internal/ai        LLMProvider (stub, GigaChat, OpenRouter), база норм, маскирование ПДн
+  internal/ai        LLMProvider (stub, GigaChat, OpenRouter, Cloud.ru), база норм, маскирование ПДн
   internal/server    HTTP: сессии, CSRF, документы, карточки, ИИ, квоты
   internal/store     запросы к Postgres (всегда с проверкой владельца)
 apps/web      Next.js 15 (App Router) + TypeScript + Tailwind 4

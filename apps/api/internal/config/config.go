@@ -49,6 +49,9 @@ type Config struct {
 	GigaChatURL        string
 	OpenRouterKey      string
 	OpenRouterModel    string
+	CloudRuKey         string
+	CloudRuModel       string
+	CloudRuURL         string
 	YandexClientID     string
 	YandexClientSecret string
 	// MFAKey encrypts staff TOTP secrets: 32 bytes, base64.
@@ -114,6 +117,9 @@ func Load() Config {
 		GigaChatURL:               env("GIGACHAT_URL", "https://gigachat.devices.sberbank.ru"),
 		OpenRouterKey:             os.Getenv("OPENROUTER_API_KEY"),
 		OpenRouterModel:           os.Getenv("OPENROUTER_MODEL"),
+		CloudRuKey:                os.Getenv("CLOUDRU_API_KEY"),
+		CloudRuModel:              os.Getenv("CLOUDRU_MODEL"),
+		CloudRuURL:                env("CLOUDRU_URL", "https://foundation-models.api.cloud.ru/v1"),
 		YandexClientID:            os.Getenv("YANDEX_CLIENT_ID"),
 		YandexClientSecret:        os.Getenv("YANDEX_CLIENT_SECRET"),
 		MFAKey:                    os.Getenv("MFA_KEY"),

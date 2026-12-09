@@ -81,6 +81,11 @@ func NewProvider(cfg config.Config) (LLMProvider, error) {
 			return nil, fmt.Errorf("LLM_PROVIDER=openrouter requires OPENROUTER_API_KEY and OPENROUTER_MODEL")
 		}
 		return NewOpenRouter(cfg), nil
+	case "cloudru":
+		if cfg.CloudRuKey == "" || cfg.CloudRuModel == "" {
+			return nil, fmt.Errorf("LLM_PROVIDER=cloudru requires CLOUDRU_API_KEY and CLOUDRU_MODEL")
+		}
+		return NewCloudRu(cfg), nil
 	}
-	return nil, fmt.Errorf("unknown LLM_PROVIDER %q (stub | gigachat | openrouter)", cfg.LLMProvider)
+	return nil, fmt.Errorf("unknown LLM_PROVIDER %q (stub | gigachat | openrouter | cloudru)", cfg.LLMProvider)
 }
