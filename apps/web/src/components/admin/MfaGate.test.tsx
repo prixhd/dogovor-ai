@@ -12,6 +12,11 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
+// The QR library fails to load (stale or blocked chunk, 09.12): the page must survive.
+vi.mock("qrcode", () => {
+  throw new TypeError("Cannot read properties of undefined (reading 'split')");
+});
+
 import { MfaGate, RESEND_AFTER } from "./MfaGate";
 
 const gate = () => render(<MfaGate enrolled={false} email="staff@example.ru" onDone={() => {}} onStale={() => {}} />);
@@ -55,5 +60,19 @@ describe("MfaGate enrolment link", () => {
     act(() => vi.advanceTimersByTime(RESEND_AFTER * 1000));
     await click("Отправить ещё раз");
     expect(screen.getByRole("alert")).toHaveTextContent("Слишком много запросов");
+  });
+});
+
+describe("MfaGate enrolment QR", () => {
+  beforeEach(() => api.mockReset());
+
+  it("keeps the setup step when the QR library fails, with the key to type in", async () => {
+    window.history.replaceState(null, "", "/admin?token=t");
+    api.mockResolvedValue({ secret: "JBSWY3DPEHPK3PXP", url: "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP" });
+    gate();
+    await click("Подключить");
+    expect(await screen.findByText(/QR-код не загрузился/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Отсканируйте QR-код" })).toBeInTheDocument();
+    expect(screen.getByTestId("mfa-secret")).toHaveTextContent("JBSWY3DPEHPK3PXP");
   });
 });

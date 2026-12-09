@@ -109,6 +109,7 @@ function Verify({ onDone, onStale }: { onDone: () => void; onStale: () => void }
 function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; onStale: () => void }) {
   const [setup, setSetup] = useState<MfaSetup | null>(null);
   const [qr, setQr] = useState("");
+  const [qrFailed, setQrFailed] = useState(false);
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
@@ -138,9 +139,17 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     let live = true;
     // Loaded only here, when a staff member sets up 2FA: every admin page
     // carried ~12 kB of it before (review 08.12).
-    import("qrcode")
+    // Started from a resolved promise, so a loader that throws at once (a
+    // stale or blocked chunk, seen 09.12) becomes a rejection here instead of
+    // an error thrown from the effect, which took down the whole admin page.
+    // Without the picture the key below still works.
+    Promise.resolve()
+      .then(() => import("qrcode"))
       .then((m) => m.default.toDataURL(setup.url, { margin: 1, width: 220 }))
-      .then((u) => live && setQr(u), () => live && setQr(""));
+      .then(
+        (u) => live && setQr(u),
+        () => live && setQrFailed(true),
+      );
     return () => {
       live = false;
     };
@@ -236,8 +245,15 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
       </div>
       {/* QR codes must sit on white to be scannable, in both themes */}
       <div className="grid place-items-center rounded-2xl bg-white p-3">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
-        {qr ? <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} /> : <div className="size-[220px]" />}
+        {qr ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise
+          <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} />
+        ) : qrFailed ? (
+          // Dark text on the white QR box in both themes (theme text tokens turn light in dark mode).
+          <p role="status" className="max-w-[220px] py-6 text-center text-sm text-neutral-700">QR-код не загрузился. Добавьте аккаунт в приложении вручную по ключу ниже.</p>
+        ) : (
+          <div className="size-[220px]" />
+        )}
       </div>
       <div className="text-sm text-text-2">
         Не сканируется? Введите ключ вручную:
