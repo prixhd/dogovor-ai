@@ -9,6 +9,7 @@ import (
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/httpx"
 	"github.com/dogovor-ai/api/internal/store"
+	"github.com/dogovor-ai/api/internal/tmpl"
 )
 
 // aiDraft drafts a whole document from a description (signed-in users): the
@@ -48,24 +49,34 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 <norms>
 ` + ai.Format(norms) + `</norms>`
 
-	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
-	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{
-		Task: ai.TaskDraft, System: sys, MaxTokens: 3500,
-		Messages: []ai.Message{{Role: "user", Content: ai.DraftPrompt + " " + desc}},
-	})
-	s.logAI(ai.TaskDraft, start, usage, q, err)
-	if err != nil {
-		refund()
-		aiFailed(w, err)
-		return
+	// A rare answer not in the format is asked once more: one question is
+	// taken for the document, however many calls it needed.
+	var raw, title string
+	var blocks []tmpl.Block
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		start := time.Now()
+		var usage ai.Usage
+		raw, usage, err = ai.Complete(ctx, s.AI.Provider, ai.Request{
+			Task: ai.TaskDraft, System: sys, MaxTokens: 3500,
+			Messages: []ai.Message{{Role: "user", Content: ai.DraftPrompt + " " + desc}},
+		})
+		s.logAI(ai.TaskDraft, start, usage, q, err)
+		if err != nil {
+			refund()
+			aiFailed(w, err)
+			return
+		}
+		if ai.IsOffTopicReply(raw) {
+			offTopic(w)
+			return
+		}
+		if title, blocks, err = ai.ParseDraft(raw); err == nil {
+			break
+		}
 	}
-	if ai.IsOffTopicReply(raw) {
-		offTopic(w)
-		return
-	}
-	title, blocks, err := ai.ParseDraft(raw)
 	if err != nil {
 		refund()
 		httpx.Error(w, http.StatusBadGateway, "ai_bad_output", "ИИ вернул ответ в неверном формате. Попробуйте описать документ иначе")
