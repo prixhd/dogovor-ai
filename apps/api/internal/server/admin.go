@@ -133,8 +133,13 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	fb, err := s.Store.AIFeedbackStats(r.Context(), time.Now().AddDate(0, 0, -days))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiMonth": map[string]any{
+	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiFeedback": fb, "aiMonth": map[string]any{
 		"requests": month.Requests, "tokens": month.Tokens(), "costRub": float64(month.CostKopecks) / 100,
 		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "priceRubPer1K": s.Cfg.AIPriceRubPer1K, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
 	}})
