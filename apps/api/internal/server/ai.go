@@ -366,6 +366,19 @@ func cutOverrideTurns(msgs []ai.Message) []ai.Message {
 	return append(out, msgs[last])
 }
 
+var (
+	blockIDRef = regexp.MustCompile(`\s*\[[a-z0-9][a-z0-9-]*\]`)
+	formMark   = regexp.MustCompile(`\s*\((?:помечен\p{L}*\s*)?«?\(?задаётся в анкете\)?»?\)`)
+)
+
+// plainSummary drops the prompt's technical marks a model may copy into its
+// explanation: block ids in brackets and «(задаётся в анкете)».
+func plainSummary(s string) string {
+	s = formMark.ReplaceAllString(s, "")
+	s = blockIDRef.ReplaceAllString(s, "")
+	return strings.TrimSpace(s)
+}
+
 func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var req chatReq
 	if err := httpx.Decode(w, r, &req); err != nil || len(req.Messages) == 0 {
@@ -683,7 +696,7 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
   {"op": "delete", "id": "<id пункта>", "reason": "..."}
 ]}
 id пункта — значение в квадратных скобках в начале строки <document> (например, [pay-1]), а не номер пункта. Текст пункта пиши без номера: номера проставятся сами. Не больше 5 операций.
-Пункты с пометкой «(задаётся в анкете)» не меняй и не удаляй: их включают поля анкеты. Если просьба касается такого условия, напиши в summary, какое поле анкеты поменять.
+Пункты с пометкой «(задаётся в анкете)» не меняй и не удаляй: их включают поля анкеты. Если просьба касается такого условия, напиши в summary простыми словами, какое поле анкеты поменять, по его названию, без id в скобках и без пометок.
 
 <norms>
 ` + ai.Format(norms) + `</norms>
@@ -720,8 +733,13 @@ id пункта — значение в квадратных скобках в �
 	if len(res.Ops) == 0 { // nothing applicable survived validation
 		refund()
 		msg := "ИИ не смог предложить правки к этому документу. Попробуйте сформулировать просьбу иначе"
-		if note != "" {
+		switch {
+		case note != "":
 			msg = note
+		case strings.TrimSpace(res.Summary) != "":
+			// The model's own reason, e.g. which questionnaire field to change
+			// (the prompt asks for it); masked like any model text shown back.
+			msg = ai.MaskPII(plainSummary(res.Summary))
 		}
 		httpx.Error(w, http.StatusUnprocessableEntity, "no_edits", msg)
 		return
