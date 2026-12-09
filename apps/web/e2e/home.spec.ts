@@ -78,13 +78,13 @@ test("home: a question from the first screen is answered in the AI section", { t
   await (await openMenu(page)).getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ИИ-помощник");
   await page.waitForTimeout(1000);
   expect(chatRequests).toBe(1);
 
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ИИ-помощник");
 });
 
 test("home: the live sheet fits a phone screen even with long values", async ({ page }) => {

@@ -28,7 +28,7 @@ export function MfaGate({ enrolled, email, onDone, onStale, overlay }: Props) {
       role={overlay ? "dialog" : undefined}
       aria-modal={overlay || undefined}
       aria-label={overlay ? "Подтверждение входа" : undefined}
-      className={overlay ? "fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/45 px-4 py-10" : "grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10"}
+      className={overlay ? "fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink-block/45 px-4 py-10" : "grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10"}
     >
       <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-soft sm:p-8">
         <div className="mb-6 flex items-center justify-between">
@@ -209,6 +209,7 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
         <h1 className="font-display text-2xl font-bold">Отсканируйте QR-код</h1>
         <p className="mt-2 text-text-2">Откройте приложение-аутентификатор, добавьте аккаунт по QR-коду и введите код, который оно покажет.</p>
       </div>
+      {/* QR codes must sit on white to be scannable, in both themes */}
       <div className="grid place-items-center rounded-2xl bg-white p-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
         {qr ? <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} /> : <div className="size-[220px]" />}

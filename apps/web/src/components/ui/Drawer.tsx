@@ -25,7 +25,7 @@ export function Drawer({ open, onClose, label, children, className }: DrawerProp
       onClick={(e) => e.target === ref.current && ref.current.close()}
       aria-label={label}
       className={cn(
-        "m-0 h-dvh max-h-none w-[290px] max-w-[85vw] overflow-y-auto overscroll-contain bg-bg p-0 text-text backdrop:bg-black/30 open:animate-rise",
+        "m-0 h-dvh max-h-none w-[290px] max-w-[85vw] overflow-y-auto overscroll-contain bg-bg p-0 text-text backdrop:bg-ink-block/30 open:animate-rise",
         className,
       )}
     >

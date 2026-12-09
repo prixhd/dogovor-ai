@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ClipboardList, IdCard, ListChecks, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
+import { ArrowRight, ClipboardList, IdCard, Lock, ShieldCheck, Sparkles, Download, EyeOff, Scale, ServerCog } from "lucide-react";
 import { EntryStrip, HeroAsk } from "@/components/landing/EntryCards";
 import { LiveSheet } from "@/components/landing/LiveSheet";
 import { Guilloche } from "@/components/landing/Guilloche";
 import { Topic } from "@/components/landing/Topic";
 import { Faq } from "@/components/landing/Faq";
+import { AiBlock } from "@/components/landing/AiBlock";
 import { FeatureCard, FeatureGrid } from "@/components/ui/FeatureCard";
 import { CrossDecor } from "@/components/ui/CrossDecor";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
@@ -75,24 +76,17 @@ export default async function Home() {
         </FeatureGrid>
           <LiveSheet />
         </div>
-        <FeatureGrid className="mt-8 md:grid-cols-3">
-          {[
-            { icon: <ListChecks />, title: "Конструктор", text: "Классическая анкета без ИИ: работает всегда и для всех." },
-            { icon: <IdCard />, title: "По карточке", text: "Реквизиты сторон из профиля в один клик." },
-            { icon: <Sparkles />, title: "С ИИ", text: "Подбор документа по вашему описанию и правки в пользу нужной стороны." },
-          ].map(({ icon, title, text }) => (
-            <FeatureCard key={title} icon={icon} title={title}>{text}</FeatureCard>
-          ))}
-        </FeatureGrid>
       </Topic>
+
+      <AiBlock />
 
       <Topic id="security" title="Безопасность" kicker="Ваши данные остаются вашими">
         <FeatureGrid className="sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { icon: <Lock />, title: "Шифрованные пароли", text: "Пароли хранятся только как хеш argon2id, сессии в защищённых cookie." },
-            { icon: <EyeOff />, title: "Минимум данных в ИИ", text: "Паспортные данные и лишние персональные сведения не уходят в модель." },
-            { icon: <ShieldCheck />, title: "Доступ только у вас", text: "Каждый запрос проверяет владельца документа или карточки." },
-            { icon: <ServerCog />, title: "Лимиты и защита", text: "Ограничение частоты входа и ИИ-запросов, защита от подмены запросов." },
+            { icon: <Lock />, title: "Пароли не хранятся открыто", text: "Мы храним не сам пароль, а его защищённый отпечаток: прочитать пароль из базы нельзя." },
+            { icon: <EyeOff />, title: "Минимум данных в ИИ", text: "Паспортные данные и лишние сведения о людях в ИИ не отправляются." },
+            { icon: <ShieldCheck />, title: "Доступ только у вас", text: "Ваши документы и карточки открываются только из вашего аккаунта." },
+            { icon: <ServerCog />, title: "Защита от подбора и взлома", text: "Число попыток входа ограничено, а запросы от чужих сайтов сервис не принимает." },
           ].map(({ icon, title, text }) => (
             <FeatureCard key={title} icon={icon} title={title}>{text}</FeatureCard>
           ))}
@@ -105,9 +99,13 @@ export default async function Home() {
         </div>
       </Topic>
 
-      <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном" aurora="left">
-        <Faq items={faq} />
-        <div className="relative mt-20">
+      <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
+        <Faq items={faq} title={null} />
+      </Topic>
+
+      {/* The final call to action stands on its own, so the pinned FAQ heading does not label it. */}
+      <section aria-labelledby="final-cta-title" className="mx-auto max-w-[1240px] px-4 pb-28 sm:px-6 sm:pb-36">
+        <div className="relative">
           <CrossDecor at="top-start" />
           <CrossDecor at="bottom-end" />
           <div data-testid="final-cta" className="relative isolate flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
@@ -116,13 +114,13 @@ export default async function Home() {
             <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 hidden md:block -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
             <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 hidden md:block -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
             <Sparkles className="size-8" />
-            <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
+            <h2 id="final-cta-title" className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
             <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-surface px-8 font-medium text-text transition-colors hover:bg-surface-2">
               Выбрать документ
             </Link>
           </div>
         </div>
-      </Topic>
+      </section>
     </>
   );
 }

@@ -31,7 +31,7 @@ export function Footer() {
             </p>
             {contacts.length > 0 && (
               <section aria-labelledby="footer-contacts" className="flex flex-col gap-3">
-                <h2 id="footer-contacts" className="text-sm font-semibold">Контакты</h2>
+                <h2 id="footer-contacts" className="font-display text-sm font-bold">Контакты</h2>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
                   {contacts.map((c) => (
                     <div key={c.label} className="contents">
@@ -46,7 +46,7 @@ export function Footer() {
 
           <div className="grid grid-cols-1 gap-10 sm:grid-cols-[1.6fr_1fr] sm:gap-8">
             <section aria-labelledby="footer-legal">
-              <h2 id="footer-legal" className="text-sm font-semibold">Юридическая информация</h2>
+              <h2 id="footer-legal" className="font-display text-sm font-bold">Юридическая информация</h2>
               <table className="mt-4 w-full text-sm">
                 <tbody>
                   {legal.map((r) => (
@@ -60,7 +60,7 @@ export function Footer() {
             </section>
 
             <nav aria-labelledby="footer-docs">
-              <h2 id="footer-docs" className="text-sm font-semibold">Документы сайта</h2>
+              <h2 id="footer-docs" className="font-display text-sm font-bold">Документы сайта</h2>
               <ul className="mt-3 flex flex-col gap-1 sm:mt-4 sm:gap-3">
                 <li><Link href="/legal/terms" className={docLink}>Пользовательское соглашение</Link></li>
                 <li><Link href="/legal/privacy" className={docLink}>Политика обработки персональных данных</Link></li>

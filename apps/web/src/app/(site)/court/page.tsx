@@ -24,7 +24,7 @@ const court = [
 export default async function CourtPage() {
   if (!(await supportEnabled())) notFound();
   return (
-    <div className="mx-auto flex max-w-[1040px] flex-col gap-12 px-4 py-14 sm:px-6">
+    <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-14 sm:px-6">
       <div className="grid items-center gap-10 md:grid-cols-[1fr_auto]">
         <div className="flex flex-col gap-5">
           <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Судебные документы</h1>

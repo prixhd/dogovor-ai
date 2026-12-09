@@ -8,7 +8,7 @@ import { SitePack } from "@/components/catalog/SitePack";
 import { TemplateCard } from "@/components/catalog/TemplateCard";
 import Link from "next/link";
 import { aiDraftHref } from "@/lib/sections";
-import { categories, type TemplateSummary } from "@/lib/catalog";
+import { filterGroups, groupOf, type TemplateSummary } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { Glider } from "@/components/ui/Glider";
 
@@ -24,7 +24,7 @@ export function CatalogView({ templates }: { templates: T[] }) {
   const params = useSearchParams();
   const router = useRouter();
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [cat, setCat] = useState(params.get("cat") ?? "");
+  const [cat, setCat] = useState(() => groupOf(params.get("cat")));
   const [packOpened, setPackOpened] = useState(false); // from the plaque: focus the block
   const [view, setView] = useState<"grid" | "list">("grid");
 
@@ -57,10 +57,15 @@ export function CatalogView({ templates }: { templates: T[] }) {
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const t of templates) c[t.category] = (c[t.category] ?? 0) + 1;
+    for (const t of templates) {
+      const g = groupOf(t.category);
+      if (g) c[g] = (c[g] ?? 0) + 1;
+    }
     return c;
   }, [templates]);
-  const list = templates.filter((t) => (!cat || t.category === cat) && matches(t, q));
+  const inGroup = (t: T) => groupOf(t.category) === cat;
+  const list = templates.filter((t) => (!cat || inGroup(t)) && matches(t, q));
+  const plaque = !cat && !q.trim();
 
   return (
     <div className="mt-8 flex flex-col gap-6">
@@ -82,11 +87,11 @@ export function CatalogView({ templates }: { templates: T[] }) {
       </div>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Категории">
         <Chip active={!cat} onClick={() => setCat("")} label="Все" count={templates.length} />
-        {Object.entries(categories).filter(([k]) => counts[k]).map(([k, c]) => (
-          <Chip key={k} active={cat === k} onClick={() => setCat(cat === k ? "" : k)} label={c.label} count={counts[k]} />
+        {filterGroups.filter((g) => counts[g.key]).map((g) => (
+          <Chip key={g.key} active={cat === g.key} onClick={() => setCat(cat === g.key ? "" : g.key)} label={g.label} count={counts[g.key]} />
         ))}
       </div>
-      {cat === "sites" ? <SitePack templates={templates} focus={packOpened} /> : !cat && !q.trim() ? <SitePack templates={templates} compact onOpen={() => { setPackOpened(true); setCat("sites"); }} /> : null}
+      {cat === "sites" && <SitePack templates={templates} focus={packOpened} />}
       <p className="text-sm text-text-2" aria-live="polite">Найдено: <b className="text-text">{list.length}</b></p>
       {list.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line bg-surface px-6 py-20 text-center">
@@ -109,6 +114,8 @@ export function CatalogView({ templates }: { templates: T[] }) {
           )}
         </section>
       )}
+      {/* The plaque comes after the documents, so the list starts on the first screen (design review 09.12). */}
+      {plaque && <SitePack templates={templates} compact onOpen={() => { setPackOpened(true); setCat("sites"); }} />}
     </div>
   );
 }

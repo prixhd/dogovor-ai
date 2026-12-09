@@ -25,7 +25,7 @@ const help = [
 export default async function LawyerPage() {
   if (!(await supportEnabled())) notFound();
   return (
-    <div className="relative isolate mx-auto flex max-w-[960px] flex-col gap-10 px-4 py-14 sm:px-6">
+    <div className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-10 px-4 py-14 sm:px-6">
       <AuroraBackground className="inset-x-0 top-0 h-[560px]" />
       <header className="flex flex-col gap-4">
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Помощь юриста</h1>

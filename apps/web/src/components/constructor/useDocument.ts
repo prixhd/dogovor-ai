@@ -38,6 +38,9 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
   const [missing, setMissing] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
+  // The last preview request failed (not aborted): the sheet says so and offers a retry.
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewTry, setPreviewTry] = useState(0);
   const seq = useRef(0);
   const [autosaved, setAutosaved] = useState<AutosaveState>("idle");
   const savedIdRef = useRef<string | null>(docId);
@@ -168,9 +171,11 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
           setDoc(r.document);
           setErrors(r.errors ?? {});
           setMissing(r.missing ?? []);
+          setPreviewFailed(false);
         }
       } catch {
-        /* keep last preview */
+        // Keep the last preview; an aborted (stale) request is not a failure.
+        if (!ctl.signal.aborted && my === seq.current) setPreviewFailed(true);
       }
     }, doc ? 220 : 0);
     return () => {
@@ -178,7 +183,9 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
       ctl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, edits, ready, t.slug]);
+  }, [data, edits, ready, t.slug, previewTry]);
+
+  const retryPreview = useCallback(() => setPreviewTry((n) => n + 1), []);
 
   const setField = useCallback((id: string, v: unknown) => setData((d) => ({ ...d, [id]: v })), []);
 
@@ -203,5 +210,5 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
     }
   }, [t]);
 
-  return { data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, savedId, title, setTitle, save, reset, autosaved };
+  return { data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, previewFailed, retryPreview, savedId, title, setTitle, save, reset, autosaved };
 }

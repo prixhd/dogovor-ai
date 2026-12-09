@@ -117,6 +117,9 @@
   --color-danger: var(--danger);
   --color-danger-ink: var(--danger-ink);
   --color-ink-block: var(--ink-block);
+  /* Light text and marks on ink-block and on dim overlays: the same in both
+     themes, because ink-block is dark in both. */
+  --color-on-ink: #eceef2;
   --color-tag-coral: var(--tag-coral);
   --color-tag-coral-fg: var(--tag-coral-fg);
   --color-tag-blue: var(--tag-blue);
