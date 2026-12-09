@@ -110,7 +110,7 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
   await expect(admin.getByTestId("admin-thread")).toContainText("Можно ли без испытательного срока?");
   await admin.getByLabel("Ответ юриста").fill("Можно: испытание необязательно (ст. 70 ТК РФ).");
   await admin.getByRole("button", { name: "Ответить" }).click();
-  await expect(admin.getByText("Юрист ответил")).toBeVisible();
+  await expect(admin.getByText("Юрист ответил", { exact: true })).toBeVisible();
 
   // The user sees the answer in the account.
   await page.goto("/account/lawyer");
@@ -152,7 +152,7 @@ test("lawyer chat: the lawyer role answers in the admin area", async ({ browser,
   await expect(lawyer.getByRole("article", { name: "Предпросмотр документа" })).toContainText("ООО «Юрист»");
   await lawyer.getByLabel("Ответ юриста").fill("Испытание необязательно (ст. 70 ТК РФ).");
   await lawyer.getByRole("button", { name: "Ответить" }).click();
-  await expect(lawyer.getByText("Юрист ответил")).toBeVisible();
+  await expect(lawyer.getByText("Юрист ответил", { exact: true })).toBeVisible();
 });
 
 test("help requests: an admin filters site requests and answers a guest", async ({ browser, page }) => {
