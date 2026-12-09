@@ -157,7 +157,7 @@ export function AIDocument({ id }: { id: string }) {
               onChange={(e) => setTitle(e.target.value.slice(0, 200))}
               onBlur={commitTitle}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              className="w-full min-w-0 truncate rounded-md bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
+              className="w-full min-w-0 truncate rounded-lg bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
             />
             <Tag tone="amber" className="h-5 px-2 text-2xs">Составлено ИИ, юристом не проверено</Tag>
           </div>

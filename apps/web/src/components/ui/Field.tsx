@@ -80,7 +80,7 @@ export function Toggle({ checked, onChange, label, hint }: ToggleProps) {
         onClick={() => onChange(!checked)}
         className={cn("relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors", checked ? "bg-accent" : "bg-line")}
       >
-        <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
+        <span className={cn("absolute top-0.5 size-5 rounded-full bg-on-ink shadow-soft transition-transform", checked ? "translate-x-[18px]" : "translate-x-0.5")} />
       </button>
       <span className="flex flex-col">
         <span className="text-ui font-medium">{label}</span>
@@ -94,7 +94,7 @@ export function Checkbox({ className, ...rest }: ComponentProps<"input">) {
   return (
     <input
       type="checkbox"
-      className={cn("size-[18px] cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-text-2/50 bg-surface transition-colors checked:border-text checked:bg-text checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 fill=%22none%22><path d=%22M4 8.5l2.5 2.5L12 5.5%22 stroke=%22white%22 stroke-width=%222%22 stroke-linecap=%22round%22/></svg>')] bg-center", className)}
+      className={cn("size-[18px] cursor-pointer appearance-none rounded-md border-[1.5px] border-text-2/50 bg-surface transition-colors checked:border-text checked:bg-text checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 fill=%22none%22><path d=%22M4 8.5l2.5 2.5L12 5.5%22 stroke=%22white%22 stroke-width=%222%22 stroke-linecap=%22round%22/></svg>')] bg-center", className)}
       {...rest}
     />
   );

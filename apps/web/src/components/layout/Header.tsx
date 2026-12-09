@@ -56,7 +56,7 @@ export function Header({ articles = false, contacts = false, lawyer = false }: {
               {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
             </button>
             {open && (
-              <nav id={menuId} aria-label="Главное меню" className="absolute inset-x-4 top-full mt-2 flex flex-col rounded-2xl border border-line bg-surface p-2 shadow-lg sm:left-auto sm:right-6 sm:w-80">
+              <nav id={menuId} aria-label="Главное меню" className="absolute inset-x-4 top-full mt-2 flex flex-col rounded-2xl border border-line bg-surface p-2 shadow-lift sm:left-auto sm:right-6 sm:w-80">
                 {[...main, ...more].map((n) => (
                   <Link key={n.href} href={n.href} onClick={close} className={cn("rounded-xl px-4 py-3 text-base font-medium text-text-2 hover:bg-surface-2 hover:text-text", isActiveSection(n.href, path) && "text-accent-text")}>
                     {n.label}

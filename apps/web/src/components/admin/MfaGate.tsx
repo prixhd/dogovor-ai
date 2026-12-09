@@ -28,7 +28,7 @@ export function MfaGate({ enrolled, email, onDone, onStale, overlay }: Props) {
       role={overlay ? "dialog" : undefined}
       aria-modal={overlay || undefined}
       aria-label={overlay ? "Подтверждение входа" : undefined}
-      className={overlay ? "fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/45 px-4 py-10" : "grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10"}
+      className={overlay ? "fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-ink-block/45 px-4 py-10" : "grid min-h-dvh place-items-center bg-[color-mix(in_srgb,var(--surface-2)_70%,var(--bg))] px-4 py-10"}
     >
       <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-soft sm:p-8">
         <div className="mb-6 flex items-center justify-between">
@@ -46,6 +46,10 @@ export function MfaGate({ enrolled, email, onDone, onStale, overlay }: Props) {
 function Announce({ text }: { text: string }) {
   return <p className="sr-only" role="alert">{text}</p>;
 }
+
+/** Seconds before the enrolment email may be sent again (owner 09.12). The
+ *  server still allows at most three per hour; past that the 429 text shows. */
+export const RESEND_AFTER = 60;
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Что-то пошло не так. Попробуйте ещё раз.";
@@ -105,6 +109,7 @@ function Verify({ onDone, onStale }: { onDone: () => void; onStale: () => void }
 function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; onStale: () => void }) {
   const [setup, setSetup] = useState<MfaSetup | null>(null);
   const [qr, setQr] = useState("");
+  const [qrFailed, setQrFailed] = useState(false);
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
@@ -113,7 +118,17 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
   // open enrolment. The gate renders only after the status loaded, in the
   // browser, so reading the address here is safe.
   const [token] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("token") ?? "")));
-  const [sent, setSent] = useState(false);
+  // When the last link email went out (null: not yet), and a clock for the
+  // resend countdown that ticks only while the countdown runs.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const left = sentAt === null ? 0 : Math.max(0, RESEND_AFTER - Math.floor((now - sentAt) / 1000));
+  const counting = left > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
 
   useEffect(() => {
     if (token) window.history.replaceState(null, "", window.location.pathname);
@@ -124,9 +139,17 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     let live = true;
     // Loaded only here, when a staff member sets up 2FA: every admin page
     // carried ~12 kB of it before (review 08.12).
-    import("qrcode")
+    // Started from a resolved promise, so a loader that throws at once (a
+    // stale or blocked chunk, seen 09.12) becomes a rejection here instead of
+    // an error thrown from the effect, which took down the whole admin page.
+    // Without the picture the key below still works.
+    Promise.resolve()
+      .then(() => import("qrcode"))
       .then((m) => m.default.toDataURL(setup.url, { margin: 1, width: 220 }))
-      .then((u) => live && setQr(u), () => live && setQr(""));
+      .then(
+        (u) => live && setQr(u),
+        () => live && setQrFailed(true),
+      );
     return () => {
       live = false;
     };
@@ -151,7 +174,9 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     setError("");
     try {
       await api("/auth/mfa/link", { method: "POST" });
-      setSent(true);
+      const t = Date.now();
+      setSentAt(t);
+      setNow(t);
     } catch (err) {
       if (err instanceof ApiError && err.code === "mfa_enabled") return onStale();
       setError(errorText(err));
@@ -189,10 +214,19 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {token ? (
           <Button onClick={start} loading={busy}>Подключить</Button>
-        ) : sent ? (
-          <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
-            Письмо со ссылкой отправлено на <span className="font-medium">{email}</span>. Откройте ссылку в этом браузере: она действует 1 час.
-          </p>
+        ) : sentAt !== null ? (
+          <>
+            <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
+              Письмо со ссылкой отправлено на <span className="font-medium">{email}</span>. Откройте ссылку в этом браузере: она действует 1 час.
+              Письма нет? Проверьте папку «Спам».
+            </p>
+            {/* Not a live region: a countdown announced every second is noise. */}
+            {counting ? (
+              <p className="text-sm text-text-2">Отправить ещё раз можно через {left} с</p>
+            ) : (
+              <Button variant="secondary" onClick={sendLink} loading={busy}>Отправить ещё раз</Button>
+            )}
+          </>
         ) : (
           <>
             <p className="text-sm text-text-2">Для защиты подключение открывается только по ссылке, которая придёт на вашу почту {email}.</p>
@@ -209,9 +243,17 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
         <h1 className="font-display text-2xl font-bold">Отсканируйте QR-код</h1>
         <p className="mt-2 text-text-2">Откройте приложение-аутентификатор, добавьте аккаунт по QR-коду и введите код, который оно покажет.</p>
       </div>
+      {/* QR codes must sit on white to be scannable, in both themes */}
       <div className="grid place-items-center rounded-2xl bg-white p-3">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise */}
-        {qr ? <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} /> : <div className="size-[220px]" />}
+        {qr ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a generated data URL, nothing to optimise
+          <img src={qr} alt="QR-код для приложения-аутентификатора" width={220} height={220} />
+        ) : qrFailed ? (
+          // Dark text on the white QR box in both themes (theme text tokens turn light in dark mode).
+          <p role="status" className="max-w-[220px] py-6 text-center text-sm text-neutral-700">QR-код не загрузился. Добавьте аккаунт в приложении вручную по ключу ниже.</p>
+        ) : (
+          <div className="size-[220px]" />
+        )}
       </div>
       <div className="text-sm text-text-2">
         Не сканируется? Введите ключ вручную:

@@ -5,7 +5,7 @@
 
 type Env = Record<string, string | undefined>;
 
-export type Contact = { label: string; value: string };
+export type Contact = { kind: "email" | "phone" | "telegram"; label: string; value: string };
 
 const val = (env: Env, key: string) => (env[key] ?? "").trim();
 
@@ -27,9 +27,9 @@ export function contactsFrom(env: Env): Contact[] {
   const email = val(env, "CONTACT_EMAIL");
   const phone = val(env, "CONTACT_PHONE");
   const tg = telegramName(val(env, "CONTACT_TELEGRAM"));
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ label: "Почта", value: email });
-  if (/\d{5,}/.test(phone.replace(/[^\d+]/g, ""))) out.push({ label: "Телефон", value: phone });
-  if (tg) out.push({ label: "Telegram", value: `@${tg}` });
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) out.push({ kind: "email", label: "Почта", value: email });
+  if (/\d{5,}/.test(phone.replace(/[^\d+]/g, ""))) out.push({ kind: "phone", label: "Телефон", value: phone });
+  if (tg) out.push({ kind: "telegram", label: "Telegram", value: `@${tg}` });
   return out;
 }
 

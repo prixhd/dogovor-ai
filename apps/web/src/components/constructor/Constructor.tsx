@@ -209,10 +209,10 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
                 aria-label="Название документа"
                 value={d.title}
                 onChange={(e) => d.setTitle(e.target.value.slice(0, 200))}
-                className="w-full min-w-0 truncate rounded-md bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
+                className="w-full min-w-0 truncate rounded-lg bg-transparent font-display text-base font-bold outline-none hover:bg-surface-2 focus:bg-surface-2 sm:text-lg"
               />
               <div className="flex items-center gap-2 text-xs text-text-2">
-                <h1>{t.title}</h1>
+                <h1 className="truncate font-sans font-normal">{t.title}</h1>
                 <span className="hidden sm:inline">заполнено на {total}%</span>
               </div>
             </div>
@@ -323,6 +323,12 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-caption text-text-2" data-testid="old-version">
               Документ составлен по предыдущей редакции шаблона (версия {t.version}).
             </p>
+          )}
+          {d.previewFailed && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-danger/30 bg-surface px-4 py-3 text-caption print:hidden" data-testid="preview-failed">
+              <span className="flex-1">{d.doc ? "Лист не обновился: показана последняя версия." : "Не удалось показать лист документа."} Анкета сохраняется, попробуйте ещё раз.</span>
+              <Button size="sm" variant="secondary" onClick={d.retryPreview}>Обновить лист</Button>
+            </div>
           )}
           <div className="print-doc rounded-3xl bg-surface-2/60 p-3 sm:p-8">
             <DocSheet doc={d.doc} activeField={activeField} onFieldClick={focusField} highlight={highlight} renderExtra={renderUndo} />

@@ -94,7 +94,7 @@ function Overview() {
         {st?.aiFeedback && <AIFeedbackCard f={st.aiFeedback} days={days} />}
         <section aria-labelledby="chart-title" className="rounded-2xl border border-line p-5">
           <div className="mb-5 flex flex-wrap items-center gap-3">
-            <h2 id="chart-title" className="font-semibold">Активность по дням</h2>
+            <h2 id="chart-title" className="font-display font-bold">Активность по дням</h2>
             <span className="text-sm text-text-2">всего за период: <b className="text-text">{sum}</b></span>
             <div className="ml-auto flex gap-1.5" role="group" aria-label="Показатель">
               {metrics.map((m) => (
@@ -133,7 +133,7 @@ function AIMonthCard({ m }: { m: AIMonth }) {
   const used = ceilingUsed(m);
   return (
     <section aria-labelledby="ai-month-title" data-testid="admin-ai-month" className="rounded-2xl border border-line p-5">
-      <h2 id="ai-month-title" className="font-semibold">ИИ за этот месяц</h2>
+      <h2 id="ai-month-title" className="font-display font-bold">ИИ за этот месяц</h2>
       <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {aiMonthRows(m).map((r) => (
           <div key={r.label}>
@@ -164,7 +164,7 @@ function AIFeedbackCard({ f, days }: { f: AIFeedback; days: number }) {
   const reasons = Object.entries(f.reasons).sort((a, b) => b[1] - a[1]);
   return (
     <section aria-labelledby="ai-feedback-title" data-testid="admin-ai-feedback" className="rounded-2xl border border-line p-5">
-      <h2 id="ai-feedback-title" className="font-semibold">Оценки ответов ИИ за {days} дн.</h2>
+      <h2 id="ai-feedback-title" className="font-display font-bold">Оценки ответов ИИ за {days} дн.</h2>
       {f.up + f.down === 0 ? (
         <p className="mt-3 text-sm text-text-2">Оценок пока нет.</p>
       ) : (

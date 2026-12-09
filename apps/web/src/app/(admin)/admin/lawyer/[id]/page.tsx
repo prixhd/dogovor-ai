@@ -99,7 +99,7 @@ function RequestCard({ id }: { id: string }) {
             {msgs.map((m) => (
               <div key={m.id} className={cn("max-w-[90%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm", m.author === "staff" ? "self-end bg-accent/10" : "self-start bg-surface-2")}>
                 {m.text}
-                <span className="mt-1 block text-[11px] text-text-2">{m.author === "staff" ? (req.topic === "support" ? "Поддержка" : "Юрист") : "Пользователь"} · {when(m.createdAt)}</span>
+                <span className="mt-1 block text-2xs text-text-2">{m.author === "staff" ? (req.topic === "support" ? "Поддержка" : "Юрист") : "Пользователь"} · {when(m.createdAt)}</span>
               </div>
             ))}
           </div>

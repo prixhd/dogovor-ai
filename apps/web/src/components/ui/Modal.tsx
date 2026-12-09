@@ -24,7 +24,7 @@ export function Modal({ open, onClose, title, children, className, footer }: Mod
       onClick={(e) => e.target === ref.current && ref.current.close()}
       aria-label={title}
       className={cn(
-        "m-auto w-[min(560px,calc(100vw-32px))] rounded-3xl border border-line bg-surface p-0 text-text shadow-lift backdrop:bg-[#14151a]/40 backdrop:backdrop-blur-sm open:animate-rise",
+        "m-auto w-[min(560px,calc(100vw-32px))] rounded-3xl border border-line bg-surface p-0 text-text shadow-lift backdrop:bg-ink-block/40 backdrop:backdrop-blur-sm open:animate-rise",
         className,
       )}
     >

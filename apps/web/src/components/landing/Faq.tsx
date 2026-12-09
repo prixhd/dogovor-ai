@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import { faqJsonLd, jsonLdHtml } from "@/lib/seo";
-import { plural } from "@/lib/heroSheet";
 import { CrossDecor } from "@/components/ui/CrossDecor";
 
 type Props = {
   items: readonly (readonly [string, string])[];
-  title?: string;
+  /** null: no heading of its own, when the section title above already says it (home page). */
+  title?: string | null;
   text?: string;
   /** 3 under a section title (home page), 2 where it is the section title (tariffs). */
   level?: 2 | 3;
@@ -23,12 +23,11 @@ export function Faq({ items, title = "Что спрашивают чаще вс�
       <CrossDecor at="bottom-end" />
       <div data-testid="faq" className="grid overflow-hidden rounded-3xl border border-line bg-surface shadow-soft md:grid-cols-[2fr_3fr]">
         <div className="flex flex-col gap-4 border-b border-line px-6 pb-8 pt-10 md:border-b-0 md:border-e md:px-10 md:py-14">
-          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-text">{items.length} {plural(items.length, "частый вопрос", "частых вопроса", "частых вопросов")}</span>
-          <Heading className="text-balance font-display text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{title}</Heading>
-          <p className="max-w-sm text-text-2">{text}</p>
+          {title && <Heading className="text-balance font-display text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">{title}</Heading>}
+          <p className={title ? "max-w-sm text-text-2" : "max-w-sm text-lg leading-relaxed text-text"}>{text}</p>
           <Link href="/ai" className="mt-2 inline-flex min-h-11 items-center gap-2 self-start font-semibold text-accent-text underline-offset-4 hover:underline">
             Спросить ИИ
-            <ArrowRight className="size-4" />
+            <ArrowRight className="size-4" aria-hidden />
           </Link>
         </div>
         <div className="flex flex-col justify-center px-6 py-2 md:px-10">

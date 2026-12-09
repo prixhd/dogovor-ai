@@ -15,6 +15,24 @@ export const categories: Record<string, { label: string; tone: TagTone }> = {
   sites: { label: "Для сайтов", tone: "blue" },
 };
 
+/** Catalog filter: categories grouped, so a filter is not a chip per document
+ *  (design review 09.12). Cards keep their own category tag. */
+export const filterGroups: { key: string; label: string; categories: string[] }[] = [
+  { key: "labor", label: "Трудовые", categories: ["labor"] },
+  { key: "contracts", label: "Договоры", categories: ["services", "sale", "finance", "gift"] },
+  { key: "realty", label: "Недвижимость", categories: ["realty"] },
+  { key: "power", label: "Доверенности", categories: ["power"] },
+  { key: "claims", label: "Претензии и акты", categories: ["claims", "docs"] },
+  { key: "sites", label: "Для сайтов", categories: ["sites"] },
+];
+
+/** The filter group for ?cat=: a group key, or an old category key from a
+ *  link made before the grouping; "" for anything else. */
+export function groupOf(cat: string | null): string {
+  if (!cat) return "";
+  return filterGroups.find((g) => g.key === cat || g.categories.includes(cat))?.key ?? "";
+}
+
 export type TemplateSummary = {
   slug: string;
   title: string;

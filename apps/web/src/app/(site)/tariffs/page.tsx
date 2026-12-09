@@ -3,6 +3,7 @@ import { BadgePercent } from "lucide-react";
 import { Faq } from "@/components/landing/Faq";
 import { TariffCards } from "@/components/tariffs/TariffCards";
 import { compareRows, fetchLimits, plans } from "@/lib/tariffs";
+import { AuroraBackground } from "@/components/ui/AuroraBackground";
 
 export const metadata: Metadata = {
   title: "Тарифы",
@@ -25,47 +26,50 @@ export default async function TariffsPage() {
   const rows = compareRows(limits);
   const list = plans(limits);
   return (
-    <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-10 sm:px-6 lg:py-14">
-      <header className="flex max-w-3xl flex-col gap-4">
-        <span className="inline-flex items-center gap-2 self-start rounded-full bg-surface-2 px-3 py-1.5 text-caption font-medium"><BadgePercent className="size-4 text-accent" />Тарифы</span>
-        <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Сейчас всё бесплатно</h1>
-        <p className="text-lg text-text-2">Шаблоны и скачивание документов бесплатны без ограничений. ИИ-помощник, составление и проверка договоров тоже бесплатны, но с дневным лимитом вопросов ИИ. Платные тарифы появятся позже.</p>
-      </header>
+    <div className="relative isolate">
+      <AuroraBackground className="inset-x-0 -top-16 h-[620px]" />
+      <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-10 sm:px-6 lg:py-14">
+        <header className="flex max-w-3xl flex-col gap-4">
+          <span className="inline-flex items-center gap-2 self-start rounded-full bg-surface-2 px-3 py-1.5 text-caption font-medium"><BadgePercent className="size-4 text-accent" />Тарифы</span>
+          <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Сейчас всё бесплатно</h1>
+          <p className="text-lg text-text-2">Шаблоны и скачивание документов бесплатны без ограничений. ИИ-помощник, составление и проверка договоров тоже бесплатны, но с дневным лимитом вопросов ИИ. Платные тарифы появятся позже.</p>
+        </header>
 
-      <div className="flex flex-col gap-3">
-        <TariffCards plans={list} />
-        {!exact && <p className="text-sm text-text-2">Лимиты показаны по умолчанию: точные значения сейчас недоступны и могут отличаться.</p>}
-      </div>
-
-      <section aria-labelledby="compare-title" className="flex flex-col gap-4">
-        <h2 id="compare-title" className="font-display text-2xl font-bold">Сравнение тарифов</h2>
-        <div role="region" aria-label="Таблица сравнения тарифов" tabIndex={0} className="overflow-x-auto rounded-2xl border border-line bg-surface focus-visible:ring-4 focus-visible:ring-ai/20 focus-visible:outline-none" data-testid="tariff-compare">
-          <table className="w-full min-w-[640px] border-collapse text-left text-ui">
-            <thead>
-              <tr>
-                <th scope="col" className="h-12 border-b border-line bg-surface-2/50 px-4 text-caption font-medium text-text-2">Возможность</th>
-                {list.map((p) => <th key={p.id} scope="col" className="h-12 border-b border-line bg-surface-2/50 px-4 text-caption font-medium text-text-2">{p.name}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.label}>
-                  <th scope="row" className="border-b border-line px-4 py-3 font-medium [tr:last-child_&]:border-b-0">{r.label}</th>
-                  {r.values.map((v, i) => <td key={i} className={`border-b border-line px-4 py-3 [tr:last-child_&]:border-b-0 ${i > 0 ? "text-text-2" : ""}`}>{v}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex flex-col gap-3">
+          <TariffCards plans={list} />
+          {!exact && <p className="text-sm text-text-2">Лимиты показаны по умолчанию: точные значения сейчас недоступны и могут отличаться.</p>}
         </div>
-        <p className="text-sm text-text-2">Состав и цены платных тарифов уточняются.</p>
-      </section>
 
-      <Faq
-        items={faq}
-        level={2}
-        title="Про лимиты и тарифы"
-        text="Не нашли ответа? Спросите ИИ-помощника: вопросы о лимитах тоже можно задать ему."
-      />
+        <section aria-labelledby="compare-title" className="flex flex-col gap-4">
+          <h2 id="compare-title" className="font-display text-2xl font-bold">Сравнение тарифов</h2>
+          <div role="region" aria-label="Таблица сравнения тарифов" tabIndex={0} className="overflow-x-auto rounded-2xl border border-line bg-surface focus-visible:ring-4 focus-visible:ring-ai/20 focus-visible:outline-none" data-testid="tariff-compare">
+            <table className="w-full min-w-[640px] border-collapse text-left text-ui">
+              <thead>
+                <tr>
+                  <th scope="col" className="h-12 border-b border-line bg-surface-2/50 px-4 text-caption font-medium text-text-2">Возможность</th>
+                  {list.map((p) => <th key={p.id} scope="col" className="h-12 border-b border-line bg-surface-2/50 px-4 text-caption font-medium text-text-2">{p.name}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.label}>
+                    <th scope="row" className="border-b border-line px-4 py-3 font-medium [tr:last-child_&]:border-b-0">{r.label}</th>
+                    {r.values.map((v, i) => <td key={i} className={`border-b border-line px-4 py-3 [tr:last-child_&]:border-b-0 ${i > 0 ? "text-text-2" : ""}`}>{v}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm text-text-2">Состав и цены платных тарифов уточняются.</p>
+        </section>
+
+        <Faq
+          items={faq}
+          level={2}
+          title="Про лимиты и тарифы"
+          text="Не нашли ответа? Спросите ИИ-помощника: вопросы о лимитах тоже можно задать ему."
+        />
+      </div>
     </div>
   );
 }

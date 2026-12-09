@@ -76,7 +76,7 @@ export function LawyerThread({ requestId, pollMs = LAWYER_POLL_MS, className, on
           <div key={m.id ?? i} className={cn("max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm", m.author === "user" ? "self-end bg-accent/10" : "self-start bg-surface-2")}>
             <span className="sr-only">{m.author === "user" ? "Вы:" : `${staff}:`}</span>
             {m.text}
-            <span className="mt-1 block text-[11px] text-text-2">{m.author === "staff" ? `${staff} · ` : ""}{time(m.createdAt)}</span>
+            <span className="mt-1 block text-2xs text-text-2">{m.author === "staff" ? `${staff} · ` : ""}{time(m.createdAt)}</span>
           </div>
         ))}
         <div ref={end} />

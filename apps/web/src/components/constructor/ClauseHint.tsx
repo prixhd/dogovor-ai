@@ -95,6 +95,9 @@ export function ClauseHint({ text, label }: { text: string; label: string }) {
         <HelpCircle className="size-[15px]" aria-hidden />
       </button>
       {open && (
+        // Paper colours on purpose: the hint lives on the document sheet,
+        // which stays white in both themes (.doc-sheet), so site tokens would
+        // turn it dark on white paper in the dark theme.
         <span
           ref={tip}
           id={id}

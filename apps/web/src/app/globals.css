@@ -117,6 +117,9 @@
   --color-danger: var(--danger);
   --color-danger-ink: var(--danger-ink);
   --color-ink-block: var(--ink-block);
+  /* Light text and marks on ink-block and on dim overlays: the same in both
+     themes, because ink-block is dark in both. */
+  --color-on-ink: #eceef2;
   --color-tag-coral: var(--tag-coral);
   --color-tag-coral-fg: var(--tag-coral-fg);
   --color-tag-blue: var(--tag-blue);
@@ -229,6 +232,58 @@ body { padding-bottom: var(--cookie-notice-h, 0px); }
 }
 @keyframes topic-pin {
   to { transform: scale(0.94); opacity: 0.35; }
+}
+
+/* ---- Aurora behind a few blocks (components/ui/AuroraBackground). Stripes
+   over a band of AI blue and a little coral, blurred and drifting for a
+   minute per loop. The mask is an ellipse centred INSIDE the layer (x from
+   --aurora-x). Page tone fades out before every edge of its layer (owner
+   09.12: no side edges on the light page); ink tone keeps a wider glow
+   because the dark panel clips it.
+   tone "page": stripes in the page colour; light theme multiplies the layers
+   (stripes near white), dark theme takes the difference (stripes near black).
+   tone "ink": for the always-dark block; stripes in ink-block, difference in
+   both themes. The dark-theme rules are scoped to data-tone="page", so they
+   never compete with ink. ---- */
+.aurora {
+  --aurora-x: 66%;
+  --aurora-stripes: repeating-linear-gradient(100deg, var(--bg) 0%, var(--bg) 7%, transparent 10%, transparent 12%, var(--bg) 16%);
+  --aurora-colors: repeating-linear-gradient(100deg, var(--ai) 10%, var(--tag-violet) 15%, var(--ai-soft) 20%, var(--tag-coral) 25%, var(--ai) 30%);
+  position: absolute;
+  inset: -10px;
+  background-image: var(--aurora-stripes), var(--aurora-colors);
+  background-size: 300%, 200%;
+  background-position: 50% 50%, 50% 50%;
+  filter: blur(10px);
+  opacity: 0.55;
+  -webkit-mask-image: radial-gradient(ellipse 42% 60% at var(--aurora-x) 45%, black 0%, black 15%, transparent 70%);
+  mask-image: radial-gradient(ellipse 42% 60% at var(--aurora-x) 45%, black 0%, black 15%, transparent 70%);
+  will-change: transform;
+}
+.aurora[data-corner="left"] { --aurora-x: 34%; }
+.aurora::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--aurora-stripes), var(--aurora-colors);
+  background-size: 200%, 100%;
+  mix-blend-mode: multiply;
+  animation: aurora 60s linear infinite;
+}
+[data-theme="dark"] .aurora[data-tone="page"] { opacity: 0.5; }
+[data-theme="dark"] .aurora[data-tone="page"]::after { mix-blend-mode: difference; }
+.aurora[data-tone="ink"] {
+  --aurora-stripes: repeating-linear-gradient(100deg, var(--ink-block) 0%, var(--ink-block) 7%, transparent 10%, transparent 12%, var(--ink-block) 16%);
+  --aurora-colors: repeating-linear-gradient(100deg, var(--ai) 10%, var(--tag-violet-fg) 15%, var(--ai-strong) 20%, var(--accent) 25%, var(--ai) 30%);
+  opacity: 0.6;
+  --aurora-x: 78%;
+  -webkit-mask-image: radial-gradient(ellipse 65% 75% at var(--aurora-x) 40%, black 0%, black 20%, transparent 72%);
+  mask-image: radial-gradient(ellipse 65% 75% at var(--aurora-x) 40%, black 0%, black 20%, transparent 72%);
+}
+.aurora[data-tone="ink"]::after { mix-blend-mode: difference; }
+@keyframes aurora {
+  from { background-position: 50% 50%, 50% 50%; }
+  to { background-position: 350% 50%, 350% 50%; }
 }
 
 /* ---- Motion that answers the user's actions (all off under reduced motion). ---- */

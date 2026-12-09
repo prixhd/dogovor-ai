@@ -80,23 +80,23 @@ function Settings() {
       <PageHead crumbs={["Кабинет", "Настройки"]} title="Настройки" />
       <div className="flex max-w-2xl flex-col gap-4 px-5 py-6 sm:px-8">
         <section className="rounded-2xl border border-line p-5">
-          <h2 className="font-semibold">Профиль</h2>
+          <h2 className="font-display font-bold">Профиль</h2>
           <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-2 text-ui">
             <dt className="text-text-2">Имя</dt><dd>{user?.name || "не указано"}</dd>
             <dt className="text-text-2">Почта</dt><dd>{user?.email} {user && <span className="text-sm text-text-2">({user.emailVerified ? "подтверждена" : "не подтверждена"})</span>}</dd>
           </dl>
         </section>
         <section className="flex items-center justify-between rounded-2xl border border-line p-5">
-          <div><h2 className="font-semibold">Тема оформления</h2><p className="text-sm text-text-2">Светлая или тёмная</p></div>
+          <div><h2 className="font-display font-bold">Тема оформления</h2><p className="text-sm text-text-2">Светлая или тёмная</p></div>
           <ThemeToggle />
         </section>
         <section className="flex flex-col gap-3 rounded-2xl border border-line p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 className="font-semibold">Сеансы</h2><p className="text-sm text-text-2">Выйти на всех устройствах, где вы входили, включая это.</p></div>
+          <div><h2 className="font-display font-bold">Сеансы</h2><p className="text-sm text-text-2">Выйти на всех устройствах, где вы входили, включая это.</p></div>
           <Button variant="secondary" onClick={() => setConfirmOut(true)}>Выйти на всех устройствах</Button>
         </section>
         <section className="flex flex-col gap-3 rounded-2xl border border-danger/30 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold">Удаление аккаунта</h2>
+            <h2 className="font-display font-bold">Удаление аккаунта</h2>
             <p className="text-sm text-text-2">Аккаунт, документы, карточки сторон и история ИИ удаляются сразу и безвозвратно.</p>
           </div>
           <Button variant="danger" onClick={() => { setSecret(""); setError(""); setDeleting(true); }}>Удалить аккаунт</Button>

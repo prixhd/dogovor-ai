@@ -101,8 +101,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <Logo />
         <button className="grid size-9 place-items-center rounded-full hover:bg-surface-2 lg:hidden" onClick={() => setOpen(false)} aria-label="Закрыть меню"><X className="size-5" /></button>
       </div>
-      <div className="rounded-2xl bg-ink-block px-4 py-3 text-[#eceef2]">
-        <p className="text-xs text-white/50">Админка</p>
+      <div className="rounded-2xl bg-ink-block px-4 py-3 text-on-ink">
+        <p className="text-xs text-on-ink/60">Админка</p>
         <p className="font-display font-bold">{roleLabels[user.role]}</p>
       </div>
       <nav aria-label="Админка" className="flex flex-col gap-1">

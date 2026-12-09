@@ -33,6 +33,22 @@ describe("useDocument: preview", () => {
   });
 });
 
+// Design review 09.12: a failed preview is said out loud, with a retry,
+// instead of an endless skeleton.
+describe("useDocument: preview failure", () => {
+  it("flags a failed preview and clears the flag after a successful retry", async () => {
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(fail ? json(500, { error: "boom" }) : json(200, { document: doc, errors: {} }))));
+    const { result } = renderHook(() => useDocument(t, null));
+    await waitFor(() => expect(result.current.previewFailed).toBe(true));
+    expect(result.current.doc).toBeNull();
+    fail = false;
+    act(() => result.current.retryPreview());
+    await waitFor(() => expect(result.current.doc).not.toBeNull());
+    expect(result.current.previewFailed).toBe(false);
+  });
+});
+
 // Owner decision 09.12: a signed-in user's questionnaire is autosaved to the
 // account as a draft, so signing out (which clears the browser copy) loses nothing.
 describe("useDocument: autosave to the account", () => {

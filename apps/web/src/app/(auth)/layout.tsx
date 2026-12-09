@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         {/* No template count here: a number written by hand goes stale (it said 6 with 16 in the catalog). */}
         <div className="relative flex gap-8 text-sm text-text">
           <span><b className="block font-display text-2xl text-text">~5 мин</b>на документ</span>
-          <span><b className="block font-display text-2xl text-text">0 ₽</b>навсегда</span>
+          <span><b className="block font-display text-2xl text-text">0 ₽</b>сейчас</span>
         </div>
       </aside>
     </div>

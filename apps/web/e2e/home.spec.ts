@@ -78,13 +78,13 @@ test("home: a question from the first screen is answered in the AI section", { t
   await (await openMenu(page)).getByRole("link", { name: "Составить документ" }).click();
   await expect(page).toHaveURL(/\/catalog/);
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ИИ-помощник");
   await page.waitForTimeout(1000);
   expect(chatRequests).toBe(1);
 
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Помощь с документом");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ИИ-помощник");
 });
 
 test("home: the live sheet fits a phone screen even with long values", async ({ page }) => {
@@ -157,6 +157,12 @@ test("home: the final block has white text and two rosettes", async ({ page }) =
   await page.goto("/");
   const cta = page.getByTestId("final-cta");
   await expect(cta.getByTestId("cta-rosette")).toHaveCount(2);
+  await expect(cta.getByTestId("cta-rosette").first()).toBeVisible();
+  // Below 768 px the two rosettes would overlap, so they go (owner, 09.12).
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(cta.getByTestId("cta-rosette").first()).toBeHidden();
+  await expect(cta.getByTestId("cta-rosette").last()).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
   const link = cta.getByRole("link", { name: "Выбрать документ" });
   await expect(cta.getByRole("heading", { level: 2 })).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(link).toBeVisible();

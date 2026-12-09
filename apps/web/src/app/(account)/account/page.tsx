@@ -104,7 +104,7 @@ export default function DocumentsPage() {
         ) : (
           <>
             <section aria-labelledby="recent">
-              <h2 id="recent" className="mb-4 text-ui font-semibold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
+              <h2 id="recent" className="mb-4 font-display text-ui font-bold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {docs!.slice(0, 4).map((d) => (
                   <Link key={d.id} href={docHref(d)} className="group rounded-2xl border border-line bg-surface p-2 transition-[translate,box-shadow] hover:-translate-y-0.5 hover:shadow-lift">
@@ -126,7 +126,7 @@ export default function DocumentsPage() {
 
             <section aria-labelledby="all" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="all" className="text-ui font-semibold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
+                <h2 id="all" className="font-display text-ui font-bold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
                 {docs!.some((d) => d.draft) && <p className="text-sm text-text-2">Черновики без изменений удаляются через 30 дней.</p>}
                 <div className="ml-auto flex h-10 items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
                   <Search className="size-4 text-text-2" />

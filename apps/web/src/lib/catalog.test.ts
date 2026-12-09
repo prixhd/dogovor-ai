@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchCatalog } from "./catalog";
+import { categories, fetchCatalog, filterGroups, groupOf } from "./catalog";
 
 const reply = (status: number, body: unknown = {}) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
 const down = () => vi.fn(async () => { throw new TypeError("fetch failed"); });
@@ -33,5 +33,24 @@ describe("fetchCatalog", () => {
     vi.stubEnv("NEXT_PHASE", "phase-production-build");
     vi.stubGlobal("fetch", down());
     expect(await fetchCatalog()).toEqual([]);
+  });
+});
+
+// Design review 09.12: 11 filter chips (most with one document) became 6 groups.
+describe("filter groups", () => {
+  it("cover every category exactly once", () => {
+    const all = filterGroups.flatMap((g) => g.categories);
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual(Object.keys(categories).sort());
+    expect(filterGroups).toHaveLength(6);
+  });
+
+  it("read a group key or an old category key from the URL", () => {
+    expect(groupOf("contracts")).toBe("contracts");
+    expect(groupOf("services")).toBe("contracts");
+    expect(groupOf("docs")).toBe("claims");
+    expect(groupOf("sites")).toBe("sites");
+    expect(groupOf("nonsense")).toBe("");
+    expect(groupOf(null)).toBe("");
   });
 });

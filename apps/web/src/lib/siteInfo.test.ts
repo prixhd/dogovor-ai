@@ -10,9 +10,9 @@ describe("site info from the environment", () => {
   it("lists the contacts that are set as text to copy, never as links (owner, 05.12)", () => {
     const c = contactsFrom({ CONTACT_EMAIL: "help@example.ru", CONTACT_PHONE: "+7 900 000-00-00", CONTACT_TELEGRAM: "@dogovor_ai" });
     expect(c).toEqual([
-      { label: "Почта", value: "help@example.ru" },
-      { label: "Телефон", value: "+7 900 000-00-00" },
-      { label: "Telegram", value: "@dogovor_ai" },
+      { kind: "email", label: "Почта", value: "help@example.ru" },
+      { kind: "phone", label: "Телефон", value: "+7 900 000-00-00" },
+      { kind: "telegram", label: "Telegram", value: "@dogovor_ai" },
     ]);
     for (const x of c) expect(x).not.toHaveProperty("href");
   });
