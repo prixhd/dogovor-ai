@@ -47,6 +47,10 @@ function Announce({ text }: { text: string }) {
   return <p className="sr-only" role="alert">{text}</p>;
 }
 
+/** Seconds before the enrolment email may be sent again (owner 09.12). The
+ *  server still allows at most three per hour; past that the 429 text shows. */
+export const RESEND_AFTER = 60;
+
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Что-то пошло не так. Попробуйте ещё раз.";
 }
@@ -113,7 +117,17 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
   // open enrolment. The gate renders only after the status loaded, in the
   // browser, so reading the address here is safe.
   const [token] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("token") ?? "")));
-  const [sent, setSent] = useState(false);
+  // When the last link email went out (null: not yet), and a clock for the
+  // resend countdown that ticks only while the countdown runs.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const left = sentAt === null ? 0 : Math.max(0, RESEND_AFTER - Math.floor((now - sentAt) / 1000));
+  const counting = left > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
 
   useEffect(() => {
     if (token) window.history.replaceState(null, "", window.location.pathname);
@@ -151,7 +165,9 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
     setError("");
     try {
       await api("/auth/mfa/link", { method: "POST" });
-      setSent(true);
+      const t = Date.now();
+      setSentAt(t);
+      setNow(t);
     } catch (err) {
       if (err instanceof ApiError && err.code === "mfa_enabled") return onStale();
       setError(errorText(err));
@@ -189,10 +205,19 @@ function Enrol({ email, onDone, onStale }: { email: string; onDone: () => void; 
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {token ? (
           <Button onClick={start} loading={busy}>Подключить</Button>
-        ) : sent ? (
-          <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
-            Письмо со ссылкой отправлено на <span className="font-medium">{email}</span>. Откройте ссылку в этом браузере: она действует 1 час.
-          </p>
+        ) : sentAt !== null ? (
+          <>
+            <p role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-sm">
+              Письмо со ссылкой отправлено на <span className="font-medium">{email}</span>. Откройте ссылку в этом браузере: она действует 1 час.
+              Письма нет? Проверьте папку «Спам».
+            </p>
+            {/* Not a live region: a countdown announced every second is noise. */}
+            {counting ? (
+              <p className="text-sm text-text-2">Отправить ещё раз можно через {left} с</p>
+            ) : (
+              <Button variant="secondary" onClick={sendLink} loading={busy}>Отправить ещё раз</Button>
+            )}
+          </>
         ) : (
           <>
             <p className="text-sm text-text-2">Для защиты подключение открывается только по ссылке, которая придёт на вашу почту {email}.</p>
