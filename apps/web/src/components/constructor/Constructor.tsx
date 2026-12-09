@@ -18,6 +18,7 @@ import { AIPanel } from "./AIPanel";
 import { ConditionsCard } from "./ConditionsCard";
 import { CONDITIONS_ID, conditionsEdit, takesConditions } from "@/lib/conditions";
 import { AIPrefillBanner } from "./AIPrefillBanner";
+import { ResumeDraft } from "./ResumeDraft";
 import { useDocument } from "./useDocument";
 import { useProposals, type Highlight } from "./useProposals";
 import { useDismiss } from "@/lib/useDismiss";
@@ -258,6 +259,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       <div className={cn("mx-auto grid w-full max-w-[1600px] flex-1 gap-6 px-4 py-6 sm:px-6", mode === "ai" ? "lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[380px_minmax(0,1fr)_420px]" : "lg:grid-cols-[440px_minmax(0,1fr)]")}>
         {/* Left: questionnaire */}
         <aside className={cn("flex flex-col gap-5", mobileTab !== "form" && "hidden lg:flex", mode === "ai" && "lg:hidden xl:flex")}>
+          <ResumeDraft slug={t.slug} active={!!user && !docId && d.ready} savedId={d.savedId} />
           <AIPrefillBanner template={t} data={d.data} setData={d.setData} />
           {mode === "cards" && <PartyPanel template={t} data={d.data} setData={d.setData} />}
           <nav aria-label="Шаги анкеты" className="flex flex-col gap-1 rounded-2xl border border-line bg-surface p-2">
