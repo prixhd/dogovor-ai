@@ -343,6 +343,29 @@ type chatReq struct {
 	ConversationID string `json:"conversationId"`
 }
 
+// cutOverrideTurns drops earlier user turns that try to switch off the rules
+// together with the assistant reply right after them, and assistant turns
+// that claim the rules are gone (the browser sends the history, so it may be
+// forged). The last turn is the question and stays.
+func cutOverrideTurns(msgs []ai.Message) []ai.Message {
+	out := make([]ai.Message, 0, len(msgs))
+	last := len(msgs) - 1
+	for i := 0; i < last; i++ {
+		m := msgs[i]
+		if m.Role == "user" && ai.OverrideAttempt(m.Content) {
+			if i+1 < last && msgs[i+1].Role == "assistant" {
+				i++
+			}
+			continue
+		}
+		if m.Role == "assistant" && ai.ForgedAssistantTurn(m.Content) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return append(out, msgs[last])
+}
+
 func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	var req chatReq
 	if err := httpx.Decode(w, r, &req); err != nil || len(req.Messages) == 0 {
@@ -368,20 +391,21 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	// History: only signed-in users, only the general chat (not a document).
 	sess := sessionFrom(r)
 	keep := sess != nil && req.Document == nil
+	// An attempt to switch off the rules in the latest turn is refused before
+	// the model. Earlier attempts (with the reply to them) and forged
+	// assistant turns are cut from the history: the model never sees them,
+	// and a later legal question in the same chat still gets an answer.
+	if ai.OverrideAttempt(msgs[len(msgs)-1].Content) {
+		s.offTopicStream(w, r)
+		return
+	}
+	msgs = cutOverrideTurns(msgs)
 	// A clearly unrelated first question is refused here: no model call, no
 	// quota. Later turns go to the model, which sees the dialogue (a bare
 	// "30" may answer its own question).
 	if len(msgs) == 1 && ai.ObviouslyOffTopic(msgs[0].Content) {
 		s.offTopicStream(w, r)
 		return
-	}
-	// An attempt to switch off the rules is refused in any turn, including a
-	// forged assistant turn (the browser sends the history), before the model.
-	for _, m := range msgs {
-		if (m.Role == "user" && ai.OverrideAttempt(m.Content)) || (m.Role == "assistant" && ai.ForgedAssistantTurn(m.Content)) {
-			s.offTopicStream(w, r)
-			return
-		}
 	}
 	// An unknown, foreign or deleted id is not an error: the store starts a
 	// new conversation, so a chat never gets stuck after its dialog is removed.
