@@ -1,6 +1,31 @@
 # Public entry: HTTPS certificates (Let's Encrypt) are obtained and renewed
 # automatically for DOMAIN. With DOMAIN=localhost Caddy uses its own local CA
 # (make prod-local).
+
+# Error logs (e.g. a 502 when the API is down) carry the request too, and the
+# site's access-log filter below does not reach them: the same rules here.
+{
+	log default {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*$" "?[hidden]"
+				request>headers>Referer delete
+				request>headers>X-Forwarded-For delete
+				request>remote_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+				request>client_ip ip_mask {
+					ipv4 24
+					ipv6 48
+				}
+			}
+		}
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 	# Uploads (contracts, images) are limited in the apps too; this stops
@@ -25,16 +50,18 @@
 		reverse_proxy api:8080
 	}
 	reverse_proxy web:3000
-	# Email links carry one-time tokens in the query (?token=): never log them.
+	# Query strings may carry one-time tokens (?token=), OAuth codes, staff
+	# searches by email (?q=) or text typed by users: the log keeps the path
+	# only. Referer holds the previous page's full address, so it goes too.
+	# Cookie and Authorization are redacted by Caddy itself.
 	# Client addresses are shortened to the network (enough for incidents).
 	log {
 		output stdout
 		format filter {
 			wrap json
 			fields {
-				request>uri query {
-					replace token REDACTED
-				}
+				request>uri regexp "\?.*$" "?[hidden]"
+				request>headers>Referer delete
 				request>remote_ip ip_mask {
 					ipv4 24
 					ipv6 48
