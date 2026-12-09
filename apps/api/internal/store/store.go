@@ -242,13 +242,16 @@ type Document struct {
 	CheckDecisions json.RawMessage `json:"checkDecisions,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 	UpdatedAt      time.Time       `json:"updatedAt"`
+	// Draft marks a questionnaire autosaved while it is filled; «Сохранить»
+	// or a download clears it.
+	Draft bool `json:"draft"`
 }
 
 // Document content and card requisites are stored encrypted (see crypt.go):
 // the *_enc columns hold AES-GCM ciphertexts bound to the owner, column and
 // row. Rows written before encryption (data_enc IS NULL) are read from the
 // old plain columns until EncryptLegacy or the next write moves them.
-const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at, data, edits, body, check_findings, check_decisions, title_enc"
+const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at, data, edits, body, check_findings, check_decisions, title_enc, draft"
 
 func (s *Store) scanDoc(r pgx.Row) (Document, error) {
 	var d Document
@@ -256,7 +259,7 @@ func (s *Store) scanDoc(r pgx.Row) (Document, error) {
 	var data, edits, body, findings, decisions []byte
 	var pData, pEdits, pBody, pFindings, pDecisions, encTitle []byte
 	if err := r.Scan(&d.ID, &owner, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &data, &edits, &body, &findings, &decisions, &d.CreatedAt, &d.UpdatedAt,
-		&pData, &pEdits, &pBody, &pFindings, &pDecisions, &encTitle); err != nil {
+		&pData, &pEdits, &pBody, &pFindings, &pDecisions, &encTitle, &d.Draft); err != nil {
 		return d, notFound(err)
 	}
 	var terr error
@@ -319,7 +322,7 @@ func orEmpty(b []byte) json.RawMessage {
 	return b
 }
 
-func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits, body, findings, decisions json.RawMessage) (Document, error) {
+func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, version int, title string, draft bool, data, edits, body, findings, decisions json.RawMessage) (Document, error) {
 	id := newID()
 	d, e, b, f, dec, err := s.sealDoc(rowKey{owner, id}, data, edits, body, findings, decisions)
 	if err != nil {
@@ -329,23 +332,28 @@ func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, ver
 	if err != nil {
 		return Document{}, err
 	}
-	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, body_enc, findings_enc, decisions_enc)
-		VALUES ($1, $2, $3, $4, '', $5, $6, $7, $8, $9, $10) RETURNING `+docCols, id, owner, slug, version, encTitle, d, e, b, f, dec))
+	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, draft)
+		VALUES ($1, $2, $3, $4, '', $5, $6, $7, $8, $9, $10, $11) RETURNING `+docCols, id, owner, slug, version, encTitle, d, e, b, f, dec, draft))
 }
 
 // CreateDocument stores a new document.
 func (s *Store) CreateDocument(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits json.RawMessage) (Document, error) {
-	return s.insertDoc(ctx, owner, slug, version, title, data, edits, nil, nil, nil)
+	return s.insertDoc(ctx, owner, slug, version, title, false, data, edits, nil, nil, nil)
+}
+
+// CreateDraftDocument stores a questionnaire autosaved while it is filled.
+func (s *Store) CreateDraftDocument(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits json.RawMessage) (Document, error) {
+	return s.insertDoc(ctx, owner, slug, version, title, true, data, edits, nil, nil, nil)
 }
 
 // CreateAIDocument stores a document drafted by AI: no template, only blocks.
 func (s *Store) CreateAIDocument(ctx context.Context, owner uuid.UUID, title string, body json.RawMessage) (Document, error) {
-	return s.insertDoc(ctx, owner, "", 0, title, nil, nil, body, nil, nil)
+	return s.insertDoc(ctx, owner, "", 0, title, false, nil, nil, body, nil, nil)
 }
 
 // CreateCheckDocument stores a checked contract: paragraphs and found risks.
 func (s *Store) CreateCheckDocument(ctx context.Context, owner uuid.UUID, title string, body, findings json.RawMessage) (Document, error) {
-	return s.insertDoc(ctx, owner, "", 0, title, nil, nil, body, findings, json.RawMessage("{}"))
+	return s.insertDoc(ctx, owner, "", 0, title, false, nil, nil, body, findings, json.RawMessage("{}"))
 }
 
 // SetCheckDecisions saves the user's decisions on the risks of a check and
@@ -374,6 +382,11 @@ func (s *Store) GetDocument(ctx context.Context, owner, id uuid.UUID) (Document,
 
 // UpdateDocument patches non-nil fields.
 func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage) (Document, error) {
+	return s.PatchDocument(ctx, owner, id, title, data, edits, nil)
+}
+
+// PatchDocument patches non-nil fields, the draft mark included.
+func (s *Store) PatchDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage, draft *bool) (Document, error) {
 	if err := s.encryptLegacyDocument(ctx, owner, id); err != nil {
 		return Document{}, err
 	}
@@ -396,15 +409,15 @@ func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *
 	}
 	return s.scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET
 		title_enc = COALESCE($3, title_enc), title = CASE WHEN $3::bytea IS NULL THEN title ELSE '' END,
-		data_enc = COALESCE($4, data_enc), edits_enc = COALESCE($5, edits_enc), updated_at = now()
-		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, t, d, e))
+		data_enc = COALESCE($4, data_enc), edits_enc = COALESCE($5, edits_enc), draft = COALESCE($6, draft), updated_at = now()
+		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, t, d, e, draft))
 }
 
 // ListDocuments returns the owner's documents, newest first, without their
 // content (only the titles are decrypted, in Go: the list shows titles and
 // kinds). A check is marked by a non-nil CheckFindings.
 func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, template_slug, template_version, title, title_enc, findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at
+	rows, err := s.DB.Query(ctx, `SELECT id, template_slug, template_version, title, title_enc, findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at, draft
 		FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
 	if err != nil {
 		return nil, err
@@ -413,7 +426,7 @@ func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document,
 		var d Document
 		var isCheck bool
 		var encTitle []byte
-		if err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt, &d.Draft); err != nil {
 			return d, err
 		}
 		var err error
@@ -434,7 +447,7 @@ func (s *Store) DuplicateDocument(ctx context.Context, owner, id uuid.UUID) (Doc
 	if err != nil {
 		return d, err
 	}
-	return s.insertDoc(ctx, owner, d.TemplateSlug, d.TemplateVersion, d.Title+" (копия)", d.Data, d.Edits, d.Body, d.CheckFindings, d.CheckDecisions)
+	return s.insertDoc(ctx, owner, d.TemplateSlug, d.TemplateVersion, d.Title+" (копия)", d.Draft, d.Data, d.Edits, d.Body, d.CheckFindings, d.CheckDecisions)
 }
 
 // DeleteDocument removes a document of the owner.

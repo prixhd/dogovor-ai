@@ -32,3 +32,60 @@ describe("useDocument: preview", () => {
     await waitFor(() => expect(signals[1].aborted).toBe(true), { timeout: 1000 });
   });
 });
+
+// Owner decision 09.12: a signed-in user's questionnaire is autosaved to the
+// account as a draft, so signing out (which clears the browser copy) loses nothing.
+describe("useDocument: autosave to the account", () => {
+  type Call = { url: string; method: string; body?: Record<string, unknown> };
+  function server() {
+    const calls: Call[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (url.includes("/preview")) return Promise.resolve(json(200, { document: doc, errors: {} }));
+      calls.push({ url, method, body });
+      if (method === "POST") return Promise.resolve(json(201, { document: { id: "d1", ...body } }));
+      return Promise.resolve(json(200, { document: { id: "d1" } }));
+    }));
+    return calls;
+  }
+
+  it("creates a draft on the first change, then updates it", async () => {
+    const calls = server();
+    const { result } = renderHook(() => useDocument(t, null, { autosave: true, autosaveMs: 10 }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).toHaveLength(0); // opening the form saves nothing
+
+    act(() => result.current.setField("city", "Москва"));
+    await waitFor(() => expect(result.current.savedId).toBe("d1"));
+    expect(calls[0]).toMatchObject({ method: "POST", body: { templateSlug: "nda", draft: true, data: { city: "Москва" } } });
+    await waitFor(() => expect(result.current.autosaved).toBe("saved"));
+
+    act(() => result.current.setField("city", "Казань"));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].method).toBe("PATCH");
+    expect(calls[1].url).toContain("/documents/d1");
+    expect(calls[1].body).not.toHaveProperty("draft");
+    expect(calls[1].body).toMatchObject({ data: { city: "Казань" } });
+  });
+
+  it("«Сохранить» clears the draft mark", async () => {
+    const calls = server();
+    const { result } = renderHook(() => useDocument(t, null, { autosave: true, autosaveMs: 10 }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setField("city", "Москва"));
+    await waitFor(() => expect(result.current.savedId).toBe("d1"));
+    await act(() => result.current.save());
+    expect(calls.at(-1)).toMatchObject({ method: "PATCH", body: { draft: false } });
+  });
+
+  it("sends nothing to the account of a guest", async () => {
+    const calls = server();
+    const { result } = renderHook(() => useDocument(t, null, { autosave: false, autosaveMs: 10 }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setField("city", "Москва"));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(calls).toHaveLength(0);
+  });
+});

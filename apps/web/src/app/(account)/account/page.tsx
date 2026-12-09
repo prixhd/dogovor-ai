@@ -16,7 +16,10 @@ import { categories } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { Glider } from "@/components/ui/Glider";
 
-type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string };
+type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string; draft?: boolean };
+
+/** Autosaved questionnaire not yet saved with «Сохранить» (owner, 09.12). */
+const DraftMark = ({ d }: { d: Doc }) => (d.draft ? <Tag className="ml-2 align-middle">Черновик</Tag> : null);
 
 const fmt = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
 const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]", ai: "from-[#8fa2ff] to-[#3a56e8]", check: "from-[#6fd6a8] to-[#2fa67a]" };
@@ -113,7 +116,7 @@ export default function DocumentsPage() {
                       </div>
                     </div>
                     <div className="px-2 pb-2 pt-3 text-center">
-                      <p className="truncate font-semibold">{d.title}</p>
+                      <p className="truncate font-semibold">{d.title}<DraftMark d={d} /></p>
                       <p className="mt-0.5 text-xs text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>
                     </div>
                   </Link>
@@ -145,7 +148,7 @@ export default function DocumentsPage() {
                     {list.map((d) => (
                       <tr key={d.id} className={cn("transition-colors hover:bg-surface-2/40", selected.has(d.id) && "bg-surface-2/40")}>
                         <Td><Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} /></Td>
-                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent-text">{d.title}</Link></Td>
+                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent-text">{d.title}</Link><DraftMark d={d} /></Td>
                         <Td className="hidden md:table-cell">{categories[d.category] ? <Tag tone={categories[d.category].tone}>{d.templateTitle}</Tag> : d.templateTitle}</Td>
                         <Td className="whitespace-nowrap text-text-2">{fmt.format(new Date(d.updatedAt))}</Td>
                         <Td className="relative">
@@ -167,7 +170,7 @@ export default function DocumentsPage() {
                   {list.map((d) => (
                     <div key={d.id} className="flex flex-col gap-3 rounded-2xl border border-line p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <Link href={docHref(d)} className="font-semibold hover:text-accent-text">{d.title}</Link>
+                        <Link href={docHref(d)} className="font-semibold hover:text-accent-text">{d.title}<DraftMark d={d} /></Link>
                         <Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
                       </div>
                       <p className="text-sm text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>

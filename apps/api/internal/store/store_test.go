@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/dogovor-ai/api/internal/calc"
 	"github.com/dogovor-ai/api/internal/testutil"
 )
 
@@ -152,9 +155,23 @@ func TestTakeDailyN(t *testing.T) {
 func TestSeedKeyRatesOnce(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
-	// The shared test DB is seeded by server tests; the flag must make any
-	// later seed a no-op, even after the table is emptied by an admin.
-	_, _ = s.SeedKeyRates(ctx, map[time.Time]int{time.Date(2016, 8, 1, 0, 0, 0, 0, time.UTC): 1050})
+	// The shared test DB is seeded once for all packages; the flag must make
+	// any later seed a no-op, even after the table is emptied by an admin.
+	// The first seed uses the real rates, as the server does: on a fresh DB
+	// this test may run before the server tests, which need the full table.
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "knowledge", "key-rates.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rates, err := calc.ParseRates(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := make(map[time.Time]int, len(rates))
+	for _, r := range rates {
+		real[r.From] = r.BP
+	}
+	_, _ = s.SeedKeyRates(ctx, real)
 	n, err := s.SeedKeyRates(ctx, map[time.Time]int{time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC): 100})
 	if err != nil || n != 0 {
 		t.Fatalf("second seed must insert nothing: %d %v", n, err)
