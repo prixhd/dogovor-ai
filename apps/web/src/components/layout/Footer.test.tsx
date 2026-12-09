@@ -13,6 +13,10 @@ describe("Footer", () => {
     const block = screen.getByRole("region", { name: "Контакты" });
     expect(within(block).getByText("+7 900 000-00-00")).toBeInTheDocument();
     expect(within(block).getByText("@dogovor_ai")).toBeInTheDocument();
+    // The words stay for screen readers; sighted users see an icon per contact.
+    expect(within(block).getByText("Телефон")).toHaveClass("sr-only");
+    expect(within(block).getByText("Telegram")).toHaveClass("sr-only");
+    expect(block.querySelectorAll("svg")).toHaveLength(2);
     expect(within(block).queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button", { name: /Копировать/ })).toBeNull();
   });

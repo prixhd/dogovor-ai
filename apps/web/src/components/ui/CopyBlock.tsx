@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /** A contact people copy with one click (owner, 05.12: like a code block in
  *  an AI chat). Not a link: nobody is sent off the site. */
-export function CopyBlock({ label, value, compact = false, wrap = false, className }: { label: string; value: string; compact?: boolean; wrap?: boolean; className?: string }) {
+export function CopyBlock({ label, value, icon, compact = false, wrap = false, className }: { label: string; value: string; icon?: ReactNode; compact?: boolean; wrap?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -34,8 +34,10 @@ export function CopyBlock({ label, value, compact = false, wrap = false, classNa
         className,
       )}
     >
-      <span className="flex min-w-0 flex-col">
-        <span className="text-caption text-text-2">{label}</span>
+      <span className={cn("flex min-w-0", icon ? "items-center gap-3" : "flex-col")}>
+        {icon}
+        {/* With an icon the label stays as the accessible name only. */}
+        {icon ? <span className="sr-only">{label}</span> : <span className="text-caption text-text-2">{label}</span>}
         <span className={cn("font-semibold", wrap ? "break-words" : "truncate", compact ? "text-sm" : "text-base")}>{value}</span>
       </span>
       <span aria-live="polite" className="flex shrink-0 items-center gap-1 text-caption text-text-2 group-hover:text-text">

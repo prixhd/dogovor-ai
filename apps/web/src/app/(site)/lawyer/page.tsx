@@ -26,7 +26,7 @@ export default async function LawyerPage() {
   if (!(await supportEnabled())) notFound();
   return (
     <div className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-10 px-4 py-14 sm:px-6">
-      <AuroraBackground className="inset-x-0 top-0 h-[560px]" />
+      <AuroraBackground className="inset-x-0 -top-16 h-[620px]" />
       <header className="flex flex-col gap-4">
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Помощь юриста</h1>
         <p className="max-w-[640px] text-lg text-text-2">Когда нужен не шаблон, а человек: юрист разберётся в вашей ситуации. Напишите юристу прямо на сайте и опишите задачу: ответ придёт в кабинет и на почту.</p>

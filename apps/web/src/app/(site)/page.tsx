@@ -63,7 +63,7 @@ export default async function Home() {
         </Link>
       </Topic>
 
-      <Topic id="how" title="Как это работает" kicker="Три шага до готового файла" aurora="right">
+      <Topic id="how" title="Как это работает" kicker="Три шага до готового файла">
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
         <FeatureGrid as="ol">
           {[

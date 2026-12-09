@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ContactIcon } from "./ContactIcon";
 import { Logo } from "./Logo";
 import { siteContacts, siteLegal } from "@/lib/siteInfo";
 
@@ -32,10 +33,13 @@ export function Footer() {
             {contacts.length > 0 && (
               <section aria-labelledby="footer-contacts" className="flex flex-col gap-3">
                 <h2 id="footer-contacts" className="font-display text-sm font-bold">Контакты</h2>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
                   {contacts.map((c) => (
                     <div key={c.label} className="contents">
-                      <dt className="text-text-2">{c.label}</dt>
+                      <dt className="flex items-center">
+                        <ContactIcon kind={c.kind} className="text-text-2" />
+                        <span className="sr-only">{c.label}</span>
+                      </dt>
                       <dd className="select-all break-words text-text">{c.value}</dd>
                     </div>
                   ))}

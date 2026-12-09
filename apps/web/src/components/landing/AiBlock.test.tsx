@@ -11,7 +11,8 @@ describe("AiBlock", () => {
   it("is a titled region on the always-dark ink block, with the way to the assistant", () => {
     render(<AiBlock />);
     const block = screen.getByRole("region", { name: "ИИ предлагает, решаете вы" });
-    expect(block.className).toContain("bg-ink-block");
+    expect(block.querySelector('.aurora[data-tone="ink"]')).not.toBeNull();
+    expect(block.className).toContain("--ink-block");
     expect(screen.getByRole("link", { name: "Спросить ИИ" })).toHaveAttribute("href", "/ai");
   });
 

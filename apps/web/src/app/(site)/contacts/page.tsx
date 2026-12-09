@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SupportButton } from "@/components/support/SupportButton";
+import { ContactIcon } from "@/components/layout/ContactIcon";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { siteContacts } from "@/lib/siteInfo";
 import { supportEnabled } from "@/lib/supportConfig";
@@ -26,7 +27,7 @@ export default async function ContactsPage() {
         <p className="text-lg text-text-2">Вопросы о сервисе, документах и оплате. С юридическим вопросом — к юристу: кнопка «Помощь» внизу экрана.</p>
       </header>
       <div className="flex flex-col gap-3">
-        {contacts.map((c) => <CopyBlock key={c.label} label={c.label} value={c.value} />)}
+        {contacts.map((c) => <CopyBlock key={c.label} label={c.label} value={c.value} icon={<ContactIcon kind={c.kind} className="size-5 text-text-2" />} />)}
       </div>
       <p className="text-sm text-text-2">Нажмите на контакт, чтобы скопировать.</p>
       {support && <SupportButton topic="support" variant="secondary" className="self-start">Написать в поддержку</SupportButton>}
