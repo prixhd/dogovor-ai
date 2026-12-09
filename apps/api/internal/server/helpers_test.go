@@ -41,6 +41,12 @@ func newTestServer(t *testing.T, mutate ...func(*Server)) (*httptest.Server, *Se
 		t.Fatal(err)
 	}
 	s.AI.Provider = ai.Stub{}
+	// The daily AI counter is shared by every test server (and make ai-eval)
+	// in the test database: the ceiling starts from what is already used, so
+	// earlier runs never trip the global limit. Tests of the limit set their own.
+	if used, err := s.Store.UsedDaily(context.Background(), "global", "ai"); err == nil {
+		s.Cfg.AIGlobalLimit = used + 1000
+	}
 	for _, m := range mutate {
 		m(s)
 	}
