@@ -33,14 +33,19 @@ type Knowledge struct {
 	df     map[string]int
 }
 
-// headRe matches a fragment heading: «## ГК РФ, ст. 9. Title» for a code,
-// «## 152-ФЗ, ст. 9. Title» for the personal data law.
-var headRe = regexp.MustCompile(`^##\s*(?:(ТК|ГК|НК)\s*РФ|(152-ФЗ)),\s*ст\.\s*(\d+(?:\.\d+)?)\.\s+(.+)$`)
+// headRe matches a fragment heading: «## ГК РФ, ст. 9. Title» for a code
+// (ТК, ГК, НК, ЖК), «## 152-ФЗ, ст. 9. Title» for the personal data law and
+// «## ЗоЗПП, ст. 18. Title» for the consumer protection law.
+var headRe = regexp.MustCompile(`^##\s*(?:(ТК|ГК|НК|ЖК)\s*РФ|(152-ФЗ)|(ЗоЗПП)),\s*ст\.\s*(\d+(?:\.\d+)?)\.\s+(.+)$`)
 
-// lawCode names the source of a match: «ГК РФ» for a code, «152-ФЗ» for the law.
-func lawCode(code, law string) string {
-	if law != "" {
+// lawCode names the source of a match: «ГК РФ» for a code, «152-ФЗ» for the
+// personal data law, «ЗоЗПП» for the consumer protection law.
+func lawCode(code, pdLaw, consumerLaw string) string {
+	switch {
+	case pdLaw != "":
 		return "152-ФЗ"
+	case consumerLaw != "":
+		return "ЗоЗПП"
 	}
 	return strings.ToUpper(code) + " РФ"
 }
@@ -69,8 +74,8 @@ func LoadKnowledge(dir string) (*Knowledge, error) {
 			line := sc.Text()
 			if m := headRe.FindStringSubmatch(line); m != nil {
 				flush()
-				code := lawCode(m[1], m[2])
-				cur = &Chunk{Ref: fmt.Sprintf("ст. %s %s", m[3], code), Code: code, Num: m[3], Title: strings.TrimSpace(m[4])}
+				code := lawCode(m[1], m[2], m[3])
+				cur = &Chunk{Ref: fmt.Sprintf("ст. %s %s", m[4], code), Code: code, Num: m[4], Title: strings.TrimSpace(m[5])}
 				continue
 			}
 			if strings.HasPrefix(line, "#") {
@@ -162,24 +167,34 @@ type Citation struct {
 	Verified bool   `json:"verified"`
 }
 
-// citeRe finds «ст. N ГК РФ» and the ways texts name an article of 152-ФЗ:
-// «ст. 9 152-ФЗ», «статья 9 Федерального закона № 152-ФЗ», «ст. 9 Закона
-// от 27.07.2006 N 152-ФЗ», «ст. 9 Федерального закона "О персональных
-// данных"», «ст. 9 ФЗ № 152-ФЗ». Only the 2006 law: other years reuse the
-// number. The law's part needs a space after the article number, so «ст.
+// citeRe finds «ст. N ГК РФ» (ТК, ГК, НК, ЖК), the ways texts name an article
+// of 152-ФЗ: «ст. 9 152-ФЗ», «статья 9 Федерального закона № 152-ФЗ», «ст. 9
+// Закона от 27.07.2006 N 152-ФЗ», «ст. 9 Федерального закона "О персональных
+// данных"», «ст. 9 ФЗ № 152-ФЗ», and the ways texts name an article of the
+// consumer protection law (see zppLaw). Only the 2006 law: other years reuse
+// the number. The law's part needs a space after the article number, so «ст.
 // 9152-ФЗ» is not read as «ст. 9 152-ФЗ».
-var citeRe = regexp.MustCompile(`(?i)(?:ст\.|стать[яиюеё]й?)\s*(\d+(?:\.\d+)?)(?:\s*(ТК|ГК|НК)\s*РФ|\s+(` + pdLaw + `))`)
+var citeRe = regexp.MustCompile(`(?i)(?:ст\.|стать[яиюеё]й?)\s*(\d+(?:\.\d+)?)(?:\s*(ТК|ГК|НК|ЖК)\s*РФ|\s+(` + pdLaw + `)|\s+(` + zppLaw + `))`)
 
 // pdLaw is the personal data law named after an article number.
 const pdLaw = `(?:(?:Федерального\s+)?закона\s*(?:[«"„“]О\s+персональных\s+данных[»"“”]\s*)?(?:от\s*27\.07\.2006\s*(?:г\.\s*)?)?|ФЗ\s*)?(?:№|N)?\s*152[-‑–\s]?ФЗ` +
 	`|(?:Федерального\s+)?закона\s*[«"„“]О\s+персональных\s+данных[»"“”]`
+
+// zppLaw is the consumer protection law (Law of the RF of 07.02.1992 № 2300-1)
+// named after an article number: «ЗоЗПП», «Закона о защите прав потребителей»,
+// «Закона РФ "О защите прав потребителей"», «Закона РФ от 07.02.1992 № 2300-1».
+// Only the 1992 law: the number 2300-1 is not reused, but the date is checked
+// when given.
+const zppLaw = `ЗоЗПП` +
+	`|(?:Федерального\s+)?закона(?:\s+РФ)?\s*(?:от\s*07\.02\.1992\s*(?:г\.\s*)?)?` +
+	`(?:(?:№|N)\s*2300[-‑–\s]?1|[«"„“]?о\s+защите\s+прав\s+потребителей[»"“”]?)`
 
 // Citations extracts article references and checks them against the base.
 func (k *Knowledge) Citations(text string) []Citation {
 	seen := map[string]bool{}
 	var out []Citation
 	for _, m := range citeRe.FindAllStringSubmatch(text, -1) {
-		ref := fmt.Sprintf("ст. %s %s", m[1], lawCode(m[2], m[3]))
+		ref := fmt.Sprintf("ст. %s %s", m[1], lawCode(m[2], m[3], m[4]))
 		if seen[ref] {
 			continue
 		}
