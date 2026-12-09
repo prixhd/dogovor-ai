@@ -130,6 +130,7 @@ func (s *Server) Router() http.Handler {
 		r.Post("/calc/395", s.calc395)
 		r.Post("/calc/395.docx", s.calc395DOCX)
 		r.Post("/ai/chat", s.aiChat)
+		r.Post("/ai/feedback", s.aiFeedback)
 		r.Post("/ai/edit", s.aiEdit)
 		r.Post("/ai/extract", s.aiExtract)
 		r.Post("/ai/prefill", s.aiPrefill)
