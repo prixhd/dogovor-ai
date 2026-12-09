@@ -262,6 +262,83 @@ func TestPDLawCitations(t *testing.T) {
 	}
 }
 
+// The consumer protection law and the Housing Code are in the base: the
+// headings are parsed and every way of naming them in a text resolves to one
+// reference.
+func TestConsumerAndHousingLawCitations(t *testing.T) {
+	k := kb(t)
+	for _, ref := range []string{"ст. 18 ЗоЗПП", "ст. 23.1 ЗоЗПП", "ст. 26.1 ЗоЗПП", "ст. 155 ЖК РФ", "ст. 169 ЖК РФ", "ст. 684 ГК РФ"} {
+		if _, ok := k.byRef[ref]; !ok {
+			t.Errorf("%s is not in knowledge/", ref)
+		}
+	}
+	if ch := k.byRef["ст. 18 ЗоЗПП"]; ch == nil || ch.Code != "ЗоЗПП" || ch.Num != "18" {
+		t.Errorf("ст. 18 ЗоЗПП parsed wrong: %+v", ch)
+	}
+	if ch := k.byRef["ст. 155 ЖК РФ"]; ch == nil || ch.Code != "ЖК РФ" || ch.Num != "155" {
+		t.Errorf("ст. 155 ЖК РФ parsed wrong: %+v", ch)
+	}
+	zpp := []string{
+		"ст. 18 ЗоЗПП",
+		"ст. 18 Закона о защите прав потребителей",
+		"статья 18 Закона РФ \"О защите прав потребителей\"",
+		"статья 18 Закона РФ «О защите прав потребителей»",
+		"ст. 18 Закона РФ от 07.02.1992 № 2300-1",
+		"ст. 18 Закона РФ от 07.02.1992 N 2300-1 «О защите прав потребителей»",
+		"п. 1 ст. 18 Федерального закона № 2300-1",
+		"ст. 18 Закона № 2300-1",
+	}
+	for _, form := range zpp {
+		if c := k.Citations(form); len(c) != 1 || c[0].Ref != "ст. 18 ЗоЗПП" || !c[0].Verified {
+			t.Errorf("%q: want verified ст. 18 ЗоЗПП, got %+v", form, c)
+		}
+	}
+	if c := k.Citations("ст. 23.1 ЗоЗПП"); len(c) != 1 || c[0].Ref != "ст. 23.1 ЗоЗПП" || !c[0].Verified {
+		t.Errorf("dotted article of ЗоЗПП: %+v", c)
+	}
+	// An invented article is caught; another law numbered 2300-1 in another
+	// year, or an article number glued to the number, is not this law.
+	if c := k.Citations("ст. 999 ЗоЗПП"); len(c) != 1 || c[0].Verified {
+		t.Errorf("an unknown article of ЗоЗПП must be unverified, got %+v", c)
+	}
+	for _, form := range []string{"ст. 18 Закона РФ от 01.01.2000 № 2300-1", "ст. 182300-1"} {
+		for _, c := range k.Citations(form) {
+			if c.Verified {
+				t.Errorf("%q must not verify as %s", form, c.Ref)
+			}
+		}
+	}
+	if c := k.Citations("ст. 155 ЖК РФ и статья 999 ЖК РФ"); len(c) != 2 || c[0].Ref != "ст. 155 ЖК РФ" || !c[0].Verified || c[1].Verified {
+		t.Errorf("ЖК РФ citations: %+v", c)
+	}
+	// The other forms keep working next to the new ones.
+	mixed := k.Citations("ст. 70 ТК РФ, ст. 9 152-ФЗ, ст. 333.19 НК РФ, ст. 18 ЗоЗПП, ст. 155 ЖК РФ, ст. 810 ГК РФ")
+	if len(mixed) != 6 {
+		t.Fatalf("want 6 citations, got %+v", mixed)
+	}
+	for _, c := range mixed {
+		if !c.Verified {
+			t.Errorf("%s must be verified", c.Ref)
+		}
+	}
+	// A prompt block round-trips: Format renders headings that headRe reads.
+	if f := Format([]Chunk{*k.byRef["ст. 18 ЗоЗПП"]}); !headRe.MatchString(strings.SplitN(f, "\n", 2)[0]) {
+		t.Errorf("Format heading is not a fragment heading: %q", strings.SplitN(f, "\n", 2)[0])
+	}
+	for q, want := range map[string]string{
+		"сломался телефон по гарантии, вернуть деньги":   "ст. 18 ЗоЗПП",
+		"до какого числа платить за коммунальные услуги": "ст. 155 ЖК РФ",
+	} {
+		found := false
+		for _, n := range k.Search(q, 4) {
+			found = found || n.Ref == want
+		}
+		if !found {
+			t.Errorf("norms search misses %s for %q", want, q)
+		}
+	}
+}
+
 // Equal scores must not depend on the map order the query words are summed
 // in: the same question always gets the same norms (the stub cites the first).
 func TestSearchIsDeterministic(t *testing.T) {
