@@ -20,6 +20,8 @@ type AuroraBackgroundProps = {
  * an ellipse inside the layer that fades out on every side. The tone picks the stripe colour for a page or an
  * always-dark block. It never renders <main> (the site layout owns it) and
  * stops moving under reduced motion. Used sparingly, so it stays a surprise.
+ * Put it in a full-width parent, not inside a max-width container, or its
+ * sides show on wide screens.
  */
 export function AuroraBackground({ corner = "right", tone = "page", className }: AuroraBackgroundProps) {
   return (
