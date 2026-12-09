@@ -42,16 +42,19 @@ type Config struct {
 	TrustProxy                                               bool
 	// ProxyHops is how many trusted proxies stand before the API (dev:
 	// Next.js = 1; server: Caddy and Next.js = 2); 0 trusts no header.
-	ProxyHops          int
-	LLMProvider        string
-	GigaChatAuthKey    string
-	GigaChatScope      string
-	GigaChatURL        string
-	OpenRouterKey      string
-	OpenRouterModel    string
-	CloudRuKey         string
-	CloudRuModel       string
-	CloudRuURL         string
+	ProxyHops       int
+	LLMProvider     string
+	GigaChatAuthKey string
+	GigaChatScope   string
+	GigaChatURL     string
+	OpenRouterKey   string
+	OpenRouterModel string
+	CloudRuKey      string
+	CloudRuModel    string
+	CloudRuURL      string
+	// CloudRuExtraTokens is added to every request's token limit: reasoning
+	// models (GigaChat-4) spend part of it thinking before they answer.
+	CloudRuExtraTokens int
 	YandexClientID     string
 	YandexClientSecret string
 	// MFAKey encrypts staff TOTP secrets: 32 bytes, base64.
@@ -120,6 +123,7 @@ func Load() Config {
 		CloudRuKey:                os.Getenv("CLOUDRU_API_KEY"),
 		CloudRuModel:              os.Getenv("CLOUDRU_MODEL"),
 		CloudRuURL:                env("CLOUDRU_URL", "https://foundation-models.api.cloud.ru/v1"),
+		CloudRuExtraTokens:        envInt("CLOUDRU_EXTRA_TOKENS", 0),
 		YandexClientID:            os.Getenv("YANDEX_CLIENT_ID"),
 		YandexClientSecret:        os.Getenv("YANDEX_CLIENT_SECRET"),
 		MFAKey:                    os.Getenv("MFA_KEY"),
