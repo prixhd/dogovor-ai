@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,49 @@ func newTplService(t *testing.T) (*TemplateService, *store.Store) {
 		t.Fatal(err)
 	}
 	return ts, st
+}
+
+func TestSeedHonoursYAMLStatus(t *testing.T) {
+	ts, st := newTplService(t)
+	ctx := context.Background()
+	raw, err := os.ReadFile(filepath.Join(repoTemplates, "zaym.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"reviewed", "draft"} {
+		slug := "seed-" + status + "-" + uuid.NewString()[:8]
+		src := strings.Replace(string(raw), "slug: zaym", "slug: "+slug, 1)
+		src = regexp.MustCompile(`(?m)^status: .*$`).ReplaceAllString(src, "status: "+status)
+		src = regexp.MustCompile(`(?m)^reviewed_at: .*\n`).ReplaceAllString(src, "")
+		if status == "reviewed" {
+			src = strings.Replace(src, "status: reviewed\n", "status: reviewed\nreviewed_at: \"2026-12-09\"\n", 1)
+		}
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, slug+".yaml"), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = st.DB.Exec(context.Background(), `DELETE FROM templates WHERE slug = $1`, slug)
+			_ = ts.Reload(context.Background())
+		})
+		if n, err := ts.Seed(ctx, dir); err != nil || n != 1 {
+			t.Fatalf("%s: seed %d %v", status, n, err)
+		}
+		v, err := st.GetTemplateVersion(ctx, slug, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := store.TplDraft
+		if status == "reviewed" {
+			want = store.TplReviewed
+		}
+		if v.Status != want {
+			t.Errorf("yaml %q: stored status %q, want %q", status, v.Status, want)
+		}
+		if (status == "reviewed") != (v.ReviewedAt != nil) {
+			t.Errorf("yaml %q: reviewed_at = %v", status, v.ReviewedAt)
+		}
+	}
 }
 
 func TestSeedFromRepoIsIdempotent(t *testing.T) {

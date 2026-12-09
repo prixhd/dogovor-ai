@@ -87,6 +87,13 @@ type Config struct {
 
 // Load reads configuration from the environment with sane local defaults.
 func Load() Config {
+	// Help-widget notices carry only a request number and an admin link, so
+	// they may go to the alerts group when no separate chat is configured;
+	// this lets a fresh server show the widget without extra setup.
+	supportNotifyChat := strings.TrimSpace(os.Getenv("SUPPORT_NOTIFY_CHAT_ID"))
+	if supportNotifyChat == "" {
+		supportNotifyChat = os.Getenv("TELEGRAM_CHAT_ID")
+	}
 	appURL := env("APP_URL", "http://localhost:3000")
 	return Config{
 		Addr:                      env("API_ADDR", ":8080"),
@@ -94,7 +101,7 @@ func Load() Config {
 		SentryEnvironment:         env("SENTRY_ENVIRONMENT", "production"),
 		TelegramBotToken:          os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID:            os.Getenv("TELEGRAM_CHAT_ID"),
-		SupportNotifyChatID:       os.Getenv("SUPPORT_NOTIFY_CHAT_ID"),
+		SupportNotifyChatID:       supportNotifyChat,
 		SupportNotifyLawyerThread: os.Getenv("SUPPORT_NOTIFY_LAWYER_THREAD"),
 		SupportNotifySiteThread:   os.Getenv("SUPPORT_NOTIFY_SITE_THREAD"),
 		SupportNotifyEmail:        strings.TrimSpace(os.Getenv("SUPPORT_NOTIFY_EMAIL")),
