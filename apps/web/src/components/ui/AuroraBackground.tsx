@@ -15,8 +15,9 @@ type AuroraBackgroundProps = {
  * `.aurora` in globals.css). A decorative layer only, not a wrapper: drop it
  * into a `relative isolate` block as the first child. It has no walls: the
  * wrapper clips only horizontally (no sideways scroll on phones), so the glow
- * may rise above the block, and the mask is an ellipse inside the layer that
- * fades out on every side. The tone picks the stripe colour for a page or an
+ * may rise above the block (inside a block with `overflow-hidden`, such as
+ * the dark AI panel, the block's own edges clip it instead), and the mask is
+ * an ellipse inside the layer that fades out on every side. The tone picks the stripe colour for a page or an
  * always-dark block. It never renders <main> (the site layout owns it) and
  * stops moving under reduced motion. Used sparingly, so it stays a surprise.
  */

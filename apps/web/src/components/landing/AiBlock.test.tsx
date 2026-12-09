@@ -8,11 +8,17 @@ vi.mock("next/link", () => ({ default: LinkMock }));
 
 // The one dark block of the home page (08-mvp-plan, section 4; design review 09.12).
 describe("AiBlock", () => {
-  it("is a titled region on the always-dark ink block, with the way to the assistant", () => {
+  it("is a titled region with a contained dark panel (aurora clipped inside), with the way to the assistant", () => {
     render(<AiBlock />);
     const block = screen.getByRole("region", { name: "ИИ предлагает, решаете вы" });
-    expect(block.querySelector('.aurora[data-tone="ink"]')).not.toBeNull();
-    expect(block.className).toContain("--ink-block");
+    expect(block.className).not.toContain("linear-gradient");
+    const panel = block.querySelector(".bg-ink-block");
+    expect(panel).not.toBeNull();
+    expect(panel!.className).toContain("overflow-hidden");
+    expect(panel!.className).toContain("rounded-");
+    const aurora = block.querySelector('.aurora[data-tone="ink"]');
+    expect(aurora).not.toBeNull();
+    expect(panel!.contains(aurora)).toBe(true);
     expect(screen.getByRole("link", { name: "Спросить ИИ" })).toHaveAttribute("href", "/ai");
   });
 
