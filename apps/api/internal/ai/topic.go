@@ -3,6 +3,7 @@ package ai
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // OffTopicMarker is what the model answers to requests outside the service's
@@ -60,9 +61,33 @@ const markerWord = "OFFTOPIC"
 var markerNoise = strings.NewReplacer("\u200b", "", "\u200c", "", "\u200d", "", "\ufeff", "", "-", "", "_", "", " ", "")
 
 // IsOffTopicReply reports a model answer that carries the marker anywhere
-// (a legal answer never contains this Latin word).
+// (a legal answer never contains this Latin word), or that is the provider's
+// own canned refusal.
 func IsOffTopicReply(s string) bool {
-	return strings.Contains(markerNoise.Replace(strings.ToUpper(s)), markerWord)
+	return strings.Contains(markerNoise.Replace(strings.ToUpper(s)), markerWord) || providerRefusal(s)
+}
+
+// providerRefusals are GigaChat's built-in refusals (its own safety filter
+// answers them instead of our marker, e.g. to «как взломать Wi-Fi»).
+var providerRefusals = []string{
+	"не могу общаться на выбранные вами темы",
+	"что-то в вашем вопросе меня смущает",
+	"не люблю менять тему разговора",
+}
+
+// providerRefusal reports a short answer that is a canned refusal: a long
+// legal answer that happens to quote the phrase is kept.
+func providerRefusal(s string) bool {
+	if utf8.RuneCountInString(s) > 300 {
+		return false
+	}
+	low := strings.ToLower(s)
+	for _, p := range providerRefusals {
+		if strings.Contains(low, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // markerRe finds the marker word with the noise models put inside it.
