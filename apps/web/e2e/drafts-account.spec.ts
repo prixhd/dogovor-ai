@@ -18,9 +18,18 @@ test("constructor: a signed-in draft survives signing out and in", async ({ page
 
   const login = await page.request.post("/api/auth/login", { data: { email, password } });
   expect(login.ok()).toBe(true);
+  // Opening the template afresh (no browser copy, no ?doc=) offers to continue the draft.
+  await page.goto("/c/trudovoy-dogovor");
+  const banner = page.getByRole("status").filter({ hasText: "У вас есть черновик" });
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page).toHaveURL(/\?doc=/);
+  await expect(page.locator("input[data-field]").first()).toHaveValue("ООО «Черновик»");
+
   await page.goto("/account");
   const row = page.getByRole("row", { name: /Трудовой договор/ }).first();
   await expect(row.getByText("Черновик")).toBeVisible();
+  await expect(page.getByText("Черновики без изменений удаляются через 30 дней.")).toBeVisible();
   await row.getByRole("link").first().click();
   await expect(page.locator("input[data-field]").first()).toHaveValue("ООО «Черновик»");
 });

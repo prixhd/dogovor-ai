@@ -127,6 +127,7 @@ export default function DocumentsPage() {
             <section aria-labelledby="all" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 id="all" className="text-ui font-semibold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
+                {docs!.some((d) => d.draft) && <p className="text-sm text-text-2">Черновики без изменений удаляются через 30 дней.</p>}
                 <div className="ml-auto flex h-10 items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
                   <Search className="size-4 text-text-2" />
                   <input aria-label="Поиск по документам" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск…" className="w-40 bg-transparent text-sm outline-none" />
