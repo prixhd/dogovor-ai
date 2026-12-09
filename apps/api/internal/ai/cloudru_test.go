@@ -76,6 +76,58 @@ func TestCloudRuStreamsAndCountsUsage(t *testing.T) {
 	}
 }
 
+// reasoningChat behaves like GigaChat-4 on cloud.ru (checked live 09.12):
+// thoughts come in delta.reasoning before the answer, and every chunk
+// carries the running usage total.
+func reasoningChat(t *testing.T, body *map[string]any) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		*body = nil
+		if err := json.NewDecoder(r.Body).Decode(body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunks := []string{
+			`{"choices":[{"delta":{"role":"assistant","content":""}}],"usage":{"prompt_tokens":46,"completion_tokens":0}}`,
+			`{"choices":[{"delta":{"reasoning":"Надо дать определение"}}],"usage":{"prompt_tokens":46,"completion_tokens":5}}`,
+			`{"choices":[{"delta":{"content":"Договор займа","reasoning":null}}],"usage":{"prompt_tokens":46,"completion_tokens":8}}`,
+			`{"choices":[{"delta":{"content":" — соглашение."},"finish_reason":"stop"}],"usage":{"prompt_tokens":46,"completion_tokens":11}}`,
+		}
+		for _, c := range chunks {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", c)
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}
+}
+
+func TestCloudRuReasoningModel(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(reasoningChat(t, &body))
+	defer srv.Close()
+
+	for _, tc := range []struct{ extra, want int }{{0, 200}, {600, 800}} {
+		p, err := NewProvider(config.Config{LLMProvider: "cloudru", CloudRuKey: "k", CloudRuModel: "GigaChat/GigaChat-4-37B-A3",
+			CloudRuURL: srv.URL, CloudRuExtraTokens: tc.extra})
+		if err != nil {
+			t.Fatalf("NewProvider: %v", err)
+		}
+		text, u, err := Complete(context.Background(), p, Request{MaxTokens: 200})
+		if err != nil {
+			t.Fatalf("extra %d: Complete: %v", tc.extra, err)
+		}
+		// Thoughts never reach the user; the reserve keeps them from eating the answer.
+		if text != "Договор займа — соглашение." {
+			t.Errorf("extra %d: text = %q", tc.extra, text)
+		}
+		if got := body["max_tokens"]; got != float64(tc.want) {
+			t.Errorf("extra %d: max_tokens = %v, want %d", tc.extra, got, tc.want)
+		}
+		// Running totals: the last one counts, summing would overcharge.
+		if u.PromptTokens != 46 || u.CompletionTokens != 11 {
+			t.Errorf("extra %d: usage = %+v, want 46/11", tc.extra, u)
+		}
+	}
+}
+
 func TestCloudRuRequiresKeyAndModel(t *testing.T) {
 	for _, cfg := range []config.Config{
 		{LLMProvider: "cloudru", CloudRuModel: "m"},

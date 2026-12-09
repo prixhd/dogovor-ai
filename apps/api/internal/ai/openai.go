@@ -28,6 +28,9 @@ type openAICompat struct {
 	// vLLM-style servers send them only on request, and spending limits
 	// are counted from them.
 	includeUsage bool
+	// extraTokens is added to max_tokens for reasoning models, whose
+	// thoughts (delta.reasoning, never shown) count against the limit.
+	extraTokens int
 }
 
 func (o *openAICompat) Name() string { return o.name }
@@ -44,6 +47,7 @@ func (o *openAICompat) Stream(ctx context.Context, req Request, onDelta func(str
 	if maxTok == 0 {
 		maxTok = 800
 	}
+	maxTok += o.extraTokens
 	payload := map[string]any{"model": o.model, "messages": msgs, "stream": true, "max_tokens": maxTok, "temperature": 0.2}
 	if o.includeUsage {
 		payload["stream_options"] = map[string]any{"include_usage": true}
@@ -135,6 +139,7 @@ func NewCloudRu(cfg config.Config) LLMProvider {
 		auth:         func(context.Context) (string, error) { return "Bearer " + key, nil },
 		client:       &http.Client{Timeout: 90 * time.Second},
 		includeUsage: true,
+		extraTokens:  max(cfg.CloudRuExtraTokens, 0),
 	}
 }
 
