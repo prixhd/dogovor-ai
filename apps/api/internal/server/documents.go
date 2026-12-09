@@ -74,6 +74,9 @@ type docReq struct {
 	Title        *string     `json:"title"`
 	Data         *tmpl.Data  `json:"data"`
 	Edits        *tmpl.Edits `json:"edits"`
+	// Draft: true on the autosave that creates a questionnaire draft;
+	// false from «Сохранить» or a download. Omitted keeps the mark.
+	Draft *bool `json:"draft"`
 }
 
 func (s *Server) docID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
@@ -126,7 +129,11 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	dj, _ := json.Marshal(clean)
 	ej, _ := json.Marshal(edits)
-	doc, err := s.Store.CreateDocument(r.Context(), sessionFrom(r).User.ID, t.Slug, t.Version, title, dj, ej)
+	create := s.Store.CreateDocument
+	if req.Draft != nil && *req.Draft {
+		create = s.Store.CreateDraftDocument
+	}
+	doc, err := create(r.Context(), sessionFrom(r).User.ID, t.Slug, t.Version, title, dj, ej)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -192,7 +199,7 @@ func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		title = &tt
 	}
-	doc, err := s.Store.UpdateDocument(r.Context(), owner, id, title, dj, ej)
+	doc, err := s.Store.PatchDocument(r.Context(), owner, id, title, dj, ej, req.Draft)
 	if s.storeErr(w, err, "Документ не найден") {
 		return
 	}

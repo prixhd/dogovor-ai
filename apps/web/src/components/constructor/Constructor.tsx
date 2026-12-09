@@ -36,8 +36,9 @@ const modes: { id: Mode; label: string; short: string; icon: typeof ClipboardLis
 ];
 
 export function Constructor({ template: t, docId, initialMode = "form", publishedVersion, lawyerChat = false }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number; lawyerChat?: boolean }) {
-  const d = useDocument(t, docId);
   const { user } = useAuth();
+  // Signed in: the questionnaire is saved to the account as a draft (owner, 09.12).
+  const d = useDocument(t, docId, { autosave: !!user });
   const toast = useToast();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -235,6 +236,11 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             ))}
           </div>
           <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*:last-child]:flex-1">
+            {user && d.autosaved !== "idle" && (
+              <span role="status" className={cn("hidden whitespace-nowrap text-caption md:inline", d.autosaved === "error" ? "text-danger" : "text-text-2")}>
+                {d.autosaved === "saving" ? "Сохраняется…" : d.autosaved === "error" ? "Черновик не сохранился" : "Сохранено в кабинете"}
+              </span>
+            )}
             <Button variant="secondary" size="sm" onClick={save} loading={busy === "save"} aria-label="Сохранить"><Save className="size-4" /><span className="hidden lg:inline">Сохранить</span></Button>
             <DownloadMenu busy={busy} onDownload={download} />
           </div>
