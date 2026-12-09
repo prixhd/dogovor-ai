@@ -62,7 +62,7 @@ export default async function Home() {
         </Link>
       </Topic>
 
-      <Topic id="how" title="Как это работает" kicker="Три шага до готового файла">
+      <Topic id="how" title="Как это работает" kicker="Три шага до готового файла" aurora="right">
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
         <FeatureGrid as="ol">
           {[
@@ -105,15 +105,16 @@ export default async function Home() {
         </div>
       </Topic>
 
-      <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном">
+      <Topic id="faq" title="Вопросы и ответы" kicker="Коротко о главном" aurora="left">
         <Faq items={faq} />
         <div className="relative mt-20">
           <CrossDecor at="top-start" />
           <CrossDecor at="bottom-end" />
           <div data-testid="final-cta" className="relative isolate flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-accent px-6 py-16 text-center text-white dark:text-accent-ink">
-            {/* The rosette of the first screen at both sides, pale, in the text colour (owner, 05.12). */}
-            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
-            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
+            {/* The rosette of the first screen at both sides, pale, in the text colour
+                (owner, 05.12); gone below 768 px, where the two would overlap (owner, 09.12). */}
+            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -right-14 hidden md:block -top-[72px] -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
+            <span data-testid="cta-rosette" aria-hidden className="pointer-events-none absolute -bottom-20 hidden md:block -left-14 -z-10 w-[380px] opacity-[0.13]"><Guilloche className="w-full" /></span>
             <Sparkles className="size-8" />
             <h2 className="max-w-2xl font-display text-3xl font-extrabold tracking-tight sm:text-5xl">Соберите первый документ прямо сейчас</h2>
             <Link href="/catalog" className="inline-flex h-14 items-center gap-2 rounded-full bg-surface px-8 font-medium text-text transition-colors hover:bg-surface-2">

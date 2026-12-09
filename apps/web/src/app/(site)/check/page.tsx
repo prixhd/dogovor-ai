@@ -4,6 +4,7 @@ import { AICheckWarning } from "@/components/check/AICheckWarning";
 import { CheckUpload } from "@/components/check/CheckUpload";
 import { SupportButton } from "@/components/support/SupportButton";
 import { supportEnabled } from "@/lib/supportConfig";
+import { AuroraBackground } from "@/components/ui/AuroraBackground";
 
 // Rendered per request: the strict CSP puts a fresh nonce on every script (lib/csp.ts).
 export const dynamic = "force-dynamic";
@@ -20,7 +21,8 @@ export const metadata: Metadata = {
 export default async function CheckPage() {
   const lawyer = await supportEnabled();
   return (
-    <div className="mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:py-14">
+    <div className="relative isolate mx-auto grid max-w-[1240px] gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_1.2fr] lg:py-14">
+      <AuroraBackground corner="left" className="inset-x-0 top-0 h-[560px]" />
       <div className="flex flex-col gap-5">
         <span className="inline-flex items-center gap-2 self-start rounded-full bg-ai-soft px-3 py-1.5 text-caption font-medium text-ai-strong"><FileSearch className="size-4" />Проверка документов</span>
         <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">Проверьте документ до подписания</h1>

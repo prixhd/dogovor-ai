@@ -157,6 +157,12 @@ test("home: the final block has white text and two rosettes", async ({ page }) =
   await page.goto("/");
   const cta = page.getByTestId("final-cta");
   await expect(cta.getByTestId("cta-rosette")).toHaveCount(2);
+  await expect(cta.getByTestId("cta-rosette").first()).toBeVisible();
+  // Below 768 px the two rosettes would overlap, so they go (owner, 09.12).
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(cta.getByTestId("cta-rosette").first()).toBeHidden();
+  await expect(cta.getByTestId("cta-rosette").last()).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
   const link = cta.getByRole("link", { name: "Выбрать документ" });
   await expect(cta.getByRole("heading", { level: 2 })).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(link).toBeVisible();

@@ -3,6 +3,7 @@ import { BadgePercent } from "lucide-react";
 import { Faq } from "@/components/landing/Faq";
 import { TariffCards } from "@/components/tariffs/TariffCards";
 import { compareRows, fetchLimits, plans } from "@/lib/tariffs";
+import { AuroraBackground } from "@/components/ui/AuroraBackground";
 
 export const metadata: Metadata = {
   title: "Тарифы",
@@ -25,7 +26,8 @@ export default async function TariffsPage() {
   const rows = compareRows(limits);
   const list = plans(limits);
   return (
-    <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-10 sm:px-6 lg:py-14">
+    <div className="relative isolate mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-10 sm:px-6 lg:py-14">
+      <AuroraBackground className="inset-x-0 top-0 h-[560px]" />
       <header className="flex max-w-3xl flex-col gap-4">
         <span className="inline-flex items-center gap-2 self-start rounded-full bg-surface-2 px-3 py-1.5 text-caption font-medium"><BadgePercent className="size-4 text-accent" />Тарифы</span>
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Сейчас всё бесплатно</h1>
