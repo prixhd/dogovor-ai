@@ -43,7 +43,7 @@ func TestAIDocumentsAndConversations(t *testing.T) {
 	if _, _, err := s.GetConversation(ctx, other.ID, c.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign get: %v", err)
 	}
-	list, err := s.ListConversations(ctx, u.ID)
+	list, err := s.ListConversations(ctx, u.ID, 25, 0)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %v %d", err, len(list))
 	}
@@ -62,7 +62,7 @@ func TestAIDocumentsAndConversations(t *testing.T) {
 	if err := s.DeleteConversation(ctx, u.ID, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := s.ListConversations(ctx, u.ID); len(list) != 0 {
+	if list, _ := s.ListConversations(ctx, u.ID, 25, 0); len(list) != 0 {
 		t.Fatal("conversation should be gone")
 	}
 }
@@ -130,7 +130,7 @@ func TestAIHistoryIsEncryptedAtRest(t *testing.T) {
 	if err != nil || c.Title != q || len(msgs) != 3 || msgs[0].Content != q || msgs[1].Content != a {
 		t.Fatalf("read back: %v %+v %+v", err, c, msgs)
 	}
-	list, err := s.ListConversations(ctx, u.ID)
+	list, err := s.ListConversations(ctx, u.ID, 25, 0)
 	if err != nil || len(list) != 1 || list[0].Title != q {
 		t.Fatalf("list: %v %+v", err, list)
 	}

@@ -86,13 +86,19 @@ func (s *Store) AddAIMessage(ctx context.Context, owner, convID uuid.UUID, role,
 	return err
 }
 
-// ListConversations returns the owner's latest conversations.
-func (s *Store) ListConversations(ctx context.Context, owner uuid.UUID) ([]Conversation, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 100`, owner)
+// ListConversations returns one page of the owner's conversations.
+func (s *Store) ListConversations(ctx context.Context, owner uuid.UUID, limit, offset int) ([]Conversation, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+convCols+` FROM ai_conversations WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2 OFFSET $3`, owner, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) { return s.scanConv(owner, r) })
+}
+
+func (s *Store) CountConversations(ctx context.Context, owner uuid.UUID) (int, error) {
+	var total int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM ai_conversations WHERE owner_id = $1`, owner).Scan(&total)
+	return total, err
 }
 
 // GetConversation returns a conversation of the owner with its messages.

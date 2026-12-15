@@ -136,14 +136,42 @@ func (s *Server) decodeParty(w http.ResponseWriter, r *http.Request, prev map[st
 	return &req, true
 }
 
+func listPageSize(r *http.Request) int {
+	if n, err := strconv.Atoi(r.URL.Query().Get("pageSize")); err == nil && n > 0 {
+		return min(n, 100)
+	}
+	return 25
+}
+
 func (s *Server) listParties(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListParties(r.Context(), sessionFrom(r).User.ID)
+	ctx, owner := r.Context(), sessionFrom(r).User.ID
+	params := r.URL.Query()
+	paged := params.Has("page") || params.Has("pageSize")
+	page, size := 1, 500
+	var total int
+	if paged {
+		page, size = pageParam(r), listPageSize(r)
+		var err error
+		total, err = s.Store.CountParties(ctx, owner)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	list, err := s.Store.ListParties(ctx, owner, size, (page-1)*size)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	if list == nil {
+		list = []store.Party{}
+	}
+	out := map[string]any{"parties": list}
+	if paged {
+		out["total"], out["page"], out["pageSize"] = total, page, size
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"parties": list})
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 func (s *Server) createParty(w http.ResponseWriter, r *http.Request) {
@@ -216,10 +244,7 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
 	if !paged {
 		list, err = s.Store.ListDocuments(ctx, owner)
 	} else {
-		page, size = pageParam(r), 25
-		if n, e := strconv.Atoi(params.Get("pageSize")); e == nil && n > 0 {
-			size = min(n, 100)
-		}
+		page, size = pageParam(r), listPageSize(r)
 		q := strings.ToLower(strings.TrimSpace(params.Get("q")))
 		asc := params.Get("sort") == "oldest"
 		var match func(store.Document) bool
