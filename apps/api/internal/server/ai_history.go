@@ -39,7 +39,7 @@ func withDutyCards(msgs []store.AIMessage, rates *store.DutyRatesState) []chatMe
 			continue
 		}
 		if rates != nil && i > 0 && msgs[i-1].Role == "user" {
-			_, out[i].Duty = dutyForChat(turns, rates.Ours, rates.Changed())
+			_, out[i].Duty = dutyForChat(turns, *rates)
 		}
 	}
 	return out

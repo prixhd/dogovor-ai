@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { AdminPageHead } from "@/components/admin/AdminPageHead";
 import { SectionGuard } from "@/components/admin/AdminShell";
@@ -35,6 +35,7 @@ function Users() {
   const [data, setData] = useState<Page | null>(null);
   const [confirm, setConfirm] = useState<UserRow | null>(null);
   const [resetting, setResetting] = useState<UserRow | null>(null);
+  const request = useRef({ sequence: 0 });
 
   useEffect(() => {
     const h = setTimeout(() => {
@@ -45,14 +46,21 @@ function Users() {
   }, [q]);
 
   const load = useCallback(async () => {
+    const seq = ++request.current.sequence;
     try {
-      setData(await api<Page>(`/admin/users?q=${encodeURIComponent(query)}&page=${page}`));
+      const result = await api<Page>(`/admin/users?q=${encodeURIComponent(query)}&page=${page}`);
+      if (seq !== request.current.sequence) return;
+      const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+      if (page > pages) setPage(pages);
+      else setData(result);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Ошибка", "error");
+      if (seq === request.current.sequence) toast(e instanceof Error ? e.message : "Ошибка", "error");
     }
   }, [query, page, toast]);
   useEffect(() => {
-    load();
+    const pending = request.current;
+    void load();
+    return () => { pending.sequence++; };
   }, [load]);
 
   const patch = async (u: UserRow, body: { role?: Role; blocked?: boolean }, ok: string) => {

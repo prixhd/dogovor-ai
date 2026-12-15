@@ -32,7 +32,7 @@ func (s *Server) dutyRequisites(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out := map[string]any{"available": st.Available(), "site": requisitesSites[court], "courtInvoiceUrl": courtInvoiceURL(court)}
+	out := map[string]any{"available": st.Available(), "verification": dutyCheck(st.Status, st.MatchedAt, time.Now()), "matchedAt": st.MatchedAt, "site": requisitesSites[court], "courtInvoiceUrl": courtInvoiceURL(court)}
 	if st.Available() {
 		// The last time ours matched the court's slip (a failed check since
 		// does not count), or the day the seed was read.

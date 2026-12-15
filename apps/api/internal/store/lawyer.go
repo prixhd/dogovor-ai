@@ -94,7 +94,7 @@ func (s *Store) sealText(k rowKey, text string) ([]byte, error) {
 }
 
 // CreateLawyerRequest stores a snapshot and, if given, the user's first message.
-func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID *uuid.UUID, slug string, version int, title string, data, edits json.RawMessage, complete bool, firstMsg string) (LawyerRequest, error) {
+func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID *uuid.UUID, slug string, version int, title string, data, edits json.RawMessage, complete bool, firstMsg string, noticeQueue ...string) (LawyerRequest, error) {
 	id := newID()
 	k := rowKey{owner, id}
 	encData, err := s.sealJSON(k, colLawyerData, orEmpty(data))
@@ -121,8 +121,12 @@ func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID 
 			return err
 		}
 		if encMsg != nil {
-			_, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, encMsg)
-			return err
+			if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, encMsg); err != nil {
+				return err
+			}
+		}
+		if len(noticeQueue) > 0 {
+			return enqueueStaffNotice(ctx, tx, noticeQueue[0], id, nil)
 		}
 		return nil
 	})
@@ -145,12 +149,13 @@ func (s *Store) CreateLawyerRequest(ctx context.Context, owner uuid.UUID, docID 
 // guest, who must leave GuestEmail (and may only write to support: the
 // database refuses anything else).
 type SupportInput struct {
-	Owner      *uuid.UUID
-	GuestEmail string
-	Topic      string
-	Category   string
-	Title      string
-	Message    string
+	Owner       *uuid.UUID
+	GuestEmail  string
+	Topic       string
+	Category    string
+	Title       string
+	Message     string
+	NoticeQueue string
 }
 
 // CreateSupportRequest stores a widget request with its first message.
@@ -185,8 +190,10 @@ func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (Lawy
 			VALUES ($1, $2, '', 0, '', $3, $4, $5, true, $6, $7, $8)`, id, in.Owner, encTitle, empty, emptyEdits, in.Topic, in.Category, email); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, msg)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, msg); err != nil {
+			return err
+		}
+		return enqueueStaffNotice(ctx, tx, in.NoticeQueue, id, nil)
 	})
 	if err != nil {
 		return LawyerRequest{}, err
@@ -325,18 +332,38 @@ func (s *Store) AdminGetLawyerRequest(ctx context.Context, id uuid.UUID) (Lawyer
 // AddLawyerMessage adds a message: a user's sets the status to new, a staff
 // member's to answered. It returns the status before the change.
 func (s *Store) AddLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text string) (string, error) {
-	prev, _, err := s.addLawyerMessage(ctx, requestID, author, staffID, text)
+	prev, _, err := s.addLawyerMessage(ctx, requestID, author, staffID, text, "")
 	return prev, err
 }
 
 // AddStaffMessage adds a staff reply and returns its id (the guest's reply
 // email names it).
 func (s *Store) AddStaffMessage(ctx context.Context, requestID uuid.UUID, staffID *uuid.UUID, text string) (int64, error) {
-	_, id, err := s.addLawyerMessage(ctx, requestID, "staff", staffID, text)
+	_, id, err := s.addLawyerMessage(ctx, requestID, "staff", staffID, text, "")
 	return id, err
 }
 
-func (s *Store) addLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text string) (string, int64, error) {
+// ReplyWithMail saves the reply and its notification together.
+func (s *Store) ReplyWithMail(ctx context.Context, requestID, staffID uuid.UUID, text, queue string) error {
+	_, _, err := s.addLawyerMessage(ctx, requestID, "staff", &staffID, text, queue)
+	return err
+}
+
+// UserMessageWithNotice notifies staff when a reply returns a request to New.
+func (s *Store) UserMessageWithNotice(ctx context.Context, id uuid.UUID, text, queue string) error {
+	_, _, err := s.addLawyerMessage(ctx, id, "user", nil, text, queue)
+	return err
+}
+
+func enqueueStaffNotice(ctx context.Context, tx pgx.Tx, queue string, id uuid.UUID, msgID *int64) error {
+	if queue == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, request_id, message_id) VALUES ($1,$2,$3,$4)`, queue, MailStaffNotice, id, msgID)
+	return err
+}
+
+func (s *Store) addLawyerMessage(ctx context.Context, requestID uuid.UUID, author string, staffID *uuid.UUID, text, queue string) (string, int64, error) {
 	status := LawyerNew
 	if author == "staff" {
 		status = LawyerAnswered
@@ -357,7 +384,23 @@ func (s *Store) addLawyerMessage(ctx context.Context, requestID uuid.UUID, autho
 		if err := tx.QueryRow(ctx, `INSERT INTO lawyer_messages (request_id, author, staff_id, text_enc) VALUES ($1, $2, $3, $4) RETURNING id`, requestID, author, staffID, enc).Scan(&msgID); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, setLawyerStatusSQL, requestID, status)
+		if _, err := tx.Exec(ctx, setLawyerStatusSQL, requestID, status); err != nil {
+			return err
+		}
+		if queue == "" {
+			return nil
+		}
+		if author == "user" {
+			if prev != LawyerNew {
+				return enqueueStaffNotice(ctx, tx, queue, requestID, &msgID)
+			}
+			return nil
+		}
+		if owner == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, request_id, message_id) VALUES ($1,$2,$3,$4)`, queue, MailSupportReply, requestID, msgID)
+		} else {
+			_, err = tx.Exec(ctx, `INSERT INTO mail_jobs (queue, kind, user_id, request_id) VALUES ($1,$2,$3,$4)`, queue, MailLawyerReply, owner, requestID)
+		}
 		return err
 	})
 	return prev, msgID, err

@@ -31,7 +31,16 @@ export const hasSlip = (kind: Kind) => kind === "claim" || kind === "order" || k
 export type Band = { upTo: number | null; base: number; over: number; rate: number };
 export type Scale = { bands: Band[]; cap: number; orderFloor: number; orderShare: number; writShare: number };
 export type DutyRates = { general: Scale; arbitration: Scale; fixed: Record<"appeal" | "cassation" | "supreme" | "nonproperty", Record<Party, number>> };
-export type RatesAnswer = { rates: DutyRates; changed: boolean; checkedAt: string | null; courtCalcUrl: string };
+export function dutyWarning(status?: string, subject = "Ставки арбитражного суда") {
+  switch (status) {
+    case "ok": return "";
+    case "mismatch": return subject + " отличаются от данных на сайте суда.";
+    case "check_failed": return subject + " не удалось сверить при последней проверке.";
+    default: return subject + " требуют проверки. Свежей сверки нет.";
+  }
+}
+
+export type RatesAnswer = { verification?: string; matchedAt?: string | null; rates: DutyRates; changed: boolean; checkedAt: string | null; courtCalcUrl: string };
 
 const ARTICLE: Record<Court, string> = { general: "ст. 333.19 НК РФ", arbitration: "ст. 333.21 НК РФ" };
 const FIXED_KINDS = ["appeal", "cassation", "supreme", "nonproperty"] as const;
@@ -58,7 +67,7 @@ export function parseRatesAnswer(v: unknown): RatesAnswer | null {
   if (!r || typeof a.changed !== "boolean" || !isScale(r.general) || !isScale(r.arbitration)) return null;
   const f = r.fixed as Record<string, Record<string, unknown>> | undefined;
   if (!f || !FIXED_KINDS.every((k) => isNum(f[k]?.person) && isNum(f[k]?.org))) return null;
-  return { rates: r as unknown as DutyRates, changed: a.changed, checkedAt: typeof a.checkedAt === "string" ? a.checkedAt : null, courtCalcUrl: typeof a.courtCalcUrl === "string" ? a.courtCalcUrl : "https://msk.arbitr.ru/process/duty/calc" };
+  return { verification: a.changed ? "mismatch" : typeof a.verification === "string" ? a.verification : "stale", matchedAt: typeof a.matchedAt === "string" ? a.matchedAt : null, rates: r as unknown as DutyRates, changed: a.changed, checkedAt: typeof a.checkedAt === "string" ? a.checkedAt : null, courtCalcUrl: typeof a.courtCalcUrl === "string" ? a.courtCalcUrl : "https://msk.arbitr.ru/process/duty/calc" };
 }
 
 const rub = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/ /g, " ")} ₽`;

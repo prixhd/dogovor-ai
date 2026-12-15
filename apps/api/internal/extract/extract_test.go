@@ -88,6 +88,10 @@ func TestTextPDF(t *testing.T) {
 	if _, err := Text(ctx, pdf); !errors.Is(err, ErrScan) {
 		t.Fatalf("scan: %v", err)
 	}
+	PDFToText = func(context.Context, []byte) (string, error) { return "Условия\f\n\fПодписи\f", nil }
+	if _, err := Text(ctx, pdf); !errors.Is(err, ErrScan) {
+		t.Fatalf("mixed text and scan: %v", err)
+	}
 	PDFToText = func(context.Context, []byte) (string, error) { return "", exec.ErrNotFound }
 	if _, err := Text(ctx, pdf); !errors.Is(err, ErrPDFUnavailable) {
 		t.Fatalf("no pdftotext: %v", err)

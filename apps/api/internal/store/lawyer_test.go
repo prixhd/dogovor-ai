@@ -344,3 +344,30 @@ func TestOwnLawyerRequestTopic(t *testing.T) {
 		t.Fatalf("other user: %v", err)
 	}
 }
+
+func TestSupportNoticeSurvivesWorkerLease(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	queue := "support-restart-" + uuid.NewString()
+	t.Cleanup(func() {
+		_, _ = s.DB.Exec(context.Background(), `DELETE FROM mail_jobs WHERE queue = $1`, queue)
+	})
+	r, err := s.CreateSupportRequest(ctx, SupportInput{
+		GuestEmail: "restart@example.test", Topic: TopicSupport, Category: "other",
+		Title: "Тест доставки", Message: "Макет обращения", NoticeQueue: queue,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.ClaimMail(ctx, queue, time.Minute)
+	if err != nil || first.Kind != MailStaffNotice || first.RequestID == nil || *first.RequestID != r.ID {
+		t.Fatalf("no durable notice for the new request: %+v, %v", first, err)
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET locked_until = now() - interval '1 second' WHERE id = $1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	next, err := New(s.DB).ClaimMail(ctx, queue, time.Minute)
+	if err != nil || next.ID != first.ID || next.Attempts != 2 {
+		t.Fatalf("replacement worker could not resume delivery: %+v, %v", next, err)
+	}
+}

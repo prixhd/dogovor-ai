@@ -6,5 +6,6 @@ export const metadata: Metadata = { title: "Результат проверки 
 type Props = { params: Promise<{ id: string }> };
 
 export default async function CheckResultPage({ params }: Props) {
-  return <CheckResult id={(await params).id} />;
+  const { id } = await params;
+  return <CheckResult key={id} id={id} />;
 }

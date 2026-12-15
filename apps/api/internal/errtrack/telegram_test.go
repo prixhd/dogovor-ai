@@ -289,3 +289,24 @@ func TestTelegramDoesNotRetryATimeout(t *testing.T) {
 		t.Fatalf("timeout retried: %d calls", calls.Load())
 	}
 }
+
+func TestTelegramDeliveryReportsServerFailureToWorker(t *testing.T) {
+	status := atomic.Int32{}
+	status.Store(http.StatusBadGateway)
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.FormValue("chat_id") != "-100" ||
+			r.FormValue("message_thread_id") != "42" || r.FormValue("text") != "Тестовое уведомление" {
+			t.Error("unexpected Telegram request")
+		}
+		w.WriteHeader(int(status.Load()))
+	}))
+	defer endpoint.Close()
+	send := TelegramDelivery("test-token", "-100", "42", endpoint.URL, nil)
+	if err := send(t.Context(), "Тестовое уведомление"); err == nil {
+		t.Fatal("worker did not receive a delivery failure")
+	}
+	status.Store(http.StatusOK)
+	if err := send(t.Context(), "Тестовое уведомление"); err != nil {
+		t.Fatal(err)
+	}
+}

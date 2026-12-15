@@ -1,5 +1,6 @@
 "use client";
 
+import { dutyWarning } from "@/lib/duty";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Calculator, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
@@ -24,6 +25,7 @@ function DutyCardView({ d }: { d: DutyCard }) {
           <p className="text-sm text-text-2">Цена иска {groupDigits(d.amount)} ₽, расчёт калькулятора</p>
         </div>
       </div>
+      {d.verification && d.verification !== "ok" && <p role="status" className="text-sm">{dutyWarning(d.verification)} Сверьте сумму на сайте суда.</p>}
       <ul className="flex flex-col gap-2">
         {d.results.map((r) => (
           <li key={r.court} className="flex flex-col gap-0.5 rounded-xl bg-surface-2/60 px-3 py-2">

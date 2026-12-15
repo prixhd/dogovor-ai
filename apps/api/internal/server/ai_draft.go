@@ -22,7 +22,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	desc := ai.MaskPII(ai.SanitizeUserText(req.Description, 1000))
+	desc := ai.PrepareUserText(req.Description, 1000)
 	if desc == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите, какой документ нужен")
 		return
@@ -59,7 +59,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	for attempt := 0; attempt < 2; attempt++ {
 		start := time.Now()
 		var usage ai.Usage
-		raw, usage, err = ai.Complete(ctx, s.AI.Provider, ai.Request{
+		raw, usage, err = ai.Complete(ctx, s.aiProvider(), ai.Request{
 			Task: ai.TaskDraft, System: sys, MaxTokens: 3500,
 			Messages: []ai.Message{{Role: "user", Content: ai.DraftPrompt + " " + desc}},
 		})

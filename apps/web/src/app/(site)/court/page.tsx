@@ -4,7 +4,7 @@ import { Reply, ScrollText, Stamp } from "lucide-react";
 import { CourtIcon } from "@/components/lawyer/CourtIcon";
 import { FeatureCard, FeatureGrid } from "@/components/ui/FeatureCard";
 import { SupportButton } from "@/components/support/SupportButton";
-import { supportEnabled } from "@/lib/supportConfig";
+import { supportStatus } from "@/lib/supportConfig";
 
 export const metadata: Metadata = {
   title: "Судебные документы",
@@ -22,7 +22,14 @@ const court = [
 
 /** Client, 04.12: court documents apart from ordinary ones; for now they lead to the lawyer. */
 export default async function CourtPage() {
-  if (!(await supportEnabled())) notFound();
+  const status = await supportStatus();
+  if (status === "disabled") notFound();
+  if (status === "unavailable") {
+    return <section className="mx-auto max-w-[1240px] px-4 py-14 sm:px-6">
+      <h1 className="font-display text-4xl font-extrabold">Судебные документы</h1>
+      <p className="mt-4 text-text-2" role="status">Приём обращений временно недоступен. Обновите страницу через несколько минут.</p>
+    </section>;
+  }
   return (
     <div className="mx-auto flex max-w-[1240px] flex-col gap-12 px-4 py-14 sm:px-6">
       <div className="grid items-center gap-10 md:grid-cols-[1fr_auto]">

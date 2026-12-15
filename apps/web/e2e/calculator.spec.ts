@@ -121,7 +121,7 @@ test("calculator: a slip for the Moscow region court keeps the payer in the brow
   const slip = page.getByTestId("duty-slip");
   await expect(slip).toContainText("45378000");
   await expect(slip).toContainText("Извещение");
-  await expect(slip).toContainText("Реквизиты сверены с сайтом asmo.arbitr.ru");
+  await expect(slip).toContainText("Источник — asmo.arbitr.ru");
   await page.getByLabel("ФИО плательщика").fill("Тестов Плательщик Иванович");
   await page.getByLabel("Ответчик").fill("ООО «Ромашка»");
   await expect(slip).toContainText("Тестов Плательщик Иванович");

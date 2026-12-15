@@ -2,9 +2,11 @@ package server
 
 import (
 	"fmt"
+	"github.com/dogovor-ai/api/internal/store"
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/calc"
@@ -27,8 +29,8 @@ const dutyRatesChanged = "Внимание: ставки на сайте арб�
 
 // dutyForChat reads a duty question from the user's turns and counts it by
 // rates. It returns the system prompt addition and, when an amount is
-// named, the card for "done". changed: see dutyRatesChanged.
-func dutyForChat(msgs []ai.Message, rates calc.DutyRates, changed bool) (string, map[string]any) {
+// named, the card for "done".
+func dutyForChat(msgs []ai.Message, rates store.DutyRatesState) (string, map[string]any) {
 	var texts []string
 	for _, m := range msgs {
 		if m.Role == "user" {
@@ -45,7 +47,7 @@ func dutyForChat(msgs []ai.Message, rates calc.DutyRates, changed bool) (string,
 	case q.Several:
 		return askDutyTotal, nil
 	}
-	rs := q.Results(rates)
+	rs := q.Results(rates.Ours)
 	if rs == nil {
 		return askDutyAmount, nil
 	}
@@ -58,10 +60,22 @@ func dutyForChat(msgs []ai.Message, rates calc.DutyRates, changed bool) (string,
 	for _, r := range rs {
 		fmt.Fprintf(&b, "- %s: %s (%s, %s)\n", r.Label, calc.Rubles(float64(r.Duty)), r.Formula, r.Article)
 	}
-	if changed && slices.ContainsFunc(rs, func(r calc.DutyCourtResult) bool { return r.Court == "arbitration" }) {
-		b.WriteString(dutyRatesChanged)
+	verification := ""
+	if slices.ContainsFunc(rs, func(r calc.DutyCourtResult) bool { return r.Court == "arbitration" }) {
+		verification = dutyCheck(rates.Status, rates.MatchedAt, time.Now())
+		switch verification {
+		case store.RequisitesMismatch:
+			b.WriteString(dutyRatesChanged)
+		case "stale":
+			b.WriteString("Предупреди, что свежей сверки арбитражных ставок нет. Предложи проверить сумму на сайте суда.\n")
+		case store.RequisitesCheckFailed:
+			b.WriteString("Предупреди, что последняя сверка арбитражных ставок не удалась. Предложи проверить сумму на сайте суда.\n")
+		}
 	}
 	b.WriteString("</duty>\nНазови пользователю ровно суммы из <duty> и коротко объясни, из чего они складываются; сам пошлину не пересчитывай. Если в <duty> две суммы, суд не назван: приведи обе. На статьи из <duty> можно ссылаться.")
 	card := map[string]any{"amount": int64(math.Round(q.Amount)), "kind": q.Kind, "results": rs, "href": q.CalculatorHref()}
+	if verification != "" {
+		card["verification"] = verification
+	}
 	return b.String(), card
 }

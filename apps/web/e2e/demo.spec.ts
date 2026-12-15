@@ -8,7 +8,12 @@ async function csrf(page: Page) {
   return cookies.find((c) => c.name === "csrf_token")?.value ?? "";
 }
 
-test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag: "@smoke" }, async ({ page, browser }) => {
+test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag: "@smoke" }, async ({ page, browser }, testInfo) => {
+  const accountEmail = email.replace("@", `-${testInfo.project.name}-${testInfo.retry}@`);
+  const selectView = async (name: "Анкета" | "Документ") => {
+    const tabs = page.getByRole("tablist", { name: "Вид" });
+    if (await tabs.isVisible()) await tabs.getByRole("tab", { name, exact: true }).click();
+  };
   // 1. Landing with search and sticky topics.
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Конструктор юридических документов");
@@ -26,6 +31,7 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   // Mode A: questionnaire updates the live sheet.
   await page.getByLabel("Номер договора").fill("42");
   await page.getByLabel("Дата договора").fill("2026-11-25");
+  await selectView("Документ");
   const sheet = page.getByRole("article", { name: "Предпросмотр документа" });
   await expect(sheet).toContainText("ТРУДОВОЙ ДОГОВОР № 42");
 
@@ -34,9 +40,10 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   await expect(page.getByRole("dialog", { name: "Войдите, чтобы продолжить" })).toBeVisible();
   await page.getByRole("link", { name: "Создать аккаунт" }).click();
   await page.getByLabel("Имя").fill("Демо");
-  await signUp(page, email, password);
-  await finishSignUp(page, email); // the link confirms the address and signs in
+  await signUp(page, accountEmail, password);
+  await finishSignUp(page, accountEmail); // the link confirms the address and signs in
   await expect(page).toHaveURL(/\/c\/trudovoy-dogovor/);
+  await selectView("Документ");
   await expect(sheet).toContainText("№ 42");
 
   // Party cards via API (the card form itself is covered by API tests).
@@ -50,22 +57,26 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   }
 
   // Mode B: fill both roles from cards.
-  await page.getByRole("tab", { name: "По карточке" }).click();
+  await selectView("Анкета");
+  await page.getByRole("tablist", { name: "Режим" }).getByRole("tab", { name: /По карточке|Карточки/ }).click();
   await page.getByRole("button", { name: "ООО «Ромашка»" }).click();
   await page.getByRole("button", { name: "Петров Пётр Петрович" }).click();
+  await selectView("Документ");
   await expect(sheet).toContainText("ООО «Ромашка», ИНН 7707083893");
   await expect(sheet).toContainText("Петров Пётр Петрович");
 
   // Remaining required fields.
+  await selectView("Анкета");
   await page.getByRole("button", { name: /Работа и срок/ }).click();
   await page.getByLabel("Должность").fill("менеджера по продажам");
   await page.getByLabel("Дата начала работы").fill("2026-12-01");
   await page.getByRole("button", { name: /Оплата и режим/ }).click();
   await page.getByLabel("Оклад в месяц, руб.").fill("80000");
+  await selectView("Документ");
   await expect(sheet).toContainText("80 000 (восемьдесят тысяч) рублей");
 
   // Mode C: AI proposes edits in favour of the employer; accept all.
-  await page.getByRole("tab", { name: "С ИИ" }).click();
+  await page.getByRole("tablist", { name: "Режим" }).getByRole("tab", { name: /^(С )?ИИ$/ }).click();
   const ai = page.getByRole("complementary", { name: "ИИ-помощник" });
   await ai.getByRole("button", { name: "В пользу: работодатель" }).click();
   await ai.getByRole("button", { name: "Сделай договор в пользу моей стороны" }).click();
@@ -106,8 +117,8 @@ test("demo: landing → constructor A/B/C → login → docx → cabinet", { tag
   const otherPage = await newReadyPage(browser);
   const other = otherPage.context();
   await otherPage.goto("/register");
-  await signUp(otherPage, `other-${email}`, password);
-  await finishSignUp(otherPage, `other-${email}`);
+  await signUp(otherPage, `other-${accountEmail}`, password);
+  await finishSignUp(otherPage, `other-${accountEmail}`);
   await expect(otherPage).toHaveURL(/\/account/);
   const res = await otherPage.request.get(`/api/documents/${docId}`);
   expect(res.status()).toBe(404);

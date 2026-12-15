@@ -84,18 +84,18 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		id := fmt.Sprintf("b%d", i+1)
 		blocks[i] = tmpl.Block{ID: id, Style: "para", Text: p}
 		ids[id] = true
-		fmt.Fprintf(&lines, "[%s] %s\n", id, ai.MaskPII(ai.SanitizeUserText(p, 5000)))
+		fmt.Fprintf(&lines, "[%s] %s\n", id, ai.PrepareUserText(p, 0))
 	}
 	title := checkTitle(header.Filename, paras)
 	// The model and the history only see the masked title.
-	safeTitle := ai.MaskPII(ai.SanitizeUserText(title, 200))
+	safeTitle := ai.PrepareUserText(title, 200)
 
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAICost(w, r, q, checkCost)
 	if !ok {
 		return
 	}
-	head := ai.MaskPII(strings.Join(paras[:min(len(paras), 5)], " "))
+	head := ai.PrepareUserText(strings.Join(paras[:min(len(paras), 5)], " "), 0)
 	norms := s.AI.Knowledge.Search(safeTitle+" "+head, 6)
 	sys := baseRules + `
 
@@ -115,7 +115,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 	defer cancel()
-	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{
+	raw, usage, err := ai.Complete(ctx, s.aiProvider(), ai.Request{
 		Task: ai.TaskCheck, System: sys, MaxTokens: 8000,
 		Messages: []ai.Message{{Role: "user", Content: "Проверь договор «" + safeTitle + "»."}},
 		Meta:     map[string]string{"doc": lines.String()},
@@ -216,7 +216,7 @@ func writeExtractError(w http.ResponseWriter, err error) {
 	case errors.Is(err, extract.ErrUnsupported):
 		httpx.Error(w, http.StatusUnsupportedMediaType, "unsupported_file", "Поддерживаются DOCX, PDF и TXT")
 	case errors.Is(err, extract.ErrScan):
-		httpx.Error(w, http.StatusUnprocessableEntity, "pdf_scan", "В PDF нет текстового слоя (похоже на скан). Загрузите DOCX или PDF с текстом")
+		httpx.Error(w, http.StatusUnprocessableEntity, "pdf_scan", "Из одной или нескольких страниц PDF не удалось извлечь текст. Загрузите DOCX или PDF с текстом на каждой странице.")
 	case errors.Is(err, extract.ErrPDFUnavailable):
 		httpx.Error(w, http.StatusNotImplemented, "pdf_unavailable", "Проверка PDF пока недоступна на этом сервере. Загрузите DOCX или TXT")
 	case errors.Is(err, extract.ErrNoText):
@@ -249,6 +249,7 @@ func (s *Server) setCheckDecisions(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Decisions map[string]string `json:"decisions"`
 		Edits     tmpl.Edits        `json:"edits"`
+		UpdatedAt *time.Time        `json:"updatedAt"`
 	}
 	if err := httpx.Decode(w, r, &req); err != nil || len(req.Decisions) > 100 || ValidateEdits(req.Edits) != nil {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
@@ -262,18 +263,20 @@ func (s *Server) setCheckDecisions(w http.ResponseWriter, r *http.Request) {
 	if s.storeErr(w, err, "Проверка не найдена") {
 		return
 	}
-	var findings []ai.Finding
-	_ = json.Unmarshal(cur.CheckFindings, &findings)
-	for k, v := range req.Decisions {
-		n, convErr := strconv.Atoi(k)
-		if (v != "accepted" && v != "rejected") || !digitsRe.MatchString(k) || convErr != nil || n >= len(findings) {
-			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректное решение")
-			return
-		}
+	if !validCheckDecisions(cur.CheckFindings, req.Decisions) {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректное решение")
+		return
 	}
 	dj, _ := json.Marshal(req.Decisions)
 	ej, _ := json.Marshal(req.Edits)
-	doc, err := s.Store.SetCheckDecisions(r.Context(), owner, id, dj, ej)
+	if !documentRevisionMatches(w, cur, req.UpdatedAt) {
+		return
+	}
+	doc, err := s.Store.SetCheckDecisions(r.Context(), owner, id, dj, ej, cur.UpdatedAt)
+	if errors.Is(err, store.ErrNotFound) {
+		documentConflict(w)
+		return
+	}
 	if s.storeErr(w, err, "Проверка не найдена") {
 		return
 	}
@@ -281,6 +284,20 @@ func (s *Server) setCheckDecisions(w http.ResponseWriter, r *http.Request) {
 }
 
 var digitsRe = regexp.MustCompile(`^[0-9]{1,3}$`)
+
+func validCheckDecisions(raw json.RawMessage, decisions map[string]string) bool {
+	var findings []ai.Finding
+	if len(decisions) > 100 || json.Unmarshal(raw, &findings) != nil {
+		return false
+	}
+	for k, v := range decisions {
+		n, err := strconv.Atoi(k)
+		if (v != "accepted" && v != "rejected") || !digitsRe.MatchString(k) || err != nil || n >= len(findings) {
+			return false
+		}
+	}
+	return true
+}
 
 // checkTable downloads the risks of a check as a DOCX table.
 func (s *Server) checkTable(w http.ResponseWriter, r *http.Request) {
@@ -293,6 +310,9 @@ func (s *Server) checkTable(w http.ResponseWriter, r *http.Request) {
 		err = store.ErrNotFound
 	}
 	if s.storeErr(w, err, "Проверка не найдена") {
+		return
+	}
+	if !exportRevisionMatches(w, r, doc) {
 		return
 	}
 	var findings []ai.Finding

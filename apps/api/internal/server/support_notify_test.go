@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
@@ -19,16 +21,36 @@ func guestRequest(t *testing.T, s *Server, msg string) uuid.UUID {
 	return r.ID
 }
 
+func waitNotices(t *testing.T, n *notes, count int) []string {
+	t.Helper()
+	until := time.Now().Add(4 * time.Second)
+	for {
+		got := n.all()
+		if len(got) >= count || time.Now().After(until) {
+			return got
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func enqueueTestNotice(t *testing.T, s *Server, id uuid.UUID) {
+	t.Helper()
+	if err := s.Store.EnqueueRequestMail(t.Context(), s.mailQueue, store.MailStaffNotice, id); err != nil {
+		t.Fatal(err)
+	}
+	s.wakeMail()
+}
+
 func TestNotifyStaffTextHasNoData(t *testing.T) {
 	n := &notes{}
 	ts, s := newTestServer(t, func(s *Server) {
 		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
-		s.NotifySupport = func(text string, _ func()) { n.add(text) }
+		s.NotifySupport = func(_ context.Context, text string) error { n.add(text); return nil }
 	})
 	_ = ts
 	id := guestRequest(t, s, "секретный текст вопроса")
-	s.notifyStaff(store.TopicSupport, id, true)
-	got := n.all()
+	enqueueTestNotice(t, s, id)
+	got := waitNotices(t, n, 1)
 	if len(got) != 1 || !strings.Contains(got[0], "(сайт)") || !strings.Contains(got[0], "№"+id.String()[:8]) || !strings.Contains(got[0], "http://app.test/admin/lawyer/"+id.String()) {
 		t.Fatalf("notes %q", got)
 	}
@@ -41,11 +63,11 @@ func TestNotifyStaffFallsBackToMail(t *testing.T) {
 	ts, s := newTestServer(t, func(s *Server) {
 		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
 		s.Cfg.SupportNotifyEmail = "staff@example.test"
-		s.NotifySupport = func(_ string, onFail func()) { onFail() }
+		s.NotifySupport = func(context.Context, string) error { return errors.New("telegram unavailable") }
 	})
 	c := newClient(t, ts)
 	id := guestRequest(t, s, "вопрос, который не ушёл в Telegram")
-	s.notifyStaff(store.TopicSupport, id, true)
+	enqueueTestNotice(t, s, id)
 	m := waitMailSubject(t, c, "staff@example.test", "Новое обращение №"+id.String()[:8])
 	if !strings.Contains(m.Text, "/admin/lawyer/"+id.String()) || strings.Contains(m.Text, "не ушёл") || strings.Contains(m.Text, "guest@") {
 		t.Fatalf("staff email: %s", m.Text)
@@ -56,7 +78,7 @@ func TestNotifyStaffWithoutTelegramUsesMail(t *testing.T) {
 	ts, s := newTestServer(t, func(s *Server) { s.Cfg.SupportNotifyEmail = "staff@example.test" })
 	c := newClient(t, ts)
 	id := guestRequest(t, s, "вопрос без настроенного Telegram")
-	s.notifyStaff(store.TopicLawyer, id, false)
+	enqueueTestNotice(t, s, id)
 	m := waitMailSubject(t, c, "staff@example.test", "Новое обращение №"+id.String()[:8])
 	if !strings.Contains(m.Text, "/admin/lawyer/"+id.String()) {
 		t.Fatalf("staff email: %s", m.Text)
@@ -66,8 +88,8 @@ func TestNotifyStaffWithoutTelegramUsesMail(t *testing.T) {
 func TestStaffNoticeMail(t *testing.T) {
 	_, s := newTestServer(t)
 	id := guestRequest(t, s, "вопрос")
-	if _, ok, err := s.buildMail(context.Background(), store.MailJob{Kind: store.MailStaffNotice, RequestID: &id}); ok || err != nil {
-		t.Fatalf("no fallback address must skip the email: ok=%v err=%v", ok, err)
+	if err := s.buildAndSend(context.Background(), store.MailJob{Kind: store.MailStaffNotice, RequestID: &id}); !errors.Is(err, errMailNotConfigured) {
+		t.Fatalf("no fallback address must fail the job: %v", err)
 	}
 	if s.supportEnabled() {
 		t.Fatal("enabled without settings")
@@ -115,4 +137,29 @@ func TestSupportEnabledNeedsAWorkingChannel(t *testing.T) {
 	if s.supportEnabled() {
 		t.Fatal("email without a mailer notifies nobody")
 	}
+}
+
+func TestMailHealthDetectsOverdueAndFailedJobs(t *testing.T) {
+	ts, s := newTestServer(t)
+	c := newClient(t, ts)
+	check := func(want int) {
+		t.Helper()
+		if got := c.do("GET", "/mailz", nil).Code; got != want {
+			t.Fatalf("mail health = %d, want %d", got, want)
+		}
+	}
+	query := func(sql string) {
+		t.Helper()
+		if _, err := s.DB.Exec(t.Context(), sql, s.mailQueue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(204)
+	query(`INSERT INTO mail_jobs (queue, kind, run_at, locked_until)
+		VALUES ($1, 'staff_notice', now() + interval '10 minutes', now() + interval '20 minutes')`)
+	check(204)
+	query(`UPDATE mail_jobs SET run_at = now() - interval '6 minutes' WHERE queue = $1`)
+	check(503)
+	query(`UPDATE mail_jobs SET run_at = now(), failed_at = now() WHERE queue = $1`)
+	check(503)
 }

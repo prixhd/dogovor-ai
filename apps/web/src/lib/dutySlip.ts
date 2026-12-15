@@ -60,7 +60,7 @@ export type Requisites = {
   purpose: string;
 };
 
-export type RequisitesAnswer = { available: boolean; site: string; courtInvoiceUrl: string; requisites?: Requisites; checkedAt?: string };
+export type RequisitesAnswer = { verification?: string; matchedAt?: string | null; available: boolean; site: string; courtInvoiceUrl: string; requisites?: Requisites; checkedAt?: string };
 
 /** The requisites for the slip; only the court's name goes to the API. */
 export async function fetchRequisites(court: SlipCourt): Promise<RequisitesAnswer> {

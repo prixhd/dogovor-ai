@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -70,10 +71,14 @@ func ValidateEdits(e tmpl.Edits) error {
 }
 
 type docReq struct {
-	TemplateSlug string      `json:"templateSlug"`
-	Title        *string     `json:"title"`
-	Data         *tmpl.Data  `json:"data"`
-	Edits        *tmpl.Edits `json:"edits"`
+	FromAI          bool        `json:"fromAI"`
+	Copy            bool        `json:"copy"`
+	TemplateSlug    string      `json:"templateSlug"`
+	TemplateVersion int         `json:"templateVersion"`
+	UpdatedAt       *time.Time  `json:"updatedAt"`
+	Title           *string     `json:"title"`
+	Data            *tmpl.Data  `json:"data"`
+	Edits           *tmpl.Edits `json:"edits"`
 	// Draft: true on the autosave that creates a questionnaire draft;
 	// false from «Сохранить» or a download. Omitted keeps the mark.
 	Draft *bool `json:"draft"`
@@ -113,6 +118,14 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "unknown_template", "Шаблон не найден")
 		return
 	}
+	if req.TemplateVersion != 0 && req.TemplateVersion != t.Version {
+		var err error
+		t, err = s.Templates.PublicVersion(r.Context(), req.TemplateSlug, req.TemplateVersion)
+		if err != nil {
+			httpx.Error(w, http.StatusConflict, "unknown_template_version", "Эта версия шаблона недоступна. Скопируйте свои правки и откройте шаблон заново.")
+			return
+		}
+	}
 	var data tmpl.Data
 	if req.Data != nil {
 		data = *req.Data
@@ -129,11 +142,19 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	dj, _ := json.Marshal(clean)
 	ej, _ := json.Marshal(edits)
-	create := s.Store.CreateDocument
-	if req.Draft != nil && *req.Draft {
-		create = s.Store.CreateDraftDocument
+	draft := req.Draft != nil && *req.Draft
+	ready := !draft && questionnaireComplete(t, clean)
+	owner := sessionFrom(r).User.ID
+	var doc store.Document
+	if req.Copy {
+		create := s.Store.CreateDocument
+		if draft {
+			create = s.Store.CreateDraftDocument
+		}
+		doc, err = create(r.Context(), owner, t.Slug, t.Version, title, dj, ej)
+	} else {
+		doc, err = s.Store.CreatePilotQuestionnaire(r.Context(), owner, t.Slug, t.Version, title, dj, ej, draft, ready, req.FromAI)
 	}
-	doc, err := create(r.Context(), sessionFrom(r).User.ID, t.Slug, t.Version, title, dj, ej)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -152,6 +173,10 @@ func (s *Server) getDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, map[string]any{"document": doc})
+}
+
+func questionnaireComplete(t *tmpl.Template, data tmpl.Data) bool {
+	return len(tmpl.MissingRequired(t, data)) == 0 && len(tmpl.ValidateFormat(t, data)) == 0
 }
 
 func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
@@ -199,11 +224,56 @@ func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 		}
 		title = &tt
 	}
-	doc, err := s.Store.PatchDocument(r.Context(), owner, id, title, dj, ej, req.Draft)
+	if !documentRevisionMatches(w, cur, req.UpdatedAt) {
+		return
+	}
+	ready := false
+	if cur.TemplateSlug != "" && req.Draft != nil && !*req.Draft {
+		var data tmpl.Data
+		source := cur.Data
+		if dj != nil {
+			source = dj
+		}
+		ready = json.Unmarshal(source, &data) == nil && questionnaireComplete(t, data)
+	}
+	doc, err := s.Store.PatchPilotQuestionnaire(r.Context(), owner, id, title, dj, ej, req.Draft, cur.UpdatedAt, ready)
+	if errors.Is(err, store.ErrNotFound) {
+		documentConflict(w)
+		return
+	}
 	if s.storeErr(w, err, "Документ не найден") {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"document": doc})
+}
+
+func documentRevisionMatches(w http.ResponseWriter, doc store.Document, expected *time.Time) bool {
+	if expected != nil && !doc.UpdatedAt.Equal(*expected) {
+		documentConflict(w)
+		return false
+	}
+	return true
+}
+
+func documentConflict(w http.ResponseWriter) {
+	httpx.Error(w, http.StatusConflict, "document_conflict", "Документ изменился в другой вкладке или на другом устройстве. Ваши правки не записаны поверх новой версии.")
+}
+
+func exportRevisionMatches(w http.ResponseWriter, r *http.Request, doc store.Document) bool {
+	raw := r.URL.Query().Get("updatedAt")
+	if raw == "" {
+		return true
+	}
+	expected, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_revision", "Некорректная версия для скачивания")
+		return false
+	}
+	if !doc.UpdatedAt.Equal(expected) {
+		httpx.Error(w, http.StatusConflict, "document_conflict", "Документ изменился после сохранения. Откройте свежую версию перед скачиванием.")
+		return false
+	}
+	return true
 }
 
 func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +283,9 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	doc, err := s.Store.GetDocument(r.Context(), sessionFrom(r).User.ID, id)
 	if s.storeErr(w, err, "Документ не найден") {
+		return
+	}
+	if !exportRevisionMatches(w, r, doc) {
 		return
 	}
 	t, err := s.docTemplate(r.Context(), doc)
@@ -258,7 +331,13 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="document.%s"; filename*=UTF-8''%s`, ext, url.PathEscape(name)))
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(body)
+	if _, err := w.Write(body); err == nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+		defer cancel()
+		if err := s.Store.MarkPilotExport(ctx, sessionFrom(r).User.ID, doc.ID, doc.UpdatedAt); err != nil {
+			s.Log.Warn("pilot export metric", "err", err)
+		}
+	}
 }
 
 // docTemplate returns the template a document was made from, or a synthetic

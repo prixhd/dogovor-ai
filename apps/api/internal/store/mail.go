@@ -103,3 +103,14 @@ func (s *Store) FailMail(ctx context.Context, j MailJob, errKind string) error {
 	_, err := s.DB.Exec(ctx, `UPDATE mail_jobs SET failed_at = now(), locked_until = NULL, last_error = $2 WHERE id = $1 AND attempts = $3`, j.ID, errKind, j.Attempts)
 	return err
 }
+
+// MailQueueHealthy reports an exhausted job or a job overdue for dispatch.
+// Future retries are excluded until their scheduled time comes.
+func (s *Store) MailQueueHealthy(ctx context.Context, queue string) (bool, error) {
+	var healthy bool
+	err := s.DB.QueryRow(ctx, `SELECT NOT EXISTS (
+		SELECT 1 FROM mail_jobs WHERE queue = $1 AND
+		(failed_at IS NOT NULL OR run_at < now() - interval '5 minutes')
+	)`, queue).Scan(&healthy)
+	return healthy, err
+}

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { FilePen, FileSearch, Landmark } from "lucide-react";
 import { FeatureCard, FeatureGrid } from "@/components/ui/FeatureCard";
 import { SupportButton } from "@/components/support/SupportButton";
-import { supportEnabled } from "@/lib/supportConfig";
+import { supportStatus } from "@/lib/supportConfig";
 import { AuroraBackground } from "@/components/ui/AuroraBackground";
 
 export const metadata: Metadata = {
@@ -23,7 +23,14 @@ const help = [
 /** Client, 04.12: a human lawyer as a section of its own. Exists only while
  *  the site takes help requests (owner, 05.12: written on the site, no Telegram). */
 export default async function LawyerPage() {
-  if (!(await supportEnabled())) notFound();
+  const status = await supportStatus();
+  if (status === "disabled") notFound();
+  if (status === "unavailable") {
+    return <section className="mx-auto max-w-[1240px] px-4 py-14 sm:px-6">
+      <h1 className="font-display text-4xl font-extrabold">Помощь юриста</h1>
+      <p className="mt-4 text-text-2" role="status">Приём обращений временно недоступен. Обновите страницу через несколько минут.</p>
+    </section>;
+  }
   return (
     <div className="relative isolate">
       <AuroraBackground className="inset-x-0 -top-16 h-[620px]" />

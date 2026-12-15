@@ -4,13 +4,14 @@ const prefix = "draft:";
 const signedOutKey = "signed-out";
 
 export const draftKey = (slug: string) => `${prefix}${slug}`;
+export const documentDraftKey = (slug: string, id: string) => `${slug}:${id}`;
 
 /** A draft lives 7 days after its last change (owner, 09.12): long enough to
  * come back to a contract, short enough not to keep passport data on a shared
  * computer forever. Signing out removes drafts at once. */
 export const DRAFT_TTL_MS = 7 * 24 * 3600 * 1000;
 
-export type Draft = { data: Record<string, unknown>; edits: Record<string, unknown>; docId?: string; title?: string };
+export type Draft = { data: Record<string, unknown>; edits: Record<string, unknown>; docId?: string; title?: string; updatedAt?: string; templateVersion?: number; pending?: boolean };
 type Stored = Draft & { savedAt?: number };
 
 const fresh = (d: Stored | null, now: number): d is Stored & { savedAt: number } =>
@@ -30,8 +31,9 @@ function parse(raw: string | null): Stored | null {
 export function saveDraft(slug: string, d: Draft, storage?: Storage, now = Date.now()) {
   try {
     (storage ?? localStorage).setItem(draftKey(slug), JSON.stringify({ ...d, savedAt: now }));
+    return true;
   } catch {
-    /* quota or blocked */
+    return false;
   }
 }
 
@@ -82,6 +84,15 @@ export function clearDrafts(storage?: Storage) {
   }
 }
 
+/** Session drafts only live inside this tab and are cleared on sign-out. */
+export function clearSessionDrafts() {
+  try {
+    clearDrafts(sessionStorage);
+  } catch {
+    /* storage blocked */
+  }
+}
+
 /**
  * Signs this browser out of drafts: clears them and tells the other open
  * tabs (through the storage event) and this tab, so an open constructor stops
@@ -89,6 +100,7 @@ export function clearDrafts(storage?: Storage) {
  */
 export function announceSignOut() {
   clearDrafts();
+  clearSessionDrafts();
   try {
     localStorage.setItem(signedOutKey, String(Date.now()));
   } catch {

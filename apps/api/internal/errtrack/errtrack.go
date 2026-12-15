@@ -5,6 +5,7 @@
 package errtrack
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -500,6 +501,46 @@ func TelegramRetrying(token, chatID, base string, log *slog.Logger) func(text st
 	return telegramSender(token, chatID, "", base, log, telegramRetryDelays)
 }
 
+// TelegramDelivery sends one notice within the caller's context. A durable
+// worker owns retries and can fall back to email after this attempt fails.
+func TelegramDelivery(token, chatID, threadID, base string, log *slog.Logger) func(context.Context, string) error {
+	if token == "" || chatID == "" {
+		return nil
+	}
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	client := &http.Client{Timeout: telegramTimeout}
+	endpoint := base + "/bot" + token + "/sendMessage"
+	return func(ctx context.Context, text string) error {
+		form := url.Values{"chat_id": {chatID}, "text": {text}}
+		if threadID != "" {
+			form.Set("message_thread_id", threadID)
+		}
+		resp, err := telegramPost(ctx, client, endpoint, form)
+		if err != nil {
+			return errors.New("telegram request failed") // transport errors can include the bot token
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			if log != nil {
+				log.Warn("telegram notice not sent", "status", resp.StatusCode)
+			}
+			return errors.New("telegram rejected notice")
+		}
+		return nil
+	}
+}
+
+func telegramPost(ctx context.Context, client *http.Client, endpoint string, form url.Values) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return client.Do(req)
+}
+
 func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retries []time.Duration) func(text string, onFail func()) {
 	if token == "" || chatID == "" {
 		return nil
@@ -518,7 +559,7 @@ func telegramSender(token, chatID, threadID, base string, log *slog.Logger, retr
 			for try := 0; ; try++ {
 				retry := false
 				var wait time.Duration
-				resp, err := client.PostForm(endpoint, form)
+				resp, err := telegramPost(context.Background(), client, endpoint, form)
 				if err == nil {
 					after := retryAfter(resp)
 					_ = resp.Body.Close()

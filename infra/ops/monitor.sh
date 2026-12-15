@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks every minute: API readiness, the site through Caddy, free disk and
-# backup freshness. Posts only state changes (after 2 failed checks in a row)
+# backup freshness and the mail queue. Posts only state changes (after 2 failed checks in a row)
 # to Telegram, so a short blip does not wake anybody.
 set -uo pipefail
 state=/state
@@ -17,10 +17,14 @@ check() { # name, command...
   prev=$(cat "$state/$name.state" 2>/dev/null || echo ok)
   if "$@" >/dev/null 2>&1; then
     echo 0 > "$state/$name.fails"
-    if [ "$prev" = fail ]; then echo ok > "$state/$name.state"; /ops/notify.sh "🟢 Снова в порядке: $(label "$name")"; fi
+    if [ "$prev" = fail ] && /ops/notify.sh "🟢 Снова в порядке: $(label "$name")"; then
+      echo ok > "$state/$name.state"
+    fi
   else
     fails=$((fails + 1)); echo "$fails" > "$state/$name.fails"
-    if [ "$fails" -ge 2 ] && [ "$prev" = ok ]; then echo fail > "$state/$name.state"; /ops/notify.sh "🔴 Проблема: $(label "$name")"; fi
+    if [ "$fails" -ge 2 ] && [ "$prev" = ok ] && /ops/notify.sh "🔴 Проблема: $(label "$name")"; then
+      echo fail > "$state/$name.state"
+    fi
   fi
 }
 
@@ -28,6 +32,7 @@ label() {
   case $1 in
     api) echo "API договор.ai не отвечает (readyz)";;
     site) echo "сайт договор.ai недоступен через HTTPS";;
+    mail) echo "очередь писем договор.ai: есть просроченные или окончательно неотправленные письма";;
     disk) echo "на диске сервера занято больше ${DISK_LIMIT_PCT:-85}%";;
     backup) echo "последний бэкап базы старше 26 часов";;
   esac
@@ -50,6 +55,7 @@ backup_ok() {
 /ops/notify.sh "ℹ️ Монитор договор.ai запущен"
 while true; do
   check api curl -sf --max-time 10 "$CHECK_API"
+  if [ -n "${CHECK_MAIL:-}" ]; then check mail curl -sf --max-time 10 "$CHECK_MAIL"; fi
   check site site_ok
   check disk disk_ok
   check backup backup_ok

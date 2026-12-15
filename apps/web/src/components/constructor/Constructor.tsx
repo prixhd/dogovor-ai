@@ -36,10 +36,10 @@ const modes: { id: Mode; label: string; short: string; icon: typeof ClipboardLis
   { id: "ai", label: "С ИИ", short: "ИИ", icon: Sparkles },
 ];
 
-export function Constructor({ template: t, docId, initialMode = "form", publishedVersion, lawyerChat = false }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number; lawyerChat?: boolean }) {
-  const { user } = useAuth();
+export function Constructor({ template: t, docId, initialMode = "form", publishedVersion, lawyerChat = false, fromAI = false }: { template: Template; docId: string | null; initialMode?: Mode; publishedVersion?: number; lawyerChat?: boolean; fromAI?: boolean }) {
+  const { user, loading } = useAuth();
   // Signed in: the questionnaire is saved to the account as a draft (owner, 09.12).
-  const d = useDocument(t, docId, { autosave: !!user });
+  const d = useDocument(t, docId, { autosave: !!user, authLoading: loading, fromAI });
   const toast = useToast();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -69,7 +69,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const fields = cur.fields.filter((f) => evalCond(f.showIf, d.data));
   const progress = useMemo(() => t.steps.map((s) => stepProgress(s, d.data)), [t, d.data]);
   const total = Math.round((progress.reduce((a, b) => a + b, 0) / t.steps.length) * 100);
-  const nextPath = `/c/${t.slug}${d.savedId ? `?doc=${d.savedId}` : ""}`;
+  const nextPath = `/c/${t.slug}${d.savedId ? `?doc=${d.savedId}` : `?version=${t.version}${fromAI ? "&from=ai" : ""}`}`;
 
   // Undoes a clause's change; the focus moves to the clause (its template
   // text is back) or, for a removed clause, to the one before it.
@@ -128,13 +128,13 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     return false;
   };
 
-  const save = async () => {
+  const save = async (copy = false) => {
     if (!requireAuth()) return;
     setBusy("save");
     try {
-      const id = await d.save();
+      const id = await d.save(copy);
       toast("Документ сохранён в кабинете", "success");
-      if (!docId) router.replace(`/c/${t.slug}?doc=${id}`, { scroll: false });
+      if (!docId || copy) router.replace(`/c/${t.slug}?doc=${id}`, { scroll: false });
     } catch (e) {
       toast(e instanceof Error ? e.message : "Не удалось сохранить", "error");
     } finally {
@@ -156,6 +156,10 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
 
   const download = async (format: "docx" | "pdf") => {
     if (!requireAuth()) return;
+    if (!user?.emailVerified) {
+      toast("Подтвердите почту перед скачиванием. Ссылка есть в письме после регистрации.", "info");
+      return;
+    }
     const firstErr = Object.keys(d.errors)[0];
     if (firstErr) {
       setTouched(Object.fromEntries(Object.keys(d.errors).map((k) => [k, true])));
@@ -167,7 +171,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     try {
       const id = await d.save();
       if (!docId) router.replace(`/c/${t.slug}?doc=${id}`, { scroll: false });
-      const blob = await api<Blob>(`/documents/${id}/export?format=${format}`);
+      const query = new URLSearchParams({ format, updatedAt: d.savedRevision() ?? "" });
+      const blob = await api<Blob>(`/documents/${id}/export?${query}`);
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement("a"), { href: url, download: `${d.title}.${format}` });
       a.click();
@@ -237,18 +242,40 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
             ))}
           </div>
           <div className="flex items-center gap-2 max-sm:w-full max-sm:[&>*:last-child]:flex-1">
-            {user && d.autosaved !== "idle" && (
-              <span role="status" className={cn("hidden whitespace-nowrap text-caption md:inline", d.autosaved === "error" ? "text-danger" : "text-text-2")}>
-                {d.autosaved === "saving" ? "Сохраняется…" : d.autosaved === "error" ? "Черновик не сохранился" : "Сохранено в кабинете"}
+            {user && (d.autosaved === "saving" || d.autosaved === "saved") && (
+              <span role="status" className="hidden whitespace-nowrap text-caption text-text-2 md:inline">
+                {d.autosaved === "saving" ? "Сохраняется…" : "Сохранено в кабинете"}
               </span>
             )}
-            <Button variant="secondary" size="sm" onClick={save} loading={busy === "save"} aria-label="Сохранить"><Save className="size-4" /><span className="hidden lg:inline">Сохранить</span></Button>
+            <Button variant="secondary" size="sm" onClick={() => save()} loading={busy === "save"} aria-label="Сохранить"><Save className="size-4" /><span className="hidden lg:inline">Сохранить</span></Button>
             <DownloadMenu busy={busy} onDownload={download} />
           </div>
         </div>
       </div>
 
       {/* Mobile tabs */}
+      {d.draftVersionMismatch ? (
+        <p role="alert" className="px-4 py-2 text-sm text-danger">
+          Черновик заполнен по версии {d.draftVersionMismatch}.{" "}
+          <Link className="underline" href={`/c/${t.slug}?version=${d.draftVersionMismatch}`}>Открыть черновик в прежней версии</Link>
+        </p>
+      ) : d.autosaved === "conflict" ? (
+        <p role="alert" className="px-4 py-2 text-sm text-danger">
+          Документ изменился или больше недоступен.{" "}
+          <button type="button" className="font-semibold underline" disabled={!!busy} onClick={() => save(true)}>Сохранить мои правки отдельной копией</button>
+        </p>
+      ) : d.autosaved === "error" ? (
+        <p role="alert" className="px-4 py-2 text-sm text-danger">
+          Черновик не сохранился в кабинете.{" "}
+          <button type="button" className="font-semibold underline" onClick={d.retryAutosave}>Повторить сохранение</button>
+        </p>
+      ) : null}
+      {d.localSaved === false && (
+        <p role="alert" className="px-4 py-2 text-sm text-danger">
+          Браузер не сохранил копию анкеты.{" "}
+          <button type="button" className="font-semibold underline" onClick={d.saveLocally}>Повторить</button>
+        </p>
+      )}
       <div className="relative flex border-b border-line bg-surface lg:hidden" role="tablist" aria-label="Вид">
         <Glider variant="line" className="bg-accent" />
         {([["form", "Анкета"], ["doc", "Документ"]] as const).map(([k, l]) => (
@@ -360,7 +387,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
         <div className="flex flex-col gap-5">
           <div className="flex items-start gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-tag-coral text-accent"><FileText className="size-5" /></span>
-            <p className="text-text-2">Скачивание и сохранение доступны после входа: документ останется в вашем кабинете. Анкета уже сохранена в браузере и никуда не пропадёт.</p>
+            <p className="text-text-2">Для скачивания нужна подтверждённая почта. После входа документ можно сохранить в кабинете. {d.localSaved === true ? "Копия анкеты сохранена в этом браузере." : "Сохранение копии в браузере не подтверждено."}</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <LinkButton href={`/login?next=${encodeURIComponent(nextPath)}`} className="flex-1">Войти</LinkButton>

@@ -17,17 +17,18 @@ export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<{ q?: string | string[]; tag?: string | string[] }> };
 
-async function fetchArticles(q: string, tag: string): Promise<{ articles: Card[]; tags: string[] }> {
+async function fetchArticles(q: string, tag: string): Promise<{ articles: Card[]; tags: string[] } | null> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   const sp = new URLSearchParams();
   if (q) sp.set("q", q);
   if (tag) sp.set("tag", tag);
   try {
     const res = await fetch(`${base}/articles?${sp}`, { cache: "no-store", signal: AbortSignal.timeout(3000) });
-    if (!res.ok) return { articles: [], tags: [] };
-    return await res.json();
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data.articles) && Array.isArray(data.tags) ? data : null;
   } catch {
-    return { articles: [], tags: [] };
+    return null;
   }
 }
 
@@ -36,7 +37,8 @@ export default async function ArticlesPage({ searchParams }: Props) {
   const sp = await searchParams;
   const q = firstParam(sp.q).slice(0, 100);
   const tag = firstParam(sp.tag).slice(0, 30);
-  const { articles, tags } = await fetchArticles(q, tag);
+  const data = await fetchArticles(q, tag);
+  const { articles, tags } = data ?? { articles: [], tags: [] };
   const tagHref = (t: string) => `/articles?${new URLSearchParams({ ...(q ? { q } : {}), ...(t ? { tag: t } : {}) })}`;
   return (
     <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-4 py-10 sm:px-6 lg:py-14">
@@ -58,7 +60,9 @@ export default async function ArticlesPage({ searchParams }: Props) {
           ))}
         </nav>
       )}
-      {articles.length === 0 ? (
+      {!data ? (
+        <p role="status" className="rounded-3xl border border-line bg-surface px-6 py-12 text-text-2">Не удалось загрузить статьи. Обновите страницу через несколько минут.</p>
+      ) : articles.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-line bg-surface px-6 py-12 text-text-2">{q || tag ? "Ничего не нашлось. Попробуйте другой запрос или тег." : "Статьи скоро появятся."}</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{articles.map((a) => <ArticleCard key={a.slug} a={a} />)}</div>

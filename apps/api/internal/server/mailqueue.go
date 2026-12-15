@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
 	"sync"
 	"time"
 
@@ -122,6 +123,9 @@ func (s *Server) buildAndSend(ctx context.Context, j store.MailJob) (err error) 
 			err = errMailPanic
 		}
 	}()
+	if j.Kind == store.MailStaffNotice {
+		return s.deliverStaffNotice(ctx, j)
+	}
 	m, ok, err := s.buildMail(ctx, j)
 	if err != nil || !ok {
 		return err
@@ -205,4 +209,17 @@ func (s *Server) buildMail(ctx context.Context, j store.MailJob) (mail.Message, 
 		return mail.Message{}, false, nil
 	}
 	return m, err == nil, err
+}
+
+// mailHealth gives the internal monitor only the status of the queue.
+func (s *Server) mailHealth(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	w.Header().Set("Cache-Control", "no-store")
+	healthy, err := s.Store.MailQueueHealthy(ctx, s.mailQueue)
+	if err != nil || !healthy {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

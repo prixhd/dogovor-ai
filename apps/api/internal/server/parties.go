@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -10,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/dogovor-ai/api/internal/httpx"
+	"github.com/dogovor-ai/api/internal/store"
+	"github.com/dogovor-ai/api/internal/tmpl"
 	"github.com/dogovor-ai/api/internal/validate"
 )
 
@@ -190,7 +194,67 @@ func (s *Server) deleteParty(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListDocuments(r.Context(), sessionFrom(r).User.ID)
+	ctx, owner := r.Context(), sessionFrom(r).User.ID
+	params := r.URL.Query()
+	paged := params.Has("page") || params.Has("pageSize") || params.Has("q") || params.Has("sort")
+	type templateInfo struct{ title, category string }
+	versions := make(map[store.DocumentTemplateRef]templateInfo)
+	resolveTemplate := func(ref store.DocumentTemplateRef) templateInfo {
+		if info, ok := versions[ref]; ok {
+			return info
+		}
+		info := templateInfo{}
+		if t, err := s.Templates.Version(ctx, ref.Slug, ref.Version); err == nil {
+			info = templateInfo{t.Title, t.Category}
+		}
+		versions[ref] = info
+		return info
+	}
+	var list, recent []store.Document
+	var total, page, size int
+	var err error
+	if !paged {
+		list, err = s.Store.ListDocuments(ctx, owner)
+	} else {
+		page, size = pageParam(r), 25
+		if n, e := strconv.Atoi(params.Get("pageSize")); e == nil && n > 0 {
+			size = min(n, 100)
+		}
+		q := strings.ToLower(strings.TrimSpace(params.Get("q")))
+		asc := params.Get("sort") == "oldest"
+		var match func(store.Document) bool
+		if q != "" {
+			if utf8.RuneCountInString(q) > 400 {
+				httpx.Error(w, http.StatusBadRequest, "bad_query", "Сократите запрос поиска")
+				return
+			}
+			refs, err := s.Store.DocumentTemplateRefs(ctx, owner)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			for _, ref := range refs {
+				resolveTemplate(ref)
+			}
+			match = func(d store.Document) bool {
+				label := versions[store.DocumentTemplateRef{Slug: d.TemplateSlug, Version: d.TemplateVersion}].title
+				if d.CheckFindings != nil {
+					label = "Проверка договора"
+				} else if d.TemplateSlug == "" {
+					label = "Составлено ИИ"
+				}
+				return strings.Contains(strings.ToLower(d.Title+" "+label), q)
+			}
+		}
+		list, total, err = s.Store.PageDocuments(ctx, owner, size, (page-1)*size, asc, match)
+		if err == nil {
+			if page == 1 && !asc && match == nil && size >= 4 {
+				recent = list[:min(len(list), 4)]
+			} else {
+				recent, _, err = s.Store.PageDocuments(ctx, owner, 4, 0, false, nil)
+			}
+		}
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -205,20 +269,28 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt     string `json:"updatedAt"`
 		Draft         bool   `json:"draft"`
 	}
-	out := make([]item, 0, len(list))
-	for _, d := range list {
-		it := item{ID: d.ID.String(), Title: d.Title, TemplateSlug: d.TemplateSlug, CreatedAt: d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"), Draft: d.Draft}
-		if d.CheckFindings != nil {
-			it.TemplateTitle, it.Category = "Проверка договора", "check"
-		} else if d.TemplateSlug == "" {
-			it.TemplateTitle, it.Category = "Составлено ИИ", "ai"
-		} else if t, err := s.Templates.Version(r.Context(), d.TemplateSlug, d.TemplateVersion); err == nil {
-			it.TemplateTitle, it.Category = t.Title, t.Category
+	items := func(list []store.Document) []item {
+		out := make([]item, 0, len(list))
+		for _, d := range list {
+			it := item{ID: d.ID.String(), Title: d.Title, TemplateSlug: d.TemplateSlug, CreatedAt: d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"), Draft: d.Draft}
+			if d.CheckFindings != nil {
+				it.TemplateTitle, it.Category = "Проверка договора", "check"
+			} else if d.TemplateSlug == "" {
+				it.TemplateTitle, it.Category = "Составлено ИИ", "ai"
+			} else {
+				info := resolveTemplate(store.DocumentTemplateRef{Slug: d.TemplateSlug, Version: d.TemplateVersion})
+				it.TemplateTitle, it.Category = info.title, info.category
+			}
+			out = append(out, it)
 		}
-		out = append(out, it)
+		return out
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"documents": out})
+	response := map[string]any{"documents": items(list)}
+	if paged {
+		response["total"], response["page"], response["pageSize"], response["recent"] = total, page, size, items(recent)
+	}
+	httpx.JSON(w, http.StatusOK, response)
 }
 
 func (s *Server) duplicateDocument(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +298,36 @@ func (s *Server) duplicateDocument(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d, err := s.Store.DuplicateDocument(r.Context(), sessionFrom(r).User.ID, id)
+	owner := sessionFrom(r).User.ID
+	d, err := s.Store.GetDocument(r.Context(), owner, id)
+	if s.storeErr(w, err, "Документ не найден") {
+		return
+	}
+	if r.ContentLength != 0 {
+		var req struct {
+			Title     *string           `json:"title"`
+			Edits     tmpl.Edits        `json:"edits"`
+			Decisions map[string]string `json:"decisions"`
+		}
+		if err := httpx.Decode(w, r, &req); err != nil || d.TemplateSlug != "" || ValidateEdits(req.Edits) != nil {
+			httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректные данные копии")
+			return
+		}
+		if d.CheckFindings != nil {
+			if !validCheckDecisions(d.CheckFindings, req.Decisions) {
+				httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректные решения по проверке")
+				return
+			}
+			d.CheckDecisions, _ = json.Marshal(req.Decisions)
+		}
+		d.Title, err = cleanTitle(req.Title, d.Title)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "bad_request", "Слишком длинное название")
+			return
+		}
+		d.Edits, _ = json.Marshal(req.Edits)
+	}
+	d, err = s.Store.CopyDocument(r.Context(), owner, d)
 	if s.storeErr(w, err, "Документ не найден") {
 		return
 	}

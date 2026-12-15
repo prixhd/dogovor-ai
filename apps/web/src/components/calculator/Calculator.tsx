@@ -19,7 +19,7 @@ type Req = { amount: string; from: string; to: string; payments: { date: string;
 /** Where the rates come from; honest after admin edits (same wording as the DOCX). */
 function ratesNote(r: Rates | null): string {
   let note = "ключевая ставка Банка России, источник cbr.ru";
-  if (r?.checked) note += `, сверено на ${formatDate(r.checked)}`;
+  if (r?.checked) note += `, исходные данные сверены на ${formatDate(r.checked)}`;
   if (r?.editedAt) note += `; изменены администратором ${formatDate(r.editedAt)}`;
   return note;
 }

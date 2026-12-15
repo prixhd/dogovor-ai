@@ -68,7 +68,7 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Шаблон не найден")
 		return
 	}
-	text := ai.MaskPII(ai.SanitizeUserText(req.Text, 2000))
+	text := ai.PrepareUserText(req.Text, 2000)
 	if len([]rune(text)) < 15 {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите ситуацию подробнее")
 		return
@@ -104,7 +104,7 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{Task: ai.TaskExtract, System: sys, MaxTokens: 800,
+	raw, usage, err := ai.Complete(ctx, s.aiProvider(), ai.Request{Task: ai.TaskExtract, System: sys, MaxTokens: 800,
 		Meta:     map[string]string{"kind": "prefill", "fields": strings.Join(moneyFieldIDs(t), ",")},
 		Messages: []ai.Message{{Role: "user", Content: "<text>\n" + text + "\n</text>"}}})
 	s.logAI(ai.TaskExtract, start, usage, q, err)
@@ -122,7 +122,7 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 	data := tmpl.Data{}
 	for id, v := range vals {
 		v = strings.TrimSpace(v)
-		if v == "" || len([]rune(v)) > 500 {
+		if v == "" || ai.HasMask(v) || len([]rune(v)) > 500 {
 			continue
 		}
 		var val any = v

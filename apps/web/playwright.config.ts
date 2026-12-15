@@ -6,6 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
  * the run at a production build instead (`make e2e-prod`): static and cached
  * pages only behave as in production there.
  */
+const crossBrowser = process.env.E2E_CROSS_BROWSER === "1";
 const base = process.env.E2E_BASE_URL;
 // Dev servers on other ports (e.g. a git worktree while the main checkout's
 // `make dev` holds 3000/8080): E2E_DEV_URL=http://localhost:3001
@@ -28,7 +29,14 @@ export default defineConfig({
   retries: 1,
   reporter: [["list"]],
   use: { baseURL: base ?? dev, trace: "retain-on-failure", locale: "ru-RU" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    ...(crossBrowser ? [
+      { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+      { name: "webkit", use: { ...devices["Desktop Safari"] } },
+      { name: "mobile-webkit", use: { ...devices["iPhone 13"] } },
+    ] : []),
+  ],
   webServer: base ? undefined : [
     { command: "cd ../api && go run ./cmd/api", url: apiHealth, reuseExistingServer: true, timeout: 120_000 },
     { command: "npm run dev", url: dev, reuseExistingServer: true, timeout: 120_000 },

@@ -48,7 +48,7 @@ func pageParam(r *http.Request) int {
 	if err != nil || p < 1 {
 		return 1
 	}
-	return p
+	return min(p, 1_000_000)
 }
 
 func (s *Server) adminListUsers(w http.ResponseWriter, r *http.Request) {
@@ -138,8 +138,13 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	pilot, err := s.Store.PilotStats(r.Context(), days)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiFeedback": fb, "aiMonth": map[string]any{
+	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiFeedback": fb, "pilot": pilot, "aiMonth": map[string]any{
 		"requests": month.Requests, "tokens": month.Tokens(), "costRub": float64(month.CostKopecks) / 100,
 		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "priceRubPer1K": s.Cfg.AIPriceRubPer1K, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
 	}})

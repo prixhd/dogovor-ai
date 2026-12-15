@@ -191,11 +191,15 @@ func pdfText(ctx context.Context, data []byte) (string, error) {
 	if err != nil {
 		return "", ErrCorrupt
 	}
-	out = strings.ReplaceAll(out, "\f", "\n")
-	if strings.TrimSpace(out) == "" {
-		return "", ErrScan
+	// pdftotext appends one form feed after the final page. An empty page
+	// before that can be a scan. Reject it instead of reviewing a partial file.
+	pages := strings.Split(strings.TrimSuffix(out, "\f"), "\f")
+	for _, page := range pages {
+		if strings.TrimSpace(page) == "" {
+			return "", ErrScan
+		}
 	}
-	return out, nil
+	return strings.Join(pages, "\n"), nil
 }
 
 // plainText accepts UTF-8 (with or without BOM) and Windows-1251; binary

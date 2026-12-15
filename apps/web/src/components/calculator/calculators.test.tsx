@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DutyRates, RatesAnswer } from "@/lib/duty";
 import { deferred, json, routeFetch } from "@/test/fetch";
 import { Calculator } from "./Calculator";
@@ -231,9 +231,39 @@ describe("Calculator (art. 395): submit", () => {
 });
 
 describe("DutyCalculator", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
   const court = () => screen.getByRole("group", { name: "Суд" });
   const sum = () => screen.getByRole("textbox");
   const resultBox = () => screen.getByTestId("duty-result");
+
+  it.each([
+    ["ok", ""],
+    ["check_failed", "не удалось сверить"],
+    ["mismatch", "отличаются"],
+    ["stale", "Свежей сверки нет"],
+  ])("keeps the arbitration amount and reports %s", async (verification, text) => {
+    render(<DutyCalculator rates={{ ...dutyRates, verification }} />);
+    await userEvent.click(within(court()).getByRole("button", { name: "Арбитражный суд" }));
+    await userEvent.clear(sum());
+    await userEvent.type(sum(), "500000");
+    expect(resultBox()).toHaveTextContent("30 000 ₽");
+    if (text) expect(within(resultBox()).getByRole("status")).toHaveTextContent(text);
+    else expect(within(resultBox()).queryByRole("status")).toBeNull();
+  });
+
+  it("prints both warnings alongside the same duty", async () => {
+    vi.stubGlobal("fetch", async () => json(200, {
+      available: true, verification: "check_failed", site: "msk.arbitr.ru", requisites: { purpose: "Тест" },
+    }));
+    render(<DutyCalculator rates={{ ...dutyRates, verification: "stale" }} />);
+    await userEvent.click(within(court()).getByRole("button", { name: "Арбитражный суд" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Арбитражный суд г. Москвы" }));
+    await userEvent.click(screen.getByRole("button", { name: "Квитанция для оплаты" }));
+    const paper = await screen.findByTestId("duty-slip-print");
+    expect(paper).toHaveTextContent("Свежей сверки нет");
+    expect(paper).toHaveTextContent("Реквизиты не удалось сверить");
+    expect(paper).toHaveTextContent("17 500");
+  });
 
   it("starts with 250 000 ₽ in a general court", () => {
     render(<DutyCalculator rates={dutyRates} />);
