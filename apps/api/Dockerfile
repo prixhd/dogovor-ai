@@ -7,7 +7,7 @@ COPY apps/api/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api && \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/admin ./cmd/admin
 
-FROM alpine:3.20
+FROM alpine:3.25
 # LibreOffice enables PDF export; DOCX works without it.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libreoffice-writer font-dejavu poppler-utils && adduser -D -u 10001 app && \
     mkdir -p /app/uploads && chown app:app /app/uploads
