@@ -8,9 +8,9 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/lib/auth";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { evalCond, stepOfField, stepProgress, type RenderedBlock, type Template } from "@/lib/template";
+import { evalCond, stepOfField, stepProgress, withDefaults, type RenderedBlock, type Template } from "@/lib/template";
 import { DocSheet } from "./DocSheet";
 import { FieldInput } from "./FieldInput";
 import { PartyPanel } from "./PartyPanel";
@@ -51,6 +51,7 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const [activeField, setActiveField] = useState<string>();
   const [mobileTab, setMobileTab] = useState<"form" | "doc">("form");
   const [authModal, setAuthModal] = useState(false);
+  const [blankFormat, setBlankFormat] = useState<"docx" | "pdf" | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "docx" | "pdf">("");
   // «Ваши условия» just added flashes for a moment on top of the AI editor's
   // proposals (worked out while rendering).
@@ -68,6 +69,13 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
   const cur = t.steps[step];
   const fields = cur.fields.filter((f) => evalCond(f.showIf, d.data));
   const progress = useMemo(() => t.steps.map((s) => stepProgress(s, d.data)), [t, d.data]);
+  const missingFields = useMemo(() => {
+    const data = withDefaults(t, d.data);
+    return t.steps.flatMap((step) => step.fields.filter((field) =>
+      field.required && field.type !== "toggle" && evalCond(field.showIf, data) &&
+      String(data[field.id] ?? "").trim() === ""
+    ).map((field) => ({ field, stepTitle: step.title })));
+  }, [t, d.data]);
   const total = Math.round((progress.reduce((a, b) => a + b, 0) / t.steps.length) * 100);
   const nextPath = `/c/${t.slug}${d.savedId ? `?doc=${d.savedId}` : `?version=${t.version}${fromAI ? "&from=ai" : ""}`}`;
 
@@ -154,7 +162,8 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     toast("Условия добавлены в договор отдельным пунктом", "success");
   };
 
-  const download = async (format: "docx" | "pdf") => {
+  const download = async (format: "docx" | "pdf", allowBlank = false) => {
+    if (busy || !d.ready) return;
     if (!requireAuth()) return;
     if (!user?.emailVerified) {
       toast("Подтвердите почту перед скачиванием. Ссылка есть в письме после регистрации.", "info");
@@ -167,9 +176,16 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       focusField(firstErr);
       return;
     }
+    if (missingFields.length && !allowBlank) {
+      setBlankFormat(format);
+      return;
+    }
+    setBlankFormat(null);
     setBusy(format);
+    let saved = false;
     try {
       const id = await d.save();
+      saved = true;
       if (!docId) router.replace(`/c/${t.slug}?doc=${id}`, { scroll: false });
       const query = new URLSearchParams({ format, updatedAt: d.savedRevision() ?? "" });
       const blob = await api<Blob>(`/documents/${id}/export?${query}`);
@@ -177,15 +193,12 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
       const a = Object.assign(document.createElement("a"), { href: url, download: `${d.title}.${format}` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const left = d.missing.length;
-      toast(
-        left
-          ? `Файл .${format} скачан и сохранён в кабинете. Не заполнено ключевых полей: ${left}; на их месте пустые строки, заполните их до подписания`
-          : `Файл .${format} скачан и сохранён в кабинете`,
-        left ? "info" : "success",
-      );
+      toast(`Файл .${format} скачан, документ сохранён в кабинете`, "success");
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : "Не удалось скачать", "error");
+      const detail = e instanceof Error ? ` ${e.message}` : "";
+      toast(saved
+        ? `Документ сохранён в кабинете, но файл скачать не удалось.${detail}`
+        : `Не удалось сохранить документ для скачивания.${detail}`, "error");
     } finally {
       setBusy("");
     }
@@ -382,6 +395,28 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
           onFillField={focusField}
         />
       )}
+
+      <Modal open={blankFormat !== null} onClose={() => setBlankFormat(null)} title="Не заполнены обязательные поля">
+        <p>Пропущено полей: {missingFields.length}. В файле на их месте останутся пустые строки.</p>
+        <ul className="my-4 max-h-[35dvh] list-disc space-y-1 overflow-y-auto pl-5 text-sm text-text-2">
+          {missingFields.map(({ field, stepTitle }) => (
+            <li key={field.id}>{field.label} <span>({stepTitle})</span></li>
+          ))}
+        </ul>
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={() => {
+            const first = missingFields[0]?.field.id;
+            setBlankFormat(null);
+            if (first) {
+              setMode("form");
+              focusField(first);
+            }
+          }}>Перейти к заполнению</Button>
+          <Button onClick={() => { if (blankFormat) void download(blankFormat, true); }}>
+            Скачать бланк {blankFormat === "pdf" ? "PDF" : "DOCX"}
+          </Button>
+        </div>
+      </Modal>
 
       <Modal open={authModal} onClose={() => setAuthModal(false)} title="Войдите, чтобы продолжить">
         <div className="flex flex-col gap-5">
