@@ -71,7 +71,7 @@ jobs:
           E2E_BROWSER: ${{ matrix.browser }}
       # The compose file names ../.env for the full-stack profile only; an
       # empty one keeps compose from refusing to start.
-      - run: touch .env && make e2e-build E2E_ARGS="--project $E2E_BROWSER $E2E_SPECS"
+      - run: touch .env && make e2e-build E2E_ARGS="--project=$E2E_BROWSER $E2E_SPECS"
         env:
           E2E_CROSS_BROWSER: "1"
           E2E_BROWSER: ${{ matrix.browser }}
