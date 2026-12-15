@@ -80,7 +80,7 @@ export function CheckUpload() {
       >
         <Upload className="size-7 text-text-2" aria-hidden />
         <span className="font-semibold">Перетащите договор или выберите файл</span>
-        <span className="text-caption text-text-2">DOCX, PDF или TXT, до 10 МБ</span>
+        <span className="text-caption text-text-2">DOCX, PDF с текстом на каждой странице или TXT. До 10 МБ и 50 000 знаков</span>
         <input id="check-file" ref={input} type="file" accept=".docx,.pdf,.txt" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
       </label>
       {file && (
@@ -106,7 +106,7 @@ export function CheckUpload() {
         <Button variant="ai" onClick={submit} loading={busy} disabled={!file}><FileSearch className="size-4" />{busy ? "Проверяю договор…" : "Проверить договор"}</Button>
         <span className="text-xs text-text-2" aria-live="polite">{busy ? "Проверяю договор, обычно это занимает до минуты" : "Стоит 5 вопросов из дневного лимита"}</span>
       </div>
-      <p className="text-xs text-text-2">Файл не сохраняется: из него берётся только текст. Паспортные данные и телефоны скрываются перед отправкой в ИИ.</p>
+      <p className="text-xs text-text-2">Исходный файл не сохраняется. ИИ получает извлечённый текст после автоматического маскирования. Удалите лишние личные сведения из файла перед загрузкой.</p>
     </div>
   );
 }

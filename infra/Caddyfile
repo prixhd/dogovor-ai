@@ -44,6 +44,9 @@
 	# prefix removed), not through Next.js: under load the extra hop doubled
 	# the work of the site container (docs/load-test.md). The API sets its own
 	# security headers. AI answers stream: Caddy flushes text/event-stream.
+	handle /api/mailz {
+		respond 404
+	}
 	@api path /api /api/*
 	handle @api {
 		uri strip_prefix /api

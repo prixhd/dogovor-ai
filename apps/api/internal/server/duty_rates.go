@@ -192,6 +192,19 @@ func (s *Server) checkDutyRatesOnce(ctx context.Context) {
 	s.NotifyAdmins(notice, func() { s.Log.Error("duty rates check: notice not sent") })
 }
 
+// Allow one missed daily run. An unresolved mismatch takes precedence.
+func dutyCheck(status string, matched *time.Time, now time.Time) string {
+	switch status {
+	case store.RequisitesMismatch, store.RequisitesCheckFailed:
+		return status
+	case store.RequisitesOK:
+		if matched != nil && !matched.After(now) && now.Sub(*matched) < 48*time.Hour {
+			return "ok"
+		}
+	}
+	return "stale"
+}
+
 // dutyRates gives the calculator page the rates it counts by; changed: the
 // court's calculator shows other rates and an admin has not looked yet.
 func (s *Server) dutyRates(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +218,7 @@ func (s *Server) dutyRates(w http.ResponseWriter, r *http.Request) {
 		checked = *st.MatchedAt
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	httpx.JSON(w, http.StatusOK, map[string]any{"rates": st.Ours, "changed": st.Changed(), "checkedAt": checked, "courtCalcUrl": courtCalcURL})
+	httpx.JSON(w, http.StatusOK, map[string]any{"rates": st.Ours, "verification": dutyCheck(st.Status, st.MatchedAt, time.Now()), "matchedAt": st.MatchedAt, "changed": st.Changed(), "checkedAt": checked, "courtCalcUrl": courtCalcURL})
 }
 
 func (s *Server) adminDutyRates(w http.ResponseWriter, r *http.Request) {

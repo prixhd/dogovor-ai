@@ -14,8 +14,14 @@ type Stats = {
   totals: { users: number; documents: number; parties: number; aiToday: number };
   days: { day: string; registrations: number; documents: number; aiRequests: number }[];
   aiMonth?: AIMonth;
+  pilot?: PilotStats;
   aiFeedback?: AIFeedback;
 };
+type PilotStats = {
+  questionnaires: number; completed: number; exported: number;
+  fromAI: number; aiDrafted: number; medianSeconds: number | null;
+};
+
 type AIFeedback = { up: number; down: number; reasons: Record<string, number>; norms: { ref: string; down: number }[] };
 
 const reasonLabels: Record<string, string> = {
@@ -48,8 +54,13 @@ function Overview() {
   const [st, setSt] = useState<Stats | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    const request = new AbortController();
     setSt(null);
-    api<Stats>(`/admin/stats?days=${days}`).then(setSt).catch((e) => setError(e instanceof Error ? e.message : "Ошибка"));
+    setError("");
+    api<Stats>(`/admin/stats?days=${days}`, { signal: request.signal })
+      .then((stats) => { if (!request.signal.aborted) setSt(stats); })
+      .catch((e) => { if (!request.signal.aborted) setError(e instanceof Error ? e.message : "Ошибка"); });
+    return () => request.abort();
   }, [days]);
 
   const cards = st && [
@@ -90,6 +101,7 @@ function Overview() {
               ))
             : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[86px] rounded-2xl" />)}
         </div>
+        {st?.pilot && <PilotCard stats={st.pilot} />}
         {st?.aiMonth && <AIMonthCard m={st.aiMonth} />}
         {st?.aiFeedback && <AIFeedbackCard f={st.aiFeedback} days={days} />}
         <section aria-labelledby="chart-title" className="rounded-2xl border border-line p-5">
@@ -129,6 +141,32 @@ function Overview() {
 }
 
 /** This month's AI spending against the ceilings set on the server. */
+function PilotCard({ stats }: { stats: PilotStats }) {
+  const count = (n: number) => n.toLocaleString("ru-RU");
+  const share = (n: number) => stats.questionnaires
+    ? `${count(n)} из ${count(stats.questionnaires)} · ${Math.round(n * 100 / stats.questionnaires)}%`
+    : "—";
+  const minutes = stats.medianSeconds === null ? null : stats.medianSeconds / 60;
+  const rows = [
+    ["Начали анкету", count(stats.questionnaires)],
+    ["Заполнили и сохранили", share(stats.completed)],
+    ["Выгрузили документ", share(stats.exported)],
+    ["Начали анкету из чата", count(stats.fromAI)],
+    ["Документы, составленные ИИ", count(stats.aiDrafted)],
+    ["Медиана до готового документа", minutes === null ? "—" : minutes < 1 ? "меньше минуты" : `${count(Math.round(minutes))} мин`],
+  ];
+  return <section aria-labelledby="pilot-title" className="rounded-2xl border border-line p-5">
+    <h2 id="pilot-title" className="font-display font-bold">Показатели пилота</h2>
+    <p className="mt-1 text-sm text-text-2">По документам, начатым за выбранный период. Время считается от первого сохранения анкеты.</p>
+    <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {rows.map(([label, value]) => <div key={label}>
+        <dt className="text-sm text-text-2">{label}</dt>
+        <dd className="font-medium tabular-nums">{value}</dd>
+      </div>)}
+    </dl>
+  </section>;
+}
+
 function AIMonthCard({ m }: { m: AIMonth }) {
   const used = ceilingUsed(m);
   return (
@@ -143,7 +181,7 @@ function AIMonthCard({ m }: { m: AIMonth }) {
         ))}
       </dl>
       {budgetWithoutPrice(m) && (
-        <p role="alert" className="mt-3 text-sm text-danger">Задан лимит в рублях, но не задана цена (AI_PRICE_RUB_PER_1K_TOKENS): рублёвый лимит не сработает.</p>
+        <p role="alert" className="mt-3 text-sm text-danger">Задан лимит в рублях, но не задана цена (AI_PRICE_RUB_PER_1K_TOKENS): запросы к ИИ приостановлены.</p>
       )}
       {used === null ? (
         <p className="mt-3 text-sm text-text-2">Месячный лимит не задан (AI_MONTHLY_BUDGET_RUB, AI_MONTHLY_TOKEN_LIMIT).</p>

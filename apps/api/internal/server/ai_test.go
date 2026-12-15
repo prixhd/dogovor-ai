@@ -115,6 +115,31 @@ func TestAIDoesNotReceivePassportData(t *testing.T) {
 	}
 }
 
+func TestAIChatOmitsUserDocumentTitle(t *testing.T) {
+	provider := &capture{}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = provider })
+	c := newClient(t, ts)
+	c.register()
+	r := c.do("POST", "/ai/draft", map[string]string{"description": "Составь договор хранения велосипеда"})
+	if r.Code != 201 {
+		t.Fatalf("draft: %d %s", r.Code, r.Body)
+	}
+	var d draftResp
+	r.JSON(t, &d)
+	const title = "Личный договор, паспорт 4510 123456"
+	if r := c.do("PATCH", "/documents/"+d.Document.ID, map[string]string{"title": title}); r.Code != 200 {
+		t.Fatalf("rename: %d %s", r.Code, r.Body)
+	}
+	if r := chat(c, "Какой срок хранения предусмотреть в договоре?", map[string]any{"documentId": d.Document.ID}); r.Code != 200 {
+		t.Fatalf("chat: %d %s", r.Code, r.Body)
+	}
+	provider.mu.Lock()
+	defer provider.mu.Unlock()
+	if !strings.Contains(provider.last.System, "<document>") || strings.Contains(provider.last.System, "4510 123456") {
+		t.Fatal("document context was omitted or the private title was included")
+	}
+}
+
 func TestAIEditReturnsValidOps(t *testing.T) {
 	ts, _ := newTestServer(t)
 	c := newClient(t, ts)

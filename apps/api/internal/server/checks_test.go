@@ -65,6 +65,22 @@ type checkResp struct {
 	Remaining      int
 }
 
+func TestCheckSendsEndOfLongParagraph(t *testing.T) {
+	provider := &capture{}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = provider })
+	c := newClient(t, ts)
+	c.register()
+	contract := "Договор поставки\n" + strings.Repeat("Условия передачи товара. ", 250) + "Контрольное условие: поставка через 18 дней."
+	if r := c.upload("contract.txt", []byte(contract)); r.Code != 201 {
+		t.Fatalf("contract upload: HTTP %d: %s", r.Code, r.Body)
+	}
+	provider.mu.Lock()
+	defer provider.mu.Unlock()
+	if !strings.Contains(provider.last.System, "Контрольное условие: поставка через 18 дней.") {
+		t.Fatal("provider did not receive the end of the paragraph")
+	}
+}
+
 func TestCheckUploadAndResult(t *testing.T) {
 	ts, _ := newTestServer(t)
 	g := newClient(t, ts)

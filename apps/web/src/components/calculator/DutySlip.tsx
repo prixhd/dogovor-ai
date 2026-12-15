@@ -1,5 +1,6 @@
 "use client";
 
+import { dutyWarning } from "@/lib/duty";
 import { useEffect, useState } from "react";
 import { ExternalLink, Printer } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -43,7 +44,7 @@ function SlipHalf({ title, rows }: { title: string; rows: [string, string][] }) 
  *  Nothing typed here leaves the browser: the API is asked only for the
  *  court's requisites. A person gets the paper form to print; an
  *  organisation pays by a payment order and gets the requisites to copy. */
-export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; duty: number; amount: number | null; party: Party }) {
+export function DutySlip({ court, duty, amount, party, rateWarning }: { rateWarning?: string; court: SlipCourt; duty: number; amount: number | null; party: Party }) {
   const [answer, setAnswer] = useState<RequisitesAnswer | null>(null);
   const [error, setError] = useState(false);
   const [payer, setPayer] = useState("");
@@ -70,7 +71,7 @@ export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; dut
   if (error || (answer && !answer.available) || (answer && !answer.requisites)) {
     return (
       <div data-testid="duty-slip" className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-5 text-sm">
-        <p>{error ? "Не удалось загрузить реквизиты." : "Сейчас мы перепроверяем реквизиты."} Квитанцию можно заполнить на сайте суда:</p>
+        <p>{error ? "Не удалось загрузить реквизиты." : dutyWarning(answer?.verification, "Реквизиты") || "Квитанция временно недоступна."} Квитанцию можно заполнить на сайте суда:</p>
         <a href={courtSlip} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start font-semibold text-accent-text underline underline-offset-4">
           Квитанция на сайте суда <ExternalLink className="size-4" aria-hidden />
         </a>
@@ -79,6 +80,7 @@ export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; dut
   }
   if (!answer) return <div data-testid="duty-slip" className="h-40 animate-pulse rounded-2xl bg-surface-2" aria-busy="true" />;
 
+  const warning = dutyWarning(answer.verification, "Реквизиты");
   const r = answer.requisites!;
   const purpose = fillPurpose(r.purpose, { defendant, subject, caseNo });
   const hasBlanks = r.purpose.includes("(");
@@ -110,7 +112,7 @@ export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; dut
       <div className="flex flex-col gap-1 text-sm print:hidden">
         <p className="font-semibold">Квитанция: {courtName}</p>
         <p className="text-text-2">
-          Реквизиты сверены с сайтом {answer.site} {answer.checkedAt ? day(answer.checkedAt) : ""}. Проверьте реквизиты перед оплатой.
+          {warning || "Реквизиты совпали."} Источник — {answer.site}. {answer.matchedAt && `Последнее совпадение — ${day(answer.matchedAt)}.`} Проверьте реквизиты перед оплатой.
         </p>
         <a href={courtSlip} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 self-start font-semibold text-accent-text underline underline-offset-4">
           Квитанция на сайте суда <ExternalLink className="size-4" aria-hidden />
@@ -144,6 +146,7 @@ export function DutySlip({ court, duty, amount, party }: { court: SlipCourt; dut
           <div data-testid="duty-slip-print" className="print-slip overflow-x-auto rounded-lg bg-white text-black">
             <p className="px-2 py-1 text-xs font-semibold">Государственная пошлина · {courtName}</p>
             <div className="min-w-[34rem] border border-black/70">
+              {(warning || rateWarning) && <p className="p-2 text-xs">{rateWarning} {warning} Проверьте сумму и реквизиты перед оплатой.</p>}
               <SlipHalf title="Извещение" rows={slipRows} />
               <SlipHalf title="Квитанция" rows={slipRows} />
             </div>

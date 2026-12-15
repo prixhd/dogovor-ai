@@ -6,6 +6,7 @@ export type Citation = { ref: string; title: string; verified: boolean };
 export type Suggestion = { slug: string; title: string; description: string; minutes: number; status: string };
 /** The state duty from the calculator (server side), per court. */
 export type DutyCard = {
+  verification?: string;
   amount: number;
   kind: "claim" | "order";
   href: string;

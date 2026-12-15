@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred, json } from "@/test/fetch";
-import sitemap from "./sitemap";
+import { sitemapEntries as sitemap } from "./sitemap.xml/entries";
+import { GET } from "./sitemap.xml/route";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,4 +29,20 @@ describe("sitemap", () => {
     expect(urlsOut.some((u) => u.endsWith("/articles/a1"))).toBe(true);
     expect(urlsOut.some((u) => u.endsWith("/lawyer"))).toBe(true);
   });
+});
+
+it("returns a retryable failure during an API outage and recovers on the next request", async () => {
+  let failing = true;
+  vi.stubGlobal("fetch", vi.fn((url: string) => {
+    if (url.endsWith("/templates")) return json(200, { templates: [{ slug: "nda" }] });
+    if (url.endsWith("/articles")) return failing ? json(503, {}) : json(200, { articles: [{ slug: "a1" }] });
+    return json(200, { enabled: false });
+  }));
+  const failed = await GET();
+  expect(failed.status).toBe(503);
+  expect(failed.headers.get("Retry-After")).toBe("60");
+  failing = false;
+  const recovered = await GET();
+  expect(recovered.status).toBe(200);
+  expect(await recovered.text()).toContain("/articles/a1</loc>");
 });

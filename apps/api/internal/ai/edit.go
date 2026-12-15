@@ -73,7 +73,7 @@ func ParseEditWith(raw string, ids map[string]bool, alias map[string]string) (Ed
 		op.ID, op.After = resolve(op.ID), resolve(op.After)
 		op.Text = StripNumbering(strings.TrimSpace(op.Text))
 		op.Reason = truncate(op.Reason, 300)
-		if utf8.RuneCountInString(op.Text) > 2000 {
+		if HasMask(op.Text) || utf8.RuneCountInString(op.Text) > 2000 {
 			continue
 		}
 		switch op.Op {

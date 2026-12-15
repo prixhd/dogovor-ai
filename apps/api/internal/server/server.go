@@ -55,9 +55,9 @@ type Server struct {
 	mailQueue string
 	mailWake  chan struct{}
 	// NotifyLawyer and NotifySupport post «new request» notices to the
-	// Telegram topics (nil: not set); see notifyStaff.
-	NotifyLawyer  func(text string, onFail func())
-	NotifySupport func(text string, onFail func())
+	// Telegram topics (nil: not set); see deliverStaffNotice.
+	NotifyLawyer  func(context.Context, string) error
+	NotifySupport func(context.Context, string) error
 	// NotifyAdmins posts operational notices (the duty requisites check) to
 	// the admins' Telegram chat; nil when it is not set up.
 	NotifyAdmins func(text string, onFail func())
@@ -86,6 +86,7 @@ func (s *Server) Router() http.Handler {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 
+	r.Get("/mailz", s.mailHealth)
 	r.Get("/templates", s.listTemplates)
 	r.Get("/templates/{slug}", s.getTemplate)
 	// Public and the same for everyone: no session lookup.
@@ -205,6 +206,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/lawyer-requests/{id}", s.adminLawyerGet)
 				r.Post("/lawyer-requests/{id}/messages", s.adminLawyerReply)
 				r.Patch("/lawyer-requests/{id}", s.adminLawyerStatus)
+				r.Get("/mailz", s.mailHealth)
 				r.Get("/templates", s.adminTemplateList)
 				r.Post("/templates", s.adminTemplateCreate)
 				r.Post("/templates/check", s.adminTemplateCheck)
@@ -299,8 +301,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	}
 	s = &Server{Cfg: cfg, DB: pool, Store: st, Log: log, Templates: ts, Yandex: defaultYandex, MFA: sealer, Mailer: mailer, Errors: tracker}
 	s.useMailQueue(defaultMailQueue)
-	s.NotifyLawyer = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifyLawyerThread, "", log)
-	s.NotifySupport = errtrack.TelegramThread(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifySiteThread, "", log)
+	s.NotifyLawyer = errtrack.TelegramDelivery(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifyLawyerThread, "", log)
+	s.NotifySupport = errtrack.TelegramDelivery(cfg.TelegramBotToken, cfg.SupportNotifyChatID, cfg.SupportNotifySiteThread, "", log)
 	s.NotifyAdmins = errtrack.TelegramRetrying(cfg.TelegramBotToken, cfg.TelegramChatID, "", log)
 	if s.Uploads, err = uploadStorage(ctx, cfg); err != nil {
 		return nil, fmt.Errorf("article pictures storage: %w", err)
@@ -311,8 +313,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if err := s.initCalc(); err != nil {
 		return nil, err
 	}
-	if cfg.AIMonthlyBudgetRub > 0 && cfg.AIPriceRubPer1K == 0 {
-		log.Warn("AI_MONTHLY_BUDGET_RUB is set but AI_PRICE_RUB_PER_1K_TOKENS is 0: the ruble ceiling never triggers")
+	if !s.validAIBudgetPrice() {
+		log.Warn("AI_MONTHLY_BUDGET_RUB requires a positive AI_PRICE_RUB_PER_1K_TOKENS: AI requests will be blocked")
 	}
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))
 	return s, nil

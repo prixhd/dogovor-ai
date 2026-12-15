@@ -28,7 +28,7 @@ write() { # path, content: writes a config file (shown in dry run)
 echo "== Packages and security updates"
 run apt-get update -q
 run env DEBIAN_FRONTEND=noninteractive apt-get upgrade -yq
-run env DEBIAN_FRONTEND=noninteractive apt-get install -yq ca-certificates curl git ufw fail2ban unattended-upgrades
+run env DEBIAN_FRONTEND=noninteractive apt-get install -yq ca-certificates curl git python3 ufw fail2ban unattended-upgrades
 write /etc/apt/apt.conf.d/20auto-upgrades 'APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";'
 # Kernel and libc fixes apply only after a reboot: at 04:30, after the 03:00

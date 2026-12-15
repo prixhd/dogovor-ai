@@ -2,9 +2,10 @@
 
 export type AIMonth = { requests: number; tokens: number; costRub: number; budgetRub: number; tokenLimit: number; provider: string; model: string; priceRubPer1K?: number };
 
-/** A ruble ceiling with no price set never triggers: the overview says so. */
+/** A ruble ceiling requires a finite positive price. */
 export function budgetWithoutPrice(m: AIMonth): boolean {
-  return m.budgetRub > 0 && !m.priceRubPer1K;
+  const price = m.priceRubPer1K ?? 0;
+  return m.budgetRub > 0 && (!Number.isFinite(price) || price <= 0);
 }
 
 const rub = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 2 });

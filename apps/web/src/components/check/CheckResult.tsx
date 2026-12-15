@@ -14,12 +14,14 @@ import { api, ApiError } from "@/lib/api";
 import { docHref } from "@/lib/aiSection";
 import { useAuth } from "@/lib/auth";
 import { findingToOp, revertOp, type Decision, type Finding } from "@/lib/check";
+import { checkDraftKey, readCheckDraft, sameCheckChanges, writeCheckDraft, type CheckChanges, type PendingCheck } from "@/lib/checkDraft";
 import { cn } from "@/lib/cn";
+import { onSignOut } from "@/lib/drafts";
 import { applyOp } from "@/lib/edits";
 import type { Edits, RenderedDoc } from "@/lib/template";
 import { Glider } from "@/components/ui/Glider";
 
-type Doc = { id: string; title: string; templateSlug: string; edits: Edits | null; body: { id: string; text?: string }[]; checkFindings?: Finding[]; checkDecisions?: Record<string, Decision> };
+type Doc = { id: string; title: string; templateSlug: string; updatedAt: string; edits: Edits | null; body: { id: string; text?: string }[]; checkFindings?: Finding[]; checkDecisions?: Record<string, Decision> };
 type Tab = "table" | "edits";
 
 function download(blob: Blob, name: string) {
@@ -40,7 +42,9 @@ export function CheckResult({ id }: { id: string }) {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [sheet, setSheet] = useState<RenderedDoc | null>(null);
   const [highlight, setHighlight] = useState<Record<string, "add" | "change" | "remove">>({});
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const updatedAt = useRef<string | undefined>(undefined);
   const [busy, setBusy] = useState("");
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
   const previewSeq = useRef(0);
@@ -48,20 +52,6 @@ export function CheckResult({ id }: { id: string }) {
   useEffect(() => {
     if (!loading && !user) router.replace(`/login?next=${encodeURIComponent(`/check/${id}`)}`);
   }, [loading, user, id, router]);
-  useEffect(() => {
-    if (!user) return;
-    api<{ document: Doc }>(`/documents/${id}`)
-      .then(({ document: d }) => {
-        if (!d.checkFindings) {
-          router.replace(docHref(d));
-          return;
-        }
-        setDoc(d);
-        setEdits(d.edits ?? {});
-        setDecisions(d.checkDecisions ?? {});
-      })
-      .catch((e) => setFailed(e instanceof ApiError ? e.message : "Проверка не открылась"));
-  }, [user, id, router]);
 
   // Server-rendered contract with the accepted edits; stale responses are ignored.
   useEffect(() => {
@@ -79,25 +69,143 @@ export function CheckResult({ id }: { id: string }) {
   const blocks = useMemo(() => Object.fromEntries((doc?.body ?? []).map((b) => [b.id, b.text ?? ""])), [doc]);
   const counts = useMemo(() => ({ high: findings.filter((f) => f.severity === "high").length, medium: findings.filter((f) => f.severity === "medium").length, low: findings.filter((f) => f.severity === "low").length }), [findings]);
 
-  // Saves run one after another; decisions and edits go in one request, so
-  // they can never diverge. A failure stays visible until a save works.
-  const persist = useCallback(
-    (nextEdits: Edits, nextDecisions: Record<string, Decision>) => {
-      const run = saving.current.then(async () => {
-        try {
-          await api(`/documents/${id}/check`, { method: "PATCH", json: { decisions: nextDecisions, edits: nextEdits } });
-          setSaveFailed(false);
-          return true;
-        } catch {
-          setSaveFailed(true);
-          return false;
+  const draftKey = user ? checkDraftKey(user.id, id) : null;
+  const pending = useRef<PendingCheck | null>(null);
+  const conflicted = useRef(false);
+  const activeDocument = useRef<string | null>(null);
+  const [unprotected, setUnprotected] = useState(false);
+  const [savingChanges, setSavingChanges] = useState(false);
+
+  const updateDraft = useCallback((draft: PendingCheck | null) => {
+    pending.current = draft;
+    if (draftKey) {
+      const written = writeCheckDraft(draftKey, draft);
+      setUnprotected(!!draft && !written);
+    }
+    setSavingChanges(!!draft);
+  }, [draftKey]);
+
+  const markConflict = useCallback(() => {
+    conflicted.current = true;
+    setConflict(true);
+    setSaveFailed("На сервере есть более новая версия. Сохраните восстановленные правки отдельной копией.");
+  }, []);
+
+  const persist = useCallback((nextEdits: Edits, nextDecisions: Record<string, Decision>) => {
+    const changes: CheckChanges = { edits: nextEdits, decisions: nextDecisions };
+    const revision = pending.current?.revision ?? updatedAt.current;
+    if (!revision) return Promise.resolve(false);
+
+    updateDraft({ revision, changes, inFlight: pending.current?.inFlight });
+    const run = saving.current.then(async () => {
+      if (conflicted.current || activeDocument.current !== draftKey) return false;
+      const latest = pending.current;
+      if (!latest) return true;
+      if (!sameCheckChanges(latest.changes, changes)) return false;
+      updateDraft({ ...latest, inFlight: changes });
+      const acknowledge = (document: Doc) => {
+        if (activeDocument.current !== draftKey) return false;
+        updatedAt.current = document.updatedAt;
+        const remaining = pending.current;
+        updateDraft(remaining && !sameCheckChanges(remaining.changes, changes)
+          ? { revision: document.updatedAt, changes: remaining.changes }
+          : null);
+        setSaveFailed("");
+        return true;
+      };
+      try {
+        const { document } = await api<{ document: Doc }>(`/documents/${id}/check`, {
+          method: "PATCH",
+          json: { ...changes, updatedAt: latest.revision },
+        });
+        return acknowledge(document);
+      } catch (error) {
+        if (activeDocument.current !== draftKey) return false;
+        if (error instanceof ApiError && error.code === "document_conflict") {
+          // A request interrupted by reload can commit between the new page's
+          // GET and PATCH. Treat the same server state as a successful save.
+          const current = await api<{ document: Doc }>(`/documents/${id}`).catch(() => null);
+          if (activeDocument.current !== draftKey) return false;
+          const d = current?.document;
+          if (d && sameCheckChanges(changes, { edits: d.edits ?? {}, decisions: d.checkDecisions ?? {} })) {
+            return acknowledge(d);
+          }
+          markConflict();
+        } else {
+          setSaveFailed(error instanceof ApiError ? error.message : "Последние изменения не сохранились.");
         }
+        setSavingChanges(false);
+        return false;
+      }
+    });
+    saving.current = run;
+    return run;
+  }, [draftKey, id, markConflict, updateDraft]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    let active = true;
+    activeDocument.current = draftKey;
+    const deactivate = () => {
+      active = false;
+      activeDocument.current = null;
+    };
+    const unsubscribe = onSignOut(deactivate);
+    api<{ document: Doc }>(`/documents/${id}`)
+      .then(({ document: d }) => {
+        if (!active) return;
+        if (!d.checkFindings) {
+          router.replace(docHref(d));
+          return;
+        }
+        const server = { edits: d.edits ?? {}, decisions: d.checkDecisions ?? {} };
+        const draft = readCheckDraft(draftKey);
+        updatedAt.current = d.updatedAt;
+        setDoc(d);
+        if (!draft || sameCheckChanges(draft.changes, server)) {
+          if (draft) updateDraft(null);
+          setEdits(server.edits);
+          setDecisions(server.decisions);
+          return;
+        }
+        setEdits(draft.changes.edits);
+        setDecisions(draft.changes.decisions);
+        if (draft.revision !== d.updatedAt && (!draft.inFlight || !sameCheckChanges(draft.inFlight, server))) {
+          updateDraft(draft);
+          setSavingChanges(false);
+          markConflict();
+          return;
+        }
+        void persist(draft.changes.edits, draft.changes.decisions);
+      })
+      .catch((e) => {
+        if (active) setFailed(e instanceof ApiError ? e.message : "Проверка не открылась");
       });
-      saving.current = run;
-      return run;
-    },
-    [id],
-  );
+    return () => { deactivate(); unsubscribe(); };
+  }, [draftKey, id, router, persist, markConflict, updateDraft]);
+
+  useEffect(() => {
+    if (!unprotected) return;
+    const confirmLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", confirmLeave);
+    return () => window.removeEventListener("beforeunload", confirmLeave);
+  }, [unprotected]);
+
+  const copy = async () => {
+    setBusy("copy");
+    try {
+      const { document } = await api<{ document: Doc }>(`/documents/${id}/duplicate`, { method: "POST", json: { edits, decisions } });
+      updateDraft(null);
+      router.push(docHref(document));
+    } catch (error) {
+      setSaveFailed(error instanceof ApiError ? error.message : "Не удалось сохранить копию. Правки остались на экране.");
+    } finally {
+      setBusy("");
+    }
+  };
 
   const decide = (i: number, d: Decision | null) => {
     const f = findings[i];
@@ -130,8 +238,9 @@ export function CheckResult({ id }: { id: string }) {
         toast("Не удалось сохранить правки, файл не скачан. Попробуйте ещё раз", "error");
         return;
       }
-      if (kind === "contract") download(await api<Blob>(`/documents/${id}/export?format=docx`), `${doc.title}.docx`);
-      else download(await api<Blob>(`/documents/${id}/check.docx`), `Риски — ${doc.title}.docx`);
+      const revision = encodeURIComponent(updatedAt.current ?? "");
+      if (kind === "contract") download(await api<Blob>(`/documents/${id}/export?format=docx&updatedAt=${revision}`), `${doc.title}.docx`);
+      else download(await api<Blob>(`/documents/${id}/check.docx?updatedAt=${revision}`), `Риски — ${doc.title}.docx`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Не удалось скачать", "error");
     } finally {
@@ -173,10 +282,14 @@ export function CheckResult({ id }: { id: string }) {
           <Tag tone="gray">Низкий: {counts.low}</Tag>
         </div>
         <AICheckWarning className="self-start" />
+        {savingChanges && !conflict && <p role="status" className="text-sm text-text-2">Сохраняем правки…</p>}
+        {unprotected && <p role="alert" className="text-sm text-danger">Браузер не смог сохранить копию правок. Дождитесь сохранения перед обновлением страницы.</p>}
         {saveFailed && (
           <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">
-            Последние решения не сохранились.
-            <button type="button" onClick={() => persist(edits, decisions)} className="font-semibold underline">Сохранить ещё раз</button>
+            {saveFailed}
+            {conflict
+              ? <button type="button" disabled={!!busy} onClick={copy} className="font-semibold underline">Сохранить отдельную копию</button>
+              : <button type="button" onClick={() => persist(edits, decisions)} className="font-semibold underline">Сохранить ещё раз</button>}
           </p>
         )}
         <div role="tablist" aria-label="Вид результата" className="relative flex gap-1 self-start rounded-full border border-line bg-surface p-1">

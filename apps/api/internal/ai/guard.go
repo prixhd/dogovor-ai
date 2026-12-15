@@ -183,12 +183,14 @@ func MaskPII(s string) string {
 var maskPlaceholders = []string{
 	"[СНИЛС скрыт]", "[паспорт скрыт]", "[телефон скрыт]", "[почта скрыта]",
 	"[ИНН скрыт]", "[ОГРН скрыт]", "[счёт скрыт]", "[БИК скрыт]", "[карта скрыта]",
+	"[скрыто]", "[имя скрыто]", "[адрес скрыт]", "[дата рождения скрыта]",
 }
 
 // HasMask reports whether text contains a MaskPII placeholder.
 func HasMask(s string) bool {
+	s = strings.ToLower(s)
 	for _, m := range maskPlaceholders {
-		if strings.Contains(s, m) {
+		if strings.Contains(s, strings.ToLower(m)) {
 			return true
 		}
 	}

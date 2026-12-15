@@ -204,3 +204,29 @@ func TestAdminUpdateUserIsAtomicWithAudit(t *testing.T) {
 		t.Fatalf("unknown user: %v", err)
 	}
 }
+
+func TestListUsersDoesNotOpenAccountsOutsideRequestedPage(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	old, err := s.CreateUser(ctx, uniqueEmail(), "Old", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest, err := s.CreateUser(ctx, uniqueEmail(), "Newest", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.DB.Exec(context.Background(), `DELETE FROM users WHERE id = $1 OR id = $2`, old.ID, newest.ID)
+	})
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET name_enc = decode('ff','hex'), created_at='2000-01-01' WHERE id = $1`, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE users SET created_at='2100-01-01' WHERE id = $1`, newest.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := s.ListUsers(ctx, "", 1, 0)
+	if err != nil || len(rows) != 1 || rows[0].ID != newest.ID || total < 2 {
+		t.Fatalf("looked outside the requested page: %+v, %d, %v", rows, total, err)
+	}
+}

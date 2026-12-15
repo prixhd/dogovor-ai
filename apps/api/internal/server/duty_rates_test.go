@@ -335,3 +335,19 @@ func TestDutyRatesCheckReportsEachChange(t *testing.T) {
 		t.Fatalf("notices %q", notices)
 	}
 }
+
+func TestDutyCheckFreshness(t *testing.T) {
+	now := time.Now()
+	recent, old := now.Add(-26*time.Hour), now.Add(-48*time.Hour)
+	for _, tc := range []struct {
+		status string
+		at     *time.Time
+		want   string
+	}{
+		{"ok", nil, "stale"}, {"ok", &recent, "ok"}, {"ok", &old, "stale"}, {"check_failed", &recent, "check_failed"}, {"mismatch", &old, "mismatch"},
+	} {
+		if got := dutyCheck(tc.status, tc.at, now); got != tc.want {
+			t.Errorf("%v got %s", tc, got)
+		}
+	}
+}

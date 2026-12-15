@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { enrollMfa, expect, grantRole, newReadyPage, signUpApi, test, type Browser, type Page, type Role } from "./fixtures";
 
 const password = "e2e-templates-password";
@@ -12,6 +14,27 @@ async function staff(browser: Browser, email: string, role: Role): Promise<Page>
   await page.reload();
   return page;
 }
+
+test("templates: YAML import creates a draft without publishing it", async ({ browser }) => {
+  const lawyer = await staff(browser, `e2e-import-${stamp}@example.test`, "lawyer");
+  const slug = `zaym-hint-${stamp}`;
+  await lawyer.goto("/admin/templates");
+  await lawyer.getByRole("button", { name: "Дублировать zaym", exact: true }).click();
+  await lawyer.getByLabel("Адрес нового шаблона (slug)").fill(slug);
+  await lawyer.getByRole("button", { name: "Создать копию" }).click();
+  await expect(lawyer).toHaveURL(new RegExp(`/admin/templates/${slug}$`));
+  const source = (await readFile(resolve(__dirname, "../../../templates/zaym.yaml"), "utf8"))
+    .replace("slug: zaym", `slug: ${slug}`)
+    .replace(/^title:.*$/m, 'title: "Договор для проверки импорта"');
+  await expect(lawyer.getByRole("button", { name: "Импортировать YAML" })).toBeVisible();
+  await lawyer.locator('input[type="file"]').setInputFiles({
+    name: "template.yaml", mimeType: "application/yaml", buffer: Buffer.from(source),
+  });
+  await expect(lawyer.getByText("Файл сохранён как новый черновик", { exact: false })).toBeVisible();
+  await expect(lawyer.getByRole("heading", { name: "Договор для проверки импорта" })).toBeVisible();
+  await expect(lawyer.getByTestId("version-status")).toHaveText("черновик");
+  expect((await lawyer.request.get(`/api/templates/${slug}`)).status()).toBe(404);
+});
 
 test("templates: lawyer copies and reviews, admin publishes to the catalog", async ({ browser }) => {
   test.setTimeout(240_000); // two catalog cache waits on a production build

@@ -5,7 +5,8 @@ const articlesOff = ["0", "false"].includes((process.env.NEXT_PUBLIC_ARTICLES ??
 
 test("home: sections in the header, the main action and three entries on the first screen", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  const viewport = page.viewportSize();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport?.width ?? 1440);
   const menu = await openMenu(page);
   for (const label of ["Составить документ", "Проверка документов", "ИИ-помощник", "Тарифы"]) {
     await expect(menu.getByRole("link", { name: label })).toBeVisible();
@@ -25,7 +26,8 @@ test("home: sections in the header, the main action and three entries on the fir
   // The story field and all three entries fit above the fold on 1440x900.
   for (const id of ["hero-ask", "entry-templates", "entry-check", "entry-calc"]) {
     const box = await page.getByTestId(id).boundingBox();
-    expect(box && box.y + box.height).toBeLessThanOrEqual(900);
+    if (viewport && viewport.width >= 1280) expect(box && box.y + box.height).toBeLessThanOrEqual(900);
+    else await expect(page.getByTestId(id)).toBeVisible();
   }
   await expect(page.getByTestId("hero-ask").getByRole("link", { name: /Каталог: \d+ документ/ })).toBeVisible();
 

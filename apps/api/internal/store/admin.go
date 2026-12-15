@@ -44,29 +44,16 @@ type UserRow struct {
 
 // ListUsers searches users by email or name; returns a page and the total.
 // Email and name are sealed, so the database cannot match a part of them:
-// the accounts are opened and filtered here. That reads every account on
-// each search, which is fine for thousands of accounts, not for millions
-// (docs/decisions.md, 09.12).
+// a non-empty search opens and filters them in Go. The ordinary list
+// opens only the requested page.
 func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]UserRow, int, error) {
 	limit = min(max(limit, 1), 100)
 	offset = max(offset, 0)
-	rows, err := s.DB.Query(ctx, `SELECT `+userCols+` FROM users ORDER BY created_at DESC, id DESC`)
-	if err != nil {
-		return nil, 0, err
-	}
-	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) { return s.scanUser(r) })
-	if err != nil {
-		return nil, 0, err
-	}
 	q = strings.ToLower(strings.TrimSpace(q))
-	var found []User
-	for _, u := range all {
-		if q == "" || strings.Contains(strings.ToLower(u.Email), q) || strings.Contains(strings.ToLower(u.Name), q) {
-			found = append(found, u)
-		}
+	page, total, err := s.userPage(ctx, q, limit, offset)
+	if err != nil {
+		return nil, 0, err
 	}
-	total := len(found)
-	page := found[min(offset, total):min(offset+limit, total)]
 	out := make([]UserRow, len(page))
 	ids := make([]uuid.UUID, len(page))
 	for i, u := range page {
@@ -98,6 +85,42 @@ func (s *Store) ListUsers(ctx context.Context, q string, limit, offset int) ([]U
 		out[at[id]].Documents, out[at[id]].MFA = docs, mfa
 	}
 	return out, total, stats.Err()
+}
+
+func (s *Store) userPage(ctx context.Context, q string, limit, offset int) ([]User, int, error) {
+	query := `SELECT ` + userCols + ` FROM users ORDER BY created_at DESC, id DESC`
+	if q == "" {
+		var total int
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+		rows, err := s.DB.Query(ctx, query+" LIMIT $1 OFFSET $2", limit, offset)
+		if err != nil {
+			return nil, 0, err
+		}
+		page, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) { return s.scanUser(r) })
+		return page, total, err
+	}
+	rows, err := s.DB.Query(ctx, query)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	page := make([]User, 0, limit)
+	var total int
+	for rows.Next() {
+		u, err := s.scanUser(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		if strings.Contains(strings.ToLower(u.Email), q) || strings.Contains(strings.ToLower(u.Name), q) {
+			if total >= offset && len(page) < limit {
+				page = append(page, u)
+			}
+			total++
+		}
+	}
+	return page, total, rows.Err()
 }
 
 // UserByID returns a user.

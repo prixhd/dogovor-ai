@@ -112,7 +112,7 @@ func (s *Server) ratesNote(r *http.Request) string {
 	note := "ключевая ставка Банка России, источник cbr.ru"
 	if s.rateInfo.Checked != "" {
 		if t, err := time.Parse("2006-01-02", s.rateInfo.Checked); err == nil {
-			note += ", сверено на " + t.Format("02.01.2006")
+			note += ", исходные данные сверены на " + t.Format("02.01.2006")
 		}
 	}
 	if e := s.ratesEditedAt(r); e != "" {

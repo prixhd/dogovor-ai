@@ -112,13 +112,14 @@ func (s *Server) supportCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		in.GuestEmail = email
 	}
+	in.NoticeQueue = s.mailQueue
 	created, err := s.Store.CreateSupportRequest(ctx, in)
 	if err != nil {
 		_ = s.Store.RefundDaily(context.WithoutCancel(ctx), subject, kind)
 		s.fail(w, err)
 		return
 	}
-	s.notifyStaff(req.Topic, created.ID, true)
+	s.wakeMail()
 	if sess == nil {
 		httpx.JSON(w, http.StatusCreated, map[string]any{"sent": true})
 		return

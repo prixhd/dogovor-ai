@@ -3,7 +3,7 @@ import { expect, openMenu, test } from "./fixtures";
 // Client, 04.12: a human lawyer next to the AI. Owner, 05.12: people write to
 // the lawyer on the site (help widget), never through Telegram; the lawyer
 // sections exist while the API takes help requests.
-test("lawyer: sections and the check option follow the help requests setting", async ({ page }) => {
+test("lawyer: sections and the check option follow the help requests setting", async ({ browser, page }) => {
   const cfg = await page.request.get("/api/support/config");
   const lawyerSet = cfg.ok() && (await cfg.json()).enabled === true;
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
@@ -42,12 +42,19 @@ test("lawyer: sections and the check option follow the help requests setting", a
   }
   await expect(page.getByTestId("court-icon")).toBeVisible();
 
-  // Phone width: no horizontal scroll on the lawyer's pages and the check.
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const path of ["/lawyer", "/court", "/check"]) {
-    await page.goto(path);
-    await expect(page.getByRole("main").getByRole("button", { name: "Написать юристу" }).first()).toBeVisible();
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  // Check a fresh phone-sized navigation rather than resizing a page
+  // with an open menu, retained focus, and client prefetches.
+  const baseURL = page.url();
+  const phone = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  try {
+    for (const path of ["/lawyer", "/court", "/check"]) {
+      const narrow = await phone.newPage();
+      await narrow.goto(new URL(path, baseURL).href, { waitUntil: "domcontentloaded" });
+      await expect(narrow.getByRole("main").getByRole("button", { name: "Написать юристу" }).first()).toBeVisible();
+      await expect.poll(() => narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      await narrow.close();
+    }
+  } finally {
+    await phone.close();
   }
-
 });

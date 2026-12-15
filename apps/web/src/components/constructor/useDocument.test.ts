@@ -104,4 +104,39 @@ describe("useDocument: autosave to the account", () => {
     await new Promise((r) => setTimeout(r, 80));
     expect(calls).toHaveLength(0);
   });
+
+  it("keeps a conflicting edit and saves it separately when asked", async () => {
+    const calls: Call[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit = {}) => {
+      const method = init.method ?? "GET";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (url.includes("/preview")) return Promise.resolve(json(200, { document: doc, errors: {} }));
+      calls.push({ url, method, body });
+      if (method === "PATCH") return Promise.resolve(json(409, { error: "document_conflict" }));
+      if (method === "POST") return Promise.resolve(json(201, { document: { id: "copy", updatedAt: "second" } }));
+      return Promise.resolve(json(200, { document: { id: "saved", templateSlug: t.slug, templateVersion: t.version, data: { city: "Москва" }, title: "NDA", updatedAt: "first" } }));
+    }));
+    const { result } = renderHook(() => useDocument(t, "saved", { autosave: true, autosaveMs: 10 }));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.setField("city", "Казань"));
+    await waitFor(() => expect(result.current.autosaved).toBe("conflict"));
+    expect(result.current.data.city).toBe("Казань");
+    expect(calls.at(-1)).toMatchObject({ method: "PATCH", body: { updatedAt: "first" } });
+    await act(() => result.current.save(true));
+    expect(calls.at(-1)).toMatchObject({ method: "POST", body: { templateVersion: 1, data: { city: "Казань" } } });
+  });
+
+  it("reports blocked browser storage and can retry", async () => {
+    server();
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage blocked"); });
+    try {
+      const { result } = renderHook(() => useDocument(t, null));
+      await waitFor(() => expect(result.current.localSaved).toBe(false));
+      write.mockRestore();
+      act(() => result.current.saveLocally());
+      expect(result.current.localSaved).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
 });

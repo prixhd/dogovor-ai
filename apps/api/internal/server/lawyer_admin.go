@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 
@@ -139,27 +138,12 @@ func (s *Server) adminLawyerReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
-	if s.storeErr(w, err, "Обращение удалено") {
-		return
-	}
 	staff := sessionFrom(r).User.ID
-	msgID, err := s.Store.AddStaffMessage(ctx, id, &staff, text)
-	if s.storeErr(w, err, "Обращение удалено") {
+	if s.storeErr(w, s.Store.ReplyWithMail(ctx, id, staff, text, s.mailQueue), "Обращение удалено") {
 		return
 	}
 	s.lawyerAudit(r, "lawyer_request.reply", id.String(), nil)
-	if req.UserID != nil {
-		if err := s.Store.EnqueueUserRequestMail(context.WithoutCancel(ctx), s.mailQueue, store.MailLawyerReply, *req.UserID, id); err != nil {
-			s.Log.Error("email not queued", "kind", store.MailLawyerReply, "err", err)
-		} else {
-			s.wakeMail()
-		}
-	} else if err := s.Store.EnqueueReplyMail(context.WithoutCancel(ctx), s.mailQueue, id, msgID); err != nil {
-		s.Log.Error("guest reply not queued", "err", err)
-	} else {
-		s.wakeMail()
-	}
+	s.wakeMail()
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "staff", Text: text}})
 }
 

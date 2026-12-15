@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
@@ -31,30 +32,46 @@ func (s *Server) staffNoticeText(topic string, id uuid.UUID, fresh bool) string 
 	return head + "\n" + s.Cfg.AppURL + "/admin/lawyer/" + id.String()
 }
 
-// notifyStaff tells the staff about a new request (fresh) or a new message in
-// one: to the topic's Telegram thread, or, when that is not set or the send
-// fails, by email to the fallback address.
-func (s *Server) notifyStaff(topic string, id uuid.UUID, fresh bool) {
+// deliverStaffNotice sends an already queued notice through Telegram first,
+// then falls back to email. The worker retries when neither channel succeeds.
+func (s *Server) deliverStaffNotice(ctx context.Context, j store.MailJob) error {
+	if j.RequestID == nil {
+		return nil
+	}
+	topic, err := s.Store.LawyerRequestTopic(ctx, *j.RequestID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	send := s.NotifySupport
 	if topic == store.TopicLawyer {
 		send = s.NotifyLawyer
 	}
-	fallback := func() {
-		if err := s.Store.EnqueueRequestMail(context.Background(), s.mailQueue, store.MailStaffNotice, id); err != nil {
-			s.Log.Error("staff notice not queued", "err", err)
-			return
+	text := s.staffNoticeText(topic, *j.RequestID, j.MessageID == nil)
+	if send != nil {
+		tgCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err = send(tgCtx, text)
+		cancel()
+		if err == nil {
+			return nil
 		}
-		s.wakeMail()
 	}
-	if send == nil {
-		fallback()
-		return
+	if s.Cfg.SupportNotifyEmail == "" || s.Mailer == nil {
+		if err != nil {
+			return err
+		}
+		return errMailNotConfigured
 	}
-	send(s.staffNoticeText(topic, id, fresh), fallback)
+	subject := "Новое обращение №"
+	if j.MessageID != nil {
+		subject = "Новое сообщение в обращении №"
+	}
+	return s.send(ctx, mail.Message{To: s.Cfg.SupportNotifyEmail, Subject: subject + lawyerNo(*j.RequestID), Text: text + "\n"})
 }
 
-// requestMail builds the emails about a help request: the staff notice
-// (fallback channel) and the reply to a guest. ok=false: nothing to send.
+// requestMail builds a reply to a guest. ok=false means nothing to send.
 func (s *Server) requestMail(ctx context.Context, j store.MailJob) (mail.Message, bool, error) {
 	req, _, err := s.Store.AdminGetLawyerRequest(ctx, *j.RequestID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -63,12 +80,6 @@ func (s *Server) requestMail(ctx context.Context, j store.MailJob) (mail.Message
 		return mail.Message{}, false, err
 	}
 	switch j.Kind {
-	case store.MailStaffNotice:
-		if s.Cfg.SupportNotifyEmail == "" {
-			s.Log.Warn("staff notice: no fallback address")
-			return mail.Message{}, false, nil
-		}
-		return mail.Message{To: s.Cfg.SupportNotifyEmail, Subject: "Новое обращение №" + lawyerNo(req.ID), Text: s.staffNoticeText(req.Topic, req.ID, true) + "\n"}, true, nil
 	case store.MailSupportReply:
 		if req.GuestEmail == "" || j.MessageID == nil {
 			return mail.Message{}, false, nil

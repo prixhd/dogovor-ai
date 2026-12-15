@@ -19,8 +19,8 @@ func supportServer(t *testing.T) (*httptest.Server, *Server, *notes) {
 	n := &notes{}
 	ts, s := newTestServer(t, func(s *Server) {
 		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
-		s.NotifyLawyer = func(text string, _ func()) { n.add(text) }
-		s.NotifySupport = func(text string, _ func()) { n.add(text) }
+		s.NotifyLawyer = func(_ context.Context, text string) error { n.add(text); return nil }
+		s.NotifySupport = func(_ context.Context, text string) error { n.add(text); return nil }
 	})
 	return ts, s, n
 }
@@ -92,7 +92,7 @@ func TestSupportGuestRequest(t *testing.T) {
 	if !found {
 		t.Fatal("guest request not stored")
 	}
-	if got := n.all(); len(got) != 1 || !strings.Contains(got[0], "(сайт)") {
+	if got := waitNotices(t, n, 1); len(got) != 1 || !strings.Contains(got[0], "(сайт)") {
 		t.Fatalf("notes %q", got)
 	}
 }
@@ -220,7 +220,7 @@ func TestSupportSignedInLawyer(t *testing.T) {
 	if l := c.do("GET", "/lawyer/requests", nil); !strings.Contains(l.Body, "Вопрос юристу: Судебные документы") {
 		t.Fatalf("list %s", l.Body)
 	}
-	if got := n.all(); len(got) != 1 || !strings.Contains(got[0], "(юрист)") {
+	if got := waitNotices(t, n, 1); len(got) != 1 || !strings.Contains(got[0], "(юрист)") {
 		t.Fatalf("notes %q", got)
 	}
 }

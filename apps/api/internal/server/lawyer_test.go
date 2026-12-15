@@ -38,7 +38,7 @@ func lawyerServerTS(t *testing.T) (*client, *Server, *notes, *httptest.Server) {
 	n := &notes{}
 	ts, s := newTestServer(t, func(s *Server) {
 		s.Cfg.TelegramBotToken, s.Cfg.SupportNotifyChatID = "1:T", "-100"
-		s.NotifyLawyer = func(text string, _ func()) { n.add(text) }
+		s.NotifyLawyer = func(_ context.Context, text string) error { n.add(text); return nil }
 	})
 	c := newClient(t, ts)
 	c.register()
@@ -186,7 +186,7 @@ func TestLawyerTelegramNoData(t *testing.T) {
 	if r.Code != 201 {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
-	got := n.all()
+	got := waitNotices(t, n, 1)
 	if len(got) != 1 || !strings.HasPrefix(got[0], "Новое обращение (юрист) №") || strings.Contains(got[0], "Иванов") || strings.Contains(got[0], "Проверьте") {
 		t.Fatalf("notes %q", got)
 	}
@@ -201,7 +201,7 @@ func TestLawyerTelegramNoData(t *testing.T) {
 	}
 	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "Спасибо, а ещё"})
 	c.do("POST", "/lawyer/requests/"+out.Request.ID+"/messages", map[string]any{"text": "И ещё"})
-	got = n.all()
+	got = waitNotices(t, n, 2)
 	if len(got) != 2 || !strings.HasPrefix(got[1], "Новое сообщение в обращении (юрист) №") || strings.Contains(got[1], "Спасибо") {
 		t.Fatalf("notes %q", got)
 	}

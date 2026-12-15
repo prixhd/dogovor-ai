@@ -16,7 +16,7 @@ import type { Citation } from "@/lib/ai";
 import { useAuth } from "@/lib/auth";
 import type { Edits, RenderedDoc } from "@/lib/template";
 
-type Doc = { id: string; title: string; templateSlug: string; edits: Edits | null; checkFindings?: unknown };
+type Doc = { id: string; title: string; templateSlug: string; updatedAt: string; edits: Edits | null; checkFindings?: unknown };
 
 /**
  * Page of a document drafted by AI (no template): the sheet is rendered on the
@@ -35,7 +35,10 @@ export function AIDocument({ id }: { id: string }) {
   const [sheet, setSheet] = useState<RenderedDoc | null>(null);
   const [citations, setCitations] = useState<Citation[]>([]);
   const [previewFailed, setPreviewFailed] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const updatedAt = useRef<string | undefined>(undefined);
   const previewSeq = useRef(0);
   const savedTitle = useRef("");
   const [busy, setBusy] = useState(false);
@@ -54,6 +57,7 @@ export function AIDocument({ id }: { id: string }) {
           return;
         }
         setDoc(d);
+        updatedAt.current = d.updatedAt;
         setTitle(d.title);
         savedTitle.current = d.title;
         setEdits(d.edits ?? {});
@@ -85,12 +89,15 @@ export function AIDocument({ id }: { id: string }) {
     (patch: { title?: string; edits?: Edits }) => {
       const run = saving.current.then(async () => {
         try {
-          await api(`/documents/${id}`, { method: "PATCH", json: patch });
+          const { document } = await api<{ document: Doc }>(`/documents/${id}`, { method: "PATCH", json: { ...patch, updatedAt: updatedAt.current } });
+          updatedAt.current = document.updatedAt;
           if (patch.title !== undefined) savedTitle.current = patch.title;
-          setSaveFailed(false);
+          setSaveFailed("");
+          setConflict(false);
           return true;
-        } catch {
-          setSaveFailed(true);
+        } catch (error) {
+          setSaveFailed(error instanceof ApiError ? error.message : "Последние изменения не сохранились.");
+          setConflict(error instanceof ApiError && error.code === "document_conflict");
           return false;
         }
       });
@@ -99,6 +106,17 @@ export function AIDocument({ id }: { id: string }) {
     },
     [id],
   );
+  const copy = async () => {
+    setCopying(true);
+    try {
+      const { document } = await api<{ document: Doc }>(`/documents/${id}/duplicate`, { method: "POST", json: { title: title.trim() || savedTitle.current, edits } });
+      router.push(docHref(document));
+    } catch (error) {
+      setSaveFailed(error instanceof ApiError ? error.message : "Не удалось сохранить копию. Правки остались на экране.");
+    } finally {
+      setCopying(false);
+    }
+  };
   const changeEdits = (e: Edits) => {
     setEdits(e);
     save({ edits: e });
@@ -121,7 +139,8 @@ export function AIDocument({ id }: { id: string }) {
         toast("Не удалось сохранить изменения, файл не скачан. Попробуйте ещё раз", "error");
         return;
       }
-      const blob = await api<Blob>(`/documents/${id}/export?format=docx`);
+      const query = new URLSearchParams({ format: "docx", updatedAt: updatedAt.current ?? "" });
+      const blob = await api<Blob>(`/documents/${id}/export?${query}`);
       const url = URL.createObjectURL(blob);
       Object.assign(document.createElement("a"), { href: url, download: `${title || "Документ"}.docx` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -172,8 +191,10 @@ export function AIDocument({ id }: { id: string }) {
           </div>
           {saveFailed && (
             <p role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">
-              Последние изменения не сохранились.
-              <button type="button" onClick={() => save({ title: title.trim() || savedTitle.current, edits })} className="font-semibold underline">Сохранить ещё раз</button>
+              {saveFailed}
+              {conflict
+                ? <button type="button" disabled={copying} onClick={copy} className="font-semibold underline">Сохранить отдельную копию</button>
+                : <button type="button" onClick={() => save({ title: title.trim() || savedTitle.current, edits })} className="font-semibold underline">Сохранить ещё раз</button>}
             </p>
           )}
           {citations.length > 0 && (

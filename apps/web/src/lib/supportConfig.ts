@@ -1,13 +1,18 @@
 // Server side only (reads API_INTERNAL_URL).
-/** Whether the API takes help requests (someone gets them); the site shows
- *  the widget and the lawyer pages only then. False on any error. */
-export async function supportEnabled(): Promise<boolean> {
+export async function supportStatus(): Promise<"enabled" | "disabled" | "unavailable"> {
   const base = process.env.API_INTERNAL_URL ?? "http://localhost:8080";
   try {
-    const r = await fetch(`${base}/support/config`, { next: { revalidate: 60 } });
-    if (!r.ok) return false;
-    return ((await r.json()) as { enabled?: boolean }).enabled === true;
+    const r = await fetch(`${base}/support/config`, { next: { revalidate: 60 }, signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return "unavailable";
+    const { enabled } = await r.json();
+    if (typeof enabled !== "boolean") return "unavailable";
+    return enabled ? "enabled" : "disabled";
   } catch {
-    return false;
+    return "unavailable";
   }
+}
+
+/** Show entry points only when requests can be accepted. */
+export async function supportEnabled(): Promise<boolean> {
+  return await supportStatus() === "enabled";
 }

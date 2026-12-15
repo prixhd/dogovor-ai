@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, EyeOff, HelpCircle, ListPlus, Rocket, Save, Send, Variable } from "lucide-react";
+import { ArrowLeft, CheckCircle2, EyeOff, FileUp, HelpCircle, ListPlus, Rocket, Save, Send, Variable } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -43,6 +43,7 @@ export function TemplateEditor({ slug }: { slug: string }) {
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const editor = useRef<SourceEditorHandle>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
 
   const latest = info?.versions[0]?.version ?? 0;
@@ -149,6 +150,13 @@ export function TemplateEditor({ slug }: { slug: string }) {
       await api(`/admin/templates/${slug}/versions`, { method: "POST", json: { source, baseVersion: latest } });
       await load();
     }, "Версия сохранена");
+  const importFile = (file: File) =>
+    run("import", async () => {
+      if (file.size > 200_000) throw new Error("Выберите YAML-файл размером до 200 КБ");
+      const source = await file.text();
+      await api(`/admin/templates/${slug}/versions`, { method: "POST", json: { source, baseVersion: latest } });
+      await load();
+    }, "Файл сохранён как новый черновик. Его можно открыть в предпросмотре и отправить на проверку.");
   const setStatus = (status: VersionStatus) =>
     run(status, async () => {
       await api(`/admin/templates/${slug}/versions/${selected}/status`, { method: "POST", json: { status } });
@@ -192,6 +200,16 @@ export function TemplateEditor({ slug }: { slug: string }) {
             ))}
           </select>
           {st && <Tag tone={st.tone} data-testid="version-status">{st.label}</Tag>}
+          {!readOnly && (
+            <>
+              <input ref={fileInput} type="file" accept=".yaml,.yml" className="hidden" onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) void importFile(file);
+              }} />
+              <Button size="sm" variant="secondary" disabled={dirty || !!busy} loading={busy === "import"} onClick={() => fileInput.current?.click()}><FileUp className="size-4" />Импортировать YAML</Button>
+            </>
+          )}
           {!readOnly && <Button size="sm" onClick={save} loading={busy === "save"} disabled={!dirty || errors.length > 0 || checking}><Save className="size-4" />Сохранить версию</Button>}
           {selectedInfo?.status === "draft" && <Button size="sm" variant="secondary" onClick={() => setStatus("review")} loading={busy === "review"} disabled={dirty}><Send className="size-4" />На проверку</Button>}
           {selectedInfo && selectedInfo.status !== "reviewed" && <Button size="sm" variant="secondary" onClick={() => setStatus("reviewed")} loading={busy === "reviewed"} disabled={dirty}><CheckCircle2 className="size-4" />Проверено</Button>}

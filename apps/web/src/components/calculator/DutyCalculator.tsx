@@ -1,5 +1,6 @@
 "use client";
 
+import { dutyWarning } from "@/lib/duty";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Glider } from "@/components/ui/Glider";
@@ -68,7 +69,8 @@ export function DutyCalculator({ initial, rates }: { initial?: ReturnType<typeof
       </p>
     );
   }
-  const checked = rates.checkedAt ? new Date(rates.checkedAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : null;
+  const warning = dutyWarning(rates.changed ? "mismatch" : rates.verification);
+  const checked = rates.matchedAt ? new Date(rates.matchedAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -119,9 +121,9 @@ export function DutyCalculator({ initial, rates }: { initial?: ReturnType<typeof
             <p className="font-display text-4xl font-extrabold tabular-nums">{result.duty.toLocaleString("ru-RU")} ₽</p>
             <p className="text-sm text-text-2">{result.formula}</p>
             <p className="self-start rounded-full bg-tag-green px-2.5 py-1 text-xs font-semibold text-tag-green-fg">{result.article}</p>
-            {court === "arbitration" && rates.changed && (
+            {court === "arbitration" && warning && (
               <p role="status" className="rounded-xl bg-tag-amber px-3 py-2 text-sm text-tag-amber-fg">
-                На сайте арбитражного суда ставки изменились, мы их проверяем. Пока сверьте сумму с{" "}
+                {warning} Перед оплатой сверьте сумму с{" "}
                 <a href={rates.courtCalcUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">калькулятором суда</a>.
               </p>
             )}
@@ -146,16 +148,16 @@ export function DutyCalculator({ initial, rates }: { initial?: ReturnType<typeof
           </fieldset>
         )}
         <p className="mt-auto border-t border-line pt-3 text-xs leading-relaxed text-text-2">
-          {court === "general" && "Иск неимущественного характера в суде общей юрисдикции: 3 000 ₽ для граждан и 20 000 ₽ для организаций. "}
+          {court === "general" && "Автоматической сверки ставок общей юрисдикции нет. "}
           {court === "arbitration"
-            ? `Ставки сверяются с калькулятором арбитражного суда каждый день${checked ? ` (последнее совпадение — ${checked})` : ""}. `
-            : "Ставки — по редакции НК РФ с 08.09.2024. "}
+            ? `Сверка с калькулятором арбитражного суда${checked ? ` (последнее совпадение — ${checked})` : ""}. `
+            : "Сверьте сумму на сайте суда. "}
           Льготы и особые случаи не учтены: проверьте сумму перед оплатой.
         </p>
       </section>
       {slipFits && slipOpen && (slipCourt === "msk" || slipCourt === "mo") && result && (
         <div className="lg:col-span-2">
-          <DutySlip court={slipCourt} duty={result.duty} amount={counted ? amount : null} party={party} />
+          <DutySlip key={slipCourt} rateWarning={warning} court={slipCourt} duty={result.duty} amount={counted ? amount : null} party={party} />
         </div>
       )}
     </div>

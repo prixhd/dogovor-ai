@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpDown, Copy, FilePlus2, FileText, LayoutGrid, List, MoreHorizontal, Search, Trash2, ExternalLink } from "lucide-react";
 import { PageHead } from "@/components/account/AccountShell";
 import { Button, LinkButton } from "@/components/ui/Button";
@@ -25,7 +25,11 @@ const fmt = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "2-digit",
 const folderTints: Record<string, string> = { labor: "from-[#7d95ff] to-[#4f6bff]", services: "from-[#b49cff] to-[#7b5cf0]", realty: "from-[#6fd6a8] to-[#2fa67a]", sale: "from-[#ffc96b] to-[#f0a020]", finance: "from-[#ff9d93] to-[#ef5b50]", power: "from-[#a3a8b3] to-[#6b6f78]", ai: "from-[#8fa2ff] to-[#3a56e8]", check: "from-[#6fd6a8] to-[#2fa67a]" };
 
 export default function DocumentsPage() {
-  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [data, setData] = useState<{ documents: Doc[]; recent: Doc[]; total: number; pageSize: number } | null>(null);
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const [loadingPage, setLoadingPage] = useState(true);
+  const loadSequence = useRef({ sequence: 0 });
   const [error, setError] = useState("");
   const [view, setView] = useState<"list" | "grid">("list");
   const [q, setQ] = useState("");
@@ -35,22 +39,55 @@ export default function DocumentsPage() {
   const [menu, setMenu] = useState<string | null>(null);
   const toast = useToast();
 
+  useEffect(() => {
+    if (q.trim() === query) return;
+    const timer = setTimeout(() => {
+      setQuery(q.trim());
+      setPage(1);
+      setSelected(new Set());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q, query]);
+
   const load = useCallback(async () => {
+    const seq = ++loadSequence.current.sequence;
+    setLoadingPage(true);
     try {
-      setDocs((await api<{ documents: Doc[] }>("/documents")).documents);
+      const params = new URLSearchParams({ page: String(page), q: query, sort: sortAsc ? "oldest" : "newest" });
+      const result = await api<NonNullable<typeof data>>(`/documents?${params}`);
+      if (seq !== loadSequence.current.sequence) return;
+      const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+      if (page > pages) {
+        setPage(pages);
+        return;
+      }
+      setData(result);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка загрузки");
+      if (seq === loadSequence.current.sequence) setError(e instanceof Error ? e.message : "Ошибка загрузки");
+    } finally {
+      if (seq === loadSequence.current.sequence) setLoadingPage(false);
     }
-  }, []);
+  }, [page, query, sortAsc]);
+
   useEffect(() => {
-    load();
+    const pending = loadSequence.current;
+    void load();
+    return () => { pending.sequence++; };
   }, [load]);
 
-  const list = useMemo(() => {
-    const xs = (docs ?? []).filter((d) => !q || `${d.title} ${d.templateTitle}`.toLowerCase().includes(q.toLowerCase()));
-    return xs.sort((a, b) => (sortAsc ? 1 : -1) * a.updatedAt.localeCompare(b.updatedAt));
-  }, [docs, q, sortAsc]);
+  const list = data?.documents ?? [];
+  const recent = data?.recent ?? [];
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const goToPage = (next: number) => {
+    setSelected(new Set());
+    setMenu(null);
+    setPage(next);
+  };
+  const reverseSort = () => {
+    goToPage(1);
+    setSortAsc(!sortAsc);
+  };
 
   const duplicate = async (id: string) => {
     setMenu(null);
@@ -92,21 +129,21 @@ export default function DocumentsPage() {
       />
       <div className="flex flex-col gap-8 px-5 py-6 sm:px-8">
         {error && <p role="alert" className="rounded-xl bg-tag-coral px-4 py-3 text-sm text-tag-coral-fg">{error} <button onClick={load} className="underline">Повторить</button></p>}
-        {docs === null && !error ? (
+        {!data && !error ? (
           <div className="flex flex-col gap-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-52 rounded-2xl" />)}</div><Skeleton className="h-72 rounded-2xl" /></div>
-        ) : docs && docs.length === 0 ? (
+        ) : data && !recent.length && !q ? (
           <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line px-6 py-20 text-center">
             <span className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-[#7d95ff] to-[#4f6bff] text-white shadow-lift"><FileText className="size-7" /></span>
             <h2 className="font-display text-2xl font-bold">Здесь появятся ваши документы</h2>
             <p className="max-w-md text-text-2">Создайте первый документ: заполните анкету, и он сохранится здесь. Можно будет открыть, скопировать или скачать снова.</p>
             <LinkButton href="/catalog">Выбрать документ</LinkButton>
           </div>
-        ) : (
+        ) : data ? (
           <>
-            <section aria-labelledby="recent">
-              <h2 id="recent" className="mb-4 font-display text-ui font-bold">Недавние <span className="text-text-2">{Math.min(4, docs!.length)}</span></h2>
+            {recent.length > 0 && <section aria-labelledby="recent">
+              <h2 id="recent" className="mb-4 font-display text-ui font-bold">Недавние <span className="text-text-2">{recent.length}</span></h2>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {docs!.slice(0, 4).map((d) => (
+                {recent.map((d) => (
                   <Link key={d.id} href={docHref(d)} className="group rounded-2xl border border-line bg-surface p-2 transition-[translate,box-shadow] hover:-translate-y-0.5 hover:shadow-lift">
                     <div className="grid h-32 place-items-center rounded-xl bg-surface-2/70">
                       <div className={cn("relative h-16 w-20 rounded-lg bg-gradient-to-b shadow-soft transition-transform group-hover:-translate-y-1", folderTints[d.category] ?? folderTints.power)}>
@@ -122,26 +159,26 @@ export default function DocumentsPage() {
                   </Link>
                 ))}
               </div>
-            </section>
+            </section>}
 
-            <section aria-labelledby="all" className="flex flex-col gap-4">
+            <section aria-labelledby="all" aria-busy={loadingPage} className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="all" className="font-display text-ui font-bold">Все документы <span className="text-text-2">{docs!.length}</span></h2>
-                {docs!.some((d) => d.draft) && <p className="text-sm text-text-2">Черновики без изменений удаляются через 30 дней.</p>}
+                <h2 id="all" className="font-display text-ui font-bold">Все документы <span className="text-text-2">{data.total}</span></h2>
+                {list.some((d) => d.draft) && <p className="text-sm text-text-2">Черновики без изменений удаляются через 30 дней.</p>}
                 <div className="ml-auto flex h-10 items-center gap-2 rounded-xl border border-line px-3 focus-within:border-ai">
                   <Search className="size-4 text-text-2" />
-                  <input aria-label="Поиск по документам" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск…" className="w-40 bg-transparent text-sm outline-none" />
+                  <input aria-label="Поиск по документам" value={q} maxLength={400} onChange={(e) => setQ(e.target.value)} placeholder="Поиск…" className="w-40 bg-transparent text-sm outline-none" />
                 </div>
                 {selected.size > 0 && <Button size="sm" variant="danger" onClick={() => setConfirm([...selected])}><Trash2 className="size-4" />Удалить ({selected.size})</Button>}
               </div>
-              {view === "list" ? (
+              {loadingPage ? <Skeleton className="h-52 rounded-2xl" /> : view === "list" ? (
                 <Table>
                   <thead>
                     <tr>
-                      <Th className="w-12"><Checkbox aria-label="Выбрать все" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((d) => d.id)))} /></Th>
+                      <Th className="w-12"><Checkbox aria-label="Выбрать документы на странице" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(list.map((d) => d.id)))} /></Th>
                       <Th>Название</Th>
                       <Th className="hidden md:table-cell">Шаблон</Th>
-                      <Th><button onClick={() => setSortAsc(!sortAsc)} className="flex items-center gap-1 hover:text-text">Изменён <ArrowUpDown className="size-3.5" /></button></Th>
+                      <Th><button onClick={reverseSort} className="flex items-center gap-1 hover:text-text">Изменён <ArrowUpDown className="size-3.5" /></button></Th>
                       <Th className="w-14"><span className="sr-only">Действия</span></Th>
                     </tr>
                   </thead>
@@ -183,10 +220,15 @@ export default function DocumentsPage() {
                   ))}
                 </div>
               )}
-              {list.length === 0 && <p className="py-10 text-center text-text-2">Ничего не найдено по запросу «{q}»</p>}
+              {!loadingPage && list.length === 0 && <p className="py-10 text-center text-text-2">Ничего не найдено по запросу «{query}»</p>}
+              {pages > 1 && <nav aria-label="Страницы документов" className="flex items-center justify-between gap-3">
+                <Button variant="secondary" size="sm" disabled={loadingPage || page <= 1} onClick={() => goToPage(page - 1)}>Назад</Button>
+                <span className="text-sm text-text-2">Страница {page} из {pages}</span>
+                <Button variant="secondary" size="sm" disabled={loadingPage || page >= pages} onClick={() => goToPage(page + 1)}>Далее</Button>
+              </nav>}
             </section>
           </>
-        )}
+        ) : null}
       </div>
       <Modal
         open={!!confirm}

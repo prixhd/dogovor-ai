@@ -14,24 +14,9 @@ notify() {
   TELEGRAM_BOT_TOKEN=$(envval TELEGRAM_BOT_TOKEN) TELEGRAM_CHAT_ID=$(envval TELEGRAM_CHAT_ID) infra/ops/notify.sh "$1" || true
 }
 
-# Cached public pages were first rendered during the build, without the API
-# (empty catalog). The first request after start serves that copy and starts a
-# regeneration with live data; the second, a moment later, gets it. Done here
-# so visitors don't see the build copy. A failure only warns: the pages refresh
-# on their own within a minute anyway.
-warm_cache() {
-  local domain path
-  domain=$(envval DOMAIN)
-  [ -n "$domain" ] || { echo "warm-up skipped: no DOMAIN in .env" >&2; return 0; }
-  # --connect-to sends every request to this server whatever the host's form
-  # (a Cyrillic domain is converted by curl itself; --resolve would need the
-  # punycode form). The first request regenerates the build copy (dated in the
-  # past, see apps/web/Dockerfile), the second checks the fresh page answers.
-  for path in / /catalog /tariffs /contacts /lawyer /court /legal/privacy /legal/terms; do
-    curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || true
-    sleep 2
-    curl -fsS -o /dev/null --max-time 10 --connect-to "::127.0.0.1:443" "https://$domain$path" || echo "warm-up: $path did not answer" >&2
-  done
+# Keep the new checker available after resetting to a release that lacks it.
+post_deploy_checks() {
+  DEPLOY_CHECK_EMAIL=$(envval DEPLOY_CHECK_EMAIL) DEPLOY_CHECK_PASSWORD=$(envval DEPLOY_CHECK_PASSWORD)     python3 - "$(envval DOMAIN)" "$1" <<< "$post_deploy_source"
 }
 
 # Which commit: the one CI checked (argument, or "deploy <sha>" from the
@@ -55,21 +40,27 @@ if [ "$prev" = "$next" ] && [ "${FORCE:-0}" != 1 ]; then
   echo "already at $next"
   exit 0
 fi
+command -v python3 >/dev/null || { echo "python3 is required for post-deploy checks" >&2; exit 2; }
+post_deploy_source=$(git show "$next:infra/ops/post-deploy.py")
 git reset --quiet --hard "$next"
 echo "deploying ${next:0:7} (was ${prev:0:7})"
-if compose up -d --build --wait --wait-timeout 300; then
-  docker image prune -f >/dev/null
-  warm_cache
+if compose up -d --build --wait --wait-timeout 300 && post_deploy_checks full; then
+  docker image prune -f >/dev/null || true
   echo "deployed ${next:0:7}"
   notify "🚀 Выложена версия ${next:0:7} договор.ai"
   exit 0
 fi
-echo "new version did not become healthy: rolling back to ${prev:0:7}" >&2
 compose logs --tail 50 api web >&2 || true
+if [ "$prev" = "$next" ]; then
+  echo "checks failed for ${next:0:7}; no different revision to restore" >&2
+  notify "🔴 Проверки после выкладки ${next:0:7} не прошли. Другой версии для отката нет. Подробности в журнале выкладки"
+  exit 1
+fi
+echo "new version failed container or post-deploy checks: rolling back to ${prev:0:7}" >&2
 git reset --quiet --hard "$prev"
-if compose up -d --build --wait --wait-timeout 300; then
+if compose up -d --build --wait --wait-timeout 300 && post_deploy_checks public; then
   notify "🔴 Выкладка ${next:0:7} не удалась, возвращена версия ${prev:0:7}. Подробности: docker compose logs"
 else
-  notify "🆘 Выкладка ${next:0:7} не удалась, и прошлая версия ${prev:0:7} тоже не поднялась: сайт может быть недоступен. Нужен человек: docker compose ps / logs"
+  notify "🆘 Выкладка ${next:0:7} не удалась, и прошлая версия ${prev:0:7} не прошла проверку: сайт может быть недоступен. Нужен человек: docker compose ps / logs"
 fi
 exit 1

@@ -322,7 +322,7 @@ func orEmpty(b []byte) json.RawMessage {
 	return b
 }
 
-func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, version int, title string, draft bool, data, edits, body, findings, decisions json.RawMessage) (Document, error) {
+func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, version int, title string, draft bool, data, edits, body, findings, decisions json.RawMessage, pilot ...pilotDocument) (Document, error) {
 	id := newID()
 	d, e, b, f, dec, err := s.sealDoc(rowKey{owner, id}, data, edits, body, findings, decisions)
 	if err != nil {
@@ -332,8 +332,12 @@ func (s *Store) insertDoc(ctx context.Context, owner uuid.UUID, slug string, ver
 	if err != nil {
 		return Document{}, err
 	}
-	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, draft)
-		VALUES ($1, $2, $3, $4, '', $5, $6, $7, $8, $9, $10, $11) RETURNING `+docCols, id, owner, slug, version, encTitle, d, e, b, f, dec, draft))
+	var measure pilotDocument
+	if len(pilot) > 0 {
+		measure = pilot[0]
+	}
+	return s.scanDoc(s.DB.QueryRow(ctx, `INSERT INTO documents (id, owner_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, draft, pilot_source, pilot_ready_at)
+		VALUES ($1, $2, $3, $4, '', $5, $6, $7, $8, $9, $10, $11, nullif($12, ''), CASE WHEN $13 THEN now() END) RETURNING `+docCols, id, owner, slug, version, encTitle, d, e, b, f, dec, draft, measure.source, measure.ready))
 }
 
 // CreateDocument stores a new document.
@@ -346,9 +350,18 @@ func (s *Store) CreateDraftDocument(ctx context.Context, owner uuid.UUID, slug s
 	return s.insertDoc(ctx, owner, slug, version, title, true, data, edits, nil, nil, nil)
 }
 
+// CreatePilotQuestionnaire starts the cohort at the first saved questionnaire.
+func (s *Store) CreatePilotQuestionnaire(ctx context.Context, owner uuid.UUID, slug string, version int, title string, data, edits json.RawMessage, draft, ready, fromAI bool) (Document, error) {
+	source := PilotTemplate
+	if fromAI {
+		source = PilotAISuggestion
+	}
+	return s.insertDoc(ctx, owner, slug, version, title, draft, data, edits, nil, nil, nil, pilotDocument{source, ready})
+}
+
 // CreateAIDocument stores a document drafted by AI: no template, only blocks.
 func (s *Store) CreateAIDocument(ctx context.Context, owner uuid.UUID, title string, body json.RawMessage) (Document, error) {
-	return s.insertDoc(ctx, owner, "", 0, title, false, nil, nil, body, nil, nil)
+	return s.insertDoc(ctx, owner, "", 0, title, false, nil, nil, body, nil, nil, pilotDocument{PilotAIDraft, true})
 }
 
 // CreateCheckDocument stores a checked contract: paragraphs and found risks.
@@ -358,7 +371,7 @@ func (s *Store) CreateCheckDocument(ctx context.Context, owner uuid.UUID, title 
 
 // SetCheckDecisions saves the user's decisions on the risks of a check and
 // the matching edits of the contract in one statement, so they never diverge.
-func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions, edits json.RawMessage) (Document, error) {
+func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, decisions, edits json.RawMessage, expected ...time.Time) (Document, error) {
 	if err := s.encryptLegacyDocument(ctx, owner, id); err != nil {
 		return Document{}, err
 	}
@@ -371,8 +384,10 @@ func (s *Store) SetCheckDecisions(ctx context.Context, owner, id uuid.UUID, deci
 	if err != nil {
 		return Document{}, err
 	}
-	return s.scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET decisions_enc = $3, edits_enc = $4, updated_at = now()
-		WHERE id = $1 AND owner_id = $2 AND findings_enc IS NOT NULL RETURNING `+docCols, id, owner, dec, e))
+	return s.scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET decisions_enc = $3, edits_enc = $4,
+		updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond')
+		WHERE id = $1 AND owner_id = $2 AND findings_enc IS NOT NULL
+		AND ($5::timestamptz IS NULL OR updated_at = $5) RETURNING `+docCols, id, owner, dec, e, expectedDocumentTime(expected)))
 }
 
 // GetDocument returns a document owned by owner.
@@ -386,7 +401,16 @@ func (s *Store) UpdateDocument(ctx context.Context, owner, id uuid.UUID, title *
 }
 
 // PatchDocument patches non-nil fields, the draft mark included.
-func (s *Store) PatchDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage, draft *bool) (Document, error) {
+func (s *Store) PatchDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage, draft *bool, expected ...time.Time) (Document, error) {
+	return s.patchDocument(ctx, owner, id, title, data, edits, draft, expectedDocumentTime(expected), false)
+}
+
+// PatchPilotQuestionnaire saves data and its first complete, valid explicit save together.
+func (s *Store) PatchPilotQuestionnaire(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage, draft *bool, expected time.Time, ready bool) (Document, error) {
+	return s.patchDocument(ctx, owner, id, title, data, edits, draft, &expected, ready)
+}
+
+func (s *Store) patchDocument(ctx context.Context, owner, id uuid.UUID, title *string, data, edits json.RawMessage, draft *bool, expected *time.Time, ready bool) (Document, error) {
 	if err := s.encryptLegacyDocument(ctx, owner, id); err != nil {
 		return Document{}, err
 	}
@@ -409,34 +433,103 @@ func (s *Store) PatchDocument(ctx context.Context, owner, id uuid.UUID, title *s
 	}
 	return s.scanDoc(s.DB.QueryRow(ctx, `UPDATE documents SET
 		title_enc = COALESCE($3, title_enc), title = CASE WHEN $3::bytea IS NULL THEN title ELSE '' END,
-		data_enc = COALESCE($4, data_enc), edits_enc = COALESCE($5, edits_enc), draft = COALESCE($6, draft), updated_at = now()
-		WHERE id = $1 AND owner_id = $2 RETURNING `+docCols, id, owner, t, d, e, draft))
+		data_enc = COALESCE($4, data_enc), edits_enc = COALESCE($5, edits_enc), draft = COALESCE($6, draft),
+        pilot_ready_at = CASE WHEN $8 AND pilot_source IN ('template', 'ai_suggestion') THEN COALESCE(pilot_ready_at, clock_timestamp()) ELSE pilot_ready_at END,
+		updated_at = greatest(clock_timestamp(), updated_at + interval '1 microsecond')
+		WHERE id = $1 AND owner_id = $2
+		AND ($7::timestamptz IS NULL OR updated_at = $7) RETURNING `+docCols, id, owner, t, d, e, draft, expected, ready))
 }
 
-// ListDocuments returns the owner's documents, newest first, without their
-// content (only the titles are decrypted, in Go: the list shows titles and
-// kinds). A check is marked by a non-nil CheckFindings.
+func expectedDocumentTime(expected []time.Time) *time.Time {
+	if len(expected) == 0 {
+		return nil
+	}
+	return &expected[0]
+}
+
+const documentListCols = `id, template_slug, template_version, title, title_enc,
+ findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at, draft`
+
+func (s *Store) scanDocumentSummary(row pgx.Row, owner uuid.UUID) (Document, error) {
+	var d Document
+	var isCheck bool
+	var encTitle []byte
+	if err := row.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt, &d.Draft); err != nil {
+		return d, err
+	}
+	var err error
+	d.Title, err = s.openString(rowKey{owner, d.ID}, colDocTitle, encTitle, d.Title)
+	if isCheck {
+		d.CheckFindings = json.RawMessage("[]")
+	}
+	return d, err
+}
+
+// ListDocuments retains the original bounded response for existing clients.
 func (s *Store) ListDocuments(ctx context.Context, owner uuid.UUID) ([]Document, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, template_slug, template_version, title, title_enc, findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at, draft
-		FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
+	rows, err := s.DB.Query(ctx, `SELECT `+documentListCols+` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC LIMIT 500`, owner)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Document, error) {
-		var d Document
-		var isCheck bool
-		var encTitle []byte
-		if err := r.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt, &d.Draft); err != nil {
-			return d, err
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Document, error) { return s.scanDocumentSummary(r, owner) })
+}
+
+// PageDocuments decrypts only one page for the ordinary list. Search streams
+// encrypted titles in Go and retains only one page of matches. The matcher
+// must not query the database while the rows are open.
+func (s *Store) PageDocuments(ctx context.Context, owner uuid.UUID, limit, offset int, ascending bool, match func(Document) bool) ([]Document, int, error) {
+	limit = min(100, max(1, limit))
+	offset = max(0, offset)
+	query := `SELECT ` + documentListCols + ` FROM documents WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC`
+	if ascending {
+		query = `SELECT ` + documentListCols + ` FROM documents WHERE owner_id = $1 ORDER BY updated_at, id`
+	}
+	args := []any{owner}
+	out := make([]Document, 0, limit)
+	var total int
+	if match == nil {
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM documents WHERE owner_id = $1`, owner).Scan(&total); err != nil {
+			return nil, 0, err
 		}
-		var err error
-		if d.Title, err = s.openString(rowKey{owner, d.ID}, colDocTitle, encTitle, d.Title); err != nil {
-			return d, err
+		query += " LIMIT $2 OFFSET $3"
+		args = append(args, limit, offset)
+	}
+	rows, err := s.DB.Query(ctx, query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		d, err := s.scanDocumentSummary(rows, owner)
+		if err != nil {
+			return nil, 0, err
 		}
-		if isCheck {
-			d.CheckFindings = json.RawMessage("[]")
+		if match == nil {
+			out = append(out, d)
+		} else if match(d) {
+			if total >= offset && len(out) < limit {
+				out = append(out, d)
+			}
+			total++
 		}
-		return d, nil
+	}
+	return out, total, rows.Err()
+}
+
+type DocumentTemplateRef struct {
+	Slug    string
+	Version int
+}
+
+func (s *Store) DocumentTemplateRefs(ctx context.Context, owner uuid.UUID) ([]DocumentTemplateRef, error) {
+	rows, err := s.DB.Query(ctx, `SELECT DISTINCT template_slug, template_version FROM documents WHERE owner_id = $1 AND template_slug <> ''`, owner)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (DocumentTemplateRef, error) {
+		var ref DocumentTemplateRef
+		err := r.Scan(&ref.Slug, &ref.Version)
+		return ref, err
 	})
 }
 
@@ -447,7 +540,17 @@ func (s *Store) DuplicateDocument(ctx context.Context, owner, id uuid.UUID) (Doc
 	if err != nil {
 		return d, err
 	}
-	return s.insertDoc(ctx, owner, d.TemplateSlug, d.TemplateVersion, d.Title+" (копия)", d.Draft, d.Data, d.Edits, d.Body, d.CheckFindings, d.CheckDecisions)
+	return s.CopyDocument(ctx, owner, d)
+}
+
+// CopyDocument inserts a separate copy of a document already loaded for owner.
+func (s *Store) CopyDocument(ctx context.Context, owner uuid.UUID, d Document) (Document, error) {
+	const suffix = " (копия)"
+	title := []rune(d.Title)
+	if keep := 200 - len([]rune(suffix)); len(title) > keep {
+		title = title[:keep]
+	}
+	return s.insertDoc(ctx, owner, d.TemplateSlug, d.TemplateVersion, string(title)+suffix, d.Draft, d.Data, d.Edits, d.Body, d.CheckFindings, d.CheckDecisions)
 }
 
 // DeleteDocument removes a document of the owner.

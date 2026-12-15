@@ -107,7 +107,7 @@ func (s *Server) takeAI(w http.ResponseWriter, r *http.Request, q quota) (refund
 func (s *Server) takeAICost(w http.ResponseWriter, r *http.Request, q quota, cost int) (refund func(), ok bool) {
 	ctx := r.Context()
 	if !s.aiBudgetLeft(ctx) {
-		httpx.Error(w, http.StatusServiceUnavailable, "ai_budget", "Лимит ИИ на этот месяц исчерпан. Конструктор документов работает как обычно")
+		httpx.Error(w, http.StatusServiceUnavailable, "ai_budget", aiBudgetMessage)
 		return nil, false
 	}
 	if allowed, err := s.limiter().Hit(ctx, "ai-burst:"+q.subject, 8, time.Minute); err == nil && !allowed {
@@ -201,17 +201,6 @@ func (s *Server) logAI(task ai.Task, start time.Time, u ai.Usage, q quota, err e
 	// Never log prompts or answers: they may contain personal data.
 	s.Log.Info("ai", "task", task, "provider", s.AI.Provider.Name(), "ms", time.Since(start).Milliseconds(),
 		"prompt_tokens", u.PromptTokens, "completion_tokens", u.CompletionTokens, "cost_kopecks", cost, "subject", kind, "ok", err == nil)
-	if err != nil && u.PromptTokens+u.CompletionTokens == 0 {
-		return // the provider was not reached: nothing to pay for
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	before, after, rerr := s.Store.RecordAIUsageMonth(ctx, string(task), s.AI.Provider.Name(), ai.ModelOf(s.AI.Provider), u.PromptTokens, u.CompletionTokens, cost, store.MonthStart(time.Now()))
-	if rerr != nil {
-		s.Log.Error("record ai usage", "err", rerr)
-		return
-	}
-	s.alertAIBudget(before, after)
 }
 
 // aiCost is the price of a request in kopecks, rounded up.
@@ -227,10 +216,13 @@ func (s *Server) aiBudgetLeft(ctx context.Context) bool {
 	if s.Cfg.AIMonthlyBudgetRub <= 0 && s.Cfg.AIMonthlyTokenLimit <= 0 {
 		return true
 	}
+	if !s.validAIBudgetPrice() {
+		return false
+	}
 	u, err := s.Store.AIUsageSince(ctx, store.MonthStart(time.Now()))
 	if err != nil {
 		s.Log.Error("ai usage", "err", err)
-		return true // a failed read must not switch the AI off
+		return false
 	}
 	if s.Cfg.AIMonthlyBudgetRub > 0 && u.CostKopecks >= int64(s.Cfg.AIMonthlyBudgetRub)*100 {
 		return false
@@ -249,8 +241,9 @@ type docContext struct {
 	Edits           tmpl.Edits `json:"edits"`
 }
 
-// renderForAI renders the document with sensitive fields hidden and PII masked.
-func (s *Server) renderForAI(r *http.Request, dc docContext) (*tmpl.Template, tmpl.Document, bool) {
+// renderForAI removes private fields before rendering and returns a replacer
+// for copies of their values in the user's message or manually edited text.
+func (s *Server) renderForAI(r *http.Request, dc docContext) (*tmpl.Template, tmpl.Document, *strings.Replacer, bool) {
 	ctx := r.Context()
 	var t *tmpl.Template
 	ok := false
@@ -264,34 +257,46 @@ func (s *Server) renderForAI(r *http.Request, dc docContext) (*tmpl.Template, tm
 		}
 	}
 	if !ok {
-		return nil, tmpl.Document{}, false
+		return nil, tmpl.Document{}, nil, false
 	}
 	data, err := sanitizeData(t, dc.Data)
 	if err != nil {
-		return nil, tmpl.Document{}, false
+		return nil, tmpl.Document{}, nil, false
 	}
+	var redactions []string
 	for _, f := range t.Fields() {
-		if f.Sensitive {
+		value, _ := data[f.ID].(string)
+		if f.Sensitive || privateAIField(f, value) {
 			if _, has := data[f.ID]; has {
 				data[f.ID] = "[скрыто]"
+				if value = strings.TrimSpace(ai.NormalizePrivacyText(value)); len([]rune(value)) >= 4 {
+					redactions = append(redactions, value, "[скрыто]")
+				}
 			}
 		}
 	}
 	if ValidateEdits(dc.Edits) != nil {
 		dc.Edits = tmpl.Edits{}
 	}
-	doc := tmpl.Render(t, data, dc.Edits)
-	for i := range doc.Blocks {
-		for j := range doc.Blocks[i].Segments {
-			doc.Blocks[i].Segments[j].Text = ai.MaskPII(doc.Blocks[i].Segments[j].Text)
-		}
-		for c := range doc.Blocks[i].Cols {
-			for j := range doc.Blocks[i].Cols[c] {
-				doc.Blocks[i].Cols[c][j].Text = ai.MaskPII(doc.Blocks[i].Cols[c][j].Text)
+	return t, tmpl.Render(t, data, dc.Edits), strings.NewReplacer(redactions...), true
+}
+
+func privateAIField(f tmpl.Field, value string) bool {
+	switch f.Bind {
+	case "name":
+		// Explicit corporate names are useful context. A sole proprietor
+		// and any ambiguous untyped name are treated as people.
+		upper := strings.ToUpper(strings.TrimSpace(value))
+		for _, prefix := range []string{"ООО ", "АО ", "ПАО ", "НАО ", "ЗАО ", "ОАО "} {
+			if strings.HasPrefix(upper, prefix) {
+				return false
 			}
 		}
+		return true
+	case "signer_name", "address", "passport", "passport_issued", "inn", "ogrn", "account", "bik", "phone", "email":
+		return true
 	}
-	return t, doc, true
+	return f.ID == "address" || f.ID == "work_address" || f.ID == "transfer_place"
 }
 
 // aiDocTemplate loads the user's AI-drafted document as a template.
@@ -322,6 +327,10 @@ var errOffTopic = errors.New("off-topic marker")
 
 // aiFailed answers a failed model call of a JSON task.
 func aiFailed(w http.ResponseWriter, err error) {
+	if errors.Is(err, errAIBudget) {
+		httpx.Error(w, http.StatusServiceUnavailable, "ai_budget", aiBudgetMessage)
+		return
+	}
 	if errors.Is(err, ai.ErrTruncated) {
 		httpx.Error(w, http.StatusBadGateway, "ai_truncated", "ИИ не уложился в объём ответа. Попробуйте ещё раз или опишите задачу короче")
 		return
@@ -388,12 +397,22 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	if len(req.Messages) > 12 {
 		req.Messages = req.Messages[len(req.Messages)-12:]
 	}
+	var documentTemplate *tmpl.Template
+	var document tmpl.Document
+	var redact *strings.Replacer
+	if req.Document != nil {
+		documentTemplate, document, redact, _ = s.renderForAI(r, *req.Document)
+	}
 	msgs := make([]ai.Message, 0, len(req.Messages))
 	for _, m := range req.Messages {
 		if m.Role != "user" && m.Role != "assistant" {
 			continue
 		}
-		if c := ai.MaskPII(ai.SanitizeUserText(m.Content, 2000)); c != "" {
+		content := m.Content
+		if redact != nil {
+			content = redact.Replace(ai.NormalizePrivacyText(content))
+		}
+		if c := ai.PrepareUserText(content, 2000); c != "" {
 			msgs = append(msgs, ai.Message{Role: m.Role, Content: c})
 		}
 	}
@@ -436,15 +455,21 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	docTitle := ""
 	var sys strings.Builder
 	sys.WriteString(baseRules)
-	if req.Document != nil {
-		if t, doc, ok := s.renderForAI(r, *req.Document); ok {
-			docTitle = t.Title
-			text := []rune(doc.Text())
-			if len(text) > 6000 {
-				text = text[:6000]
+	if documentTemplate != nil {
+		docTitle = "Документ"
+		if req.Document.DocumentID == "" {
+			docTitle = ai.PrepareUserText(documentTemplate.Title, 200)
+		} else {
+			blocks := make([]tmpl.RenderedBlock, 0, len(document.Blocks))
+			for _, block := range document.Blocks {
+				if block.Style != "title" && block.Style != "subtitle" {
+					blocks = append(blocks, block)
+				}
 			}
-			fmt.Fprintf(&sys, "\n\nПользователь работает с документом «%s». Его текст:\n<document>\n%s\n</document>", t.Title, string(text))
+			document.Blocks = blocks
 		}
+		text := ai.PrepareUserText(redact.Replace(ai.NormalizePrivacyText(document.Text())), 6000)
+		fmt.Fprintf(&sys, "\n\nПользователь работает с документом «%s». Его текст:\n<document>\n%s\n</document>", docTitle, text)
 	}
 	// Rank norms by the question itself; the document title only tops up the
 	// list (otherwise "Трудовой договор" would outrank the actual topic).
@@ -477,7 +502,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 			s.Log.Error("ai chat: duty rates", "err", err)
 		} else {
 			var dutyNote string
-			dutyNote, dutyCard = dutyForChat(msgs, rates.Ours, rates.Changed())
+			dutyNote, dutyCard = dutyForChat(msgs, rates)
 			sys.WriteString(dutyNote)
 		}
 	}
@@ -517,7 +542,7 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 		sent = len(vis)
 		return send(map[string]string{"type": "delta", "text": d})
 	}
-	usage, err := s.AI.Provider.Stream(ctx, ai.Request{Task: ai.TaskChat, System: sys.String(), Messages: msgs, MaxTokens: 700}, func(d string) error {
+	usage, err := s.aiProvider().Stream(ctx, ai.Request{Task: ai.TaskChat, System: sys.String(), Messages: msgs, MaxTokens: 700}, func(d string) error {
 		full.WriteString(d)
 		if ai.IsOffTopicReply(full.String()) {
 			return errOffTopic // stop the generation: no more paid tokens
@@ -537,6 +562,10 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if full.Len() == 0 {
 			refund()
+		}
+		if errors.Is(err, errAIBudget) {
+			_ = send(map[string]string{"type": "error", "error": "ai_budget", "message": aiBudgetMessage})
+			return
 		}
 		_ = send(map[string]string{"type": "error", "message": "ИИ сейчас недоступен. Конструктор продолжает работать, попробуйте позже"})
 		return
@@ -644,9 +673,13 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Некорректный запрос")
 		return
 	}
-	instr := ai.MaskPII(ai.SanitizeUserText(req.Instruction, 500))
-	t, doc, ok := s.renderForAI(r, req.docContext)
-	if !ok || instr == "" {
+	t, doc, redact, ok := s.renderForAI(r, req.docContext)
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите документ и что изменить")
+		return
+	}
+	instr := ai.PrepareUserText(redact.Replace(ai.NormalizePrivacyText(req.Instruction)), 500)
+	if instr == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Укажите документ и что изменить")
 		return
 	}
@@ -675,14 +708,15 @@ func (s *Server) aiEdit(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		ids[b.ID] = true
+		plain := ai.PrepareUserText(redact.Replace(ai.NormalizePrivacyText(b.Plain())), 0)
 		if n := strings.TrimSuffix(strings.TrimSpace(b.Num), "."); n != "" {
 			alias[n] = b.ID
 		}
 		if _, ok := driven[b.ID]; ok {
-			fmt.Fprintf(&lines, "[%s] (задаётся в анкете) %s\n", b.ID, b.Plain())
+			fmt.Fprintf(&lines, "[%s] (задаётся в анкете) %s\n", b.ID, plain)
 			continue
 		}
-		fmt.Fprintf(&lines, "[%s] %s\n", b.ID, b.Plain())
+		fmt.Fprintf(&lines, "[%s] %s\n", b.ID, plain)
 	}
 	norms := s.AI.Knowledge.Search(instr+" "+t.Title, 4)
 	sys := baseRules + `
@@ -707,7 +741,7 @@ id пункта — значение в квадратных скобках в �
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{
+	raw, usage, err := ai.Complete(ctx, s.aiProvider(), ai.Request{
 		Task: ai.TaskEdit, System: sys, MaxTokens: 1200,
 		Messages: []ai.Message{{Role: "user", Content: "Просьба пользователя: " + instr}},
 		Meta:     map[string]string{"doc": lines.String(), "instruction": instr, "side": side},
@@ -862,8 +896,8 @@ func (s *Server) aiExtract(w http.ResponseWriter, r *http.Request) {
 			allowed[f.Bind] = true
 		}
 	}
-	clean := ai.SanitizeUserText(req.Text, 4000)
-	text := ai.MaskPII(clean)
+	clean := ai.SanitizeUserText(ai.NormalizePrivacyText(req.Text), 4000)
+	text := ai.PrepareUserText(req.Text, 4000)
 	if len(allowed) == 0 || len([]rune(text)) < 10 {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Вставьте текст с реквизитами")
 		return
@@ -884,7 +918,7 @@ name: полное или краткое наименование (для чел
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	raw, usage, err := ai.Complete(ctx, s.AI.Provider, ai.Request{Task: ai.TaskExtract, System: sys, MaxTokens: 600,
+	raw, usage, err := ai.Complete(ctx, s.aiProvider(), ai.Request{Task: ai.TaskExtract, System: sys, MaxTokens: 600,
 		Messages: []ai.Message{{Role: "user", Content: "<text>\n" + text + "\n</text>"}}})
 	s.logAI(ai.TaskExtract, start, usage, q, err)
 	if err != nil {
@@ -909,6 +943,11 @@ name: полное или краткое наименование (для чел
 			vals[kind] = found[0]
 		} else {
 			delete(vals, kind)
+		}
+	}
+	for kind, value := range ai.LocalPartyNames(clean) {
+		if allowed[kind] {
+			vals[kind] = value
 		}
 	}
 	for bind, v := range vals {

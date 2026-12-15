@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -89,5 +90,87 @@ func TestAdminSeesMonthlyAISpending(t *testing.T) {
 	admin.do("GET", "/admin/stats", nil).JSON(t, &st)
 	if st.AIMonth.BudgetRub != 3000 || st.AIMonth.Provider == "" {
 		t.Fatalf("ai month: %+v", st.AIMonth)
+	}
+}
+
+type budgetTestProvider struct {
+	ai.Stub
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p budgetTestProvider) Stream(ctx context.Context, _ ai.Request, _ func(string) error) (ai.Usage, error) {
+	p.started <- struct{}{}
+	select {
+	case <-p.release:
+		return ai.Usage{PromptTokens: 10, CompletionTokens: 2}, nil
+	case <-ctx.Done():
+		return ai.Usage{}, ctx.Err()
+	}
+}
+
+func TestAIBudgetReservesAcrossConcurrentCalls(t *testing.T) {
+	p := budgetTestProvider{started: make(chan struct{}, 2), release: make(chan struct{})}
+	_, s := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	req := ai.Request{Task: ai.TaskChat, System: "Тест лимита", MaxTokens: 500}
+	estimate := s.budgetEstimate(req)
+	s.Cfg.AIMonthlyTokenLimit = monthUsage(t, s).Tokens() + int64(estimate.PromptTokens+estimate.CompletionTokens) + 12
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	run := func() error {
+		_, err := s.aiProvider().Stream(ctx, req, func(string) error { return nil })
+		return err
+	}
+	first := make(chan error, 1)
+	go func() { first <- run() }()
+	select {
+	case <-p.started:
+	case err := <-first:
+		t.Fatalf("first request failed: %v", err)
+	case <-ctx.Done():
+		t.Fatal("first request did not reach the provider")
+	}
+	// A separate store-backed admission sees the pending cost before the first
+	// provider call completes. The currently committed usage alone still fits.
+	second := make(chan error, 1)
+	go func() { second <- run() }()
+	select {
+	case <-p.started:
+		t.Fatal("second request reached the provider")
+	case err := <-second:
+		if !errors.Is(err, errAIBudget) {
+			t.Fatalf("second request: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("second request did not return")
+	}
+	close(p.release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatalf("reservation was not replaced by actual usage: %v", err)
+	}
+}
+
+func TestAIBudgetRejectsRequestLargerThanRemainingRubles(t *testing.T) {
+	p := budgetTestProvider{started: make(chan struct{}, 1), release: make(chan struct{})}
+	close(p.release)
+	_, s := newTestServer(t, func(s *Server) {
+		s.AI.Provider = p
+		s.Cfg.AIPriceRubPer1K = 100
+	})
+	// Leave between 100 and 199 kopecks, less than the upcoming reservation.
+	s.Cfg.AIMonthlyBudgetRub = int(monthUsage(t, s).CostKopecks/100) + 2
+	_, err := s.aiProvider().Stream(context.Background(), ai.Request{Task: ai.TaskChat, MaxTokens: 500}, func(string) error { return nil })
+	if !errors.Is(err, errAIBudget) || len(p.started) != 0 {
+		t.Fatalf("request should be rejected before reaching the provider: %v", err)
+	}
+}
+
+func TestAIBudgetRequiresPriceForRubleCeiling(t *testing.T) {
+	ts, _ := newTestServer(t, func(s *Server) { s.Cfg.AIMonthlyBudgetRub = 1000 })
+	if r := chat(newClient(t, ts), "вопрос про отпуск", nil); r.Code != 503 || !strings.Contains(r.Body, "ai_budget") {
+		t.Fatalf("unpriced ruble ceiling: %d %s", r.Code, r.Body)
 	}
 }

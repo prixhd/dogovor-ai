@@ -208,7 +208,7 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	dj, _ := json.Marshal(clean)
 	ej, _ := json.Marshal(req.Edits)
-	created, err := s.Store.CreateLawyerRequest(ctx, user, req.DocumentID, t.Slug, t.Version, title, dj, ej, len(missing) == 0, msg)
+	created, err := s.Store.CreateLawyerRequest(ctx, user, req.DocumentID, t.Slug, t.Version, title, dj, ej, len(missing) == 0, msg, s.mailQueue)
 	var open store.OpenRequestError
 	if errors.As(err, &open) {
 		_ = s.Store.RefundDaily(context.WithoutCancel(ctx), subject, "lawyer-request")
@@ -220,7 +220,7 @@ func (s *Server) lawyerCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.notifyStaff(store.TopicLawyer, created.ID, true)
+	s.wakeMail()
 	created.Data, created.Edits = nil, nil
 	httpx.JSON(w, http.StatusCreated, map[string]any{"request": created})
 }
@@ -285,7 +285,7 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := sessionFrom(r).User.ID
-	topic, err := s.Store.OwnLawyerRequestTopic(ctx, user, id)
+	_, err := s.Store.OwnLawyerRequestTopic(ctx, user, id)
 	if s.storeErr(w, err, "Обращение не найдено") {
 		return
 	}
@@ -309,15 +309,13 @@ func (s *Server) lawyerMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Сегодня отправлено слишком много сообщений. Продолжите завтра")
 		return
 	}
-	prev, err := s.Store.AddLawyerMessage(ctx, id, "user", nil, text)
+	err = s.Store.UserMessageWithNotice(ctx, id, text, s.mailQueue)
 	if err != nil {
 		_ = s.Store.RefundDaily(context.WithoutCancel(ctx), subject, "lawyer-message")
 		s.storeErr(w, err, "Обращение не найдено")
 		return
 	}
-	if prev != store.LawyerNew {
-		s.notifyStaff(topic, id, false)
-	}
+	s.wakeMail()
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": store.LawyerMessage{Author: "user", Text: text, CreatedAt: time.Now()}})
 }
 

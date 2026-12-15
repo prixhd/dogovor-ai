@@ -125,6 +125,7 @@ test: test-api test-web test-infra
 ## test-infra: shell helpers of the deploy scripts
 test-infra:
 	infra/tests/envval_test.sh
+	bash infra/tests/post_deploy_test.sh
 
 ## test-db: create the separate test database (idempotent)
 test-db: db
