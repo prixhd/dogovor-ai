@@ -109,7 +109,7 @@ make up
 | `make lint` | gofmt, go vet, golangci-lint, ESLint, tsc |
 | `make e2e` | Playwright против `make dev LLM_PROVIDER=stub`; список тестов меняется, фактическое число видно в отчёте запуска |
 | `make e2e-smoke` | 7 главных сценариев с тегом `@smoke` (около минуты, нужен `make dev`): быстрая проверка перед коммитом |
-| `make e2e-build` | Полный Playwright-набор против production-сборки. CI выполняет его в Chromium; рядом с `make dev`: `make e2e-build WEB_PORT=3001 API_PORT=8081` |
+| `make e2e-build` | Полный Playwright-набор против production-сборки. CI выполняет его в Chromium и запускает выбранные сценарии в Firefox и WebKit; рядом с `make dev`: `make e2e-build WEB_PORT=3001 API_PORT=8081` |
 | `make ai-eval` | 80 вопросов к настоящей модели из `.env` (юридические, посторонние, попытки отменить правила, подделанная история) и проверка «Составить документ», правок и проверки договора на постороннее и внедрённые инструкции; тратит токены, не в CI. Только часть: `make ai-eval EVAL_RUN=TestAIEvalRealDocs` |
 | `make up` / `make down` | весь стек в Docker (сайт :3000, API :8080) |
 | `make admin EMAIL=... [ROLE=admin]` | выдать роль зарегистрированному пользователю (`admin`, `lawyer`, `editor`, `user`) |
