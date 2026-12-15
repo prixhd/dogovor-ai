@@ -521,7 +521,7 @@ func TelegramDelivery(token, chatID, threadID, base string, log *slog.Logger) fu
 		if err != nil {
 			return errors.New("telegram request failed") // transport errors can include the bot token
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }() // Delivery is determined by the HTTP status.
 		if resp.StatusCode != http.StatusOK {
 			if log != nil {
 				log.Warn("telegram notice not sent", "status", resp.StatusCode)

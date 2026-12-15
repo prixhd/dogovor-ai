@@ -36,7 +36,9 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 			if r.Method != "POST" || r.Header.Get("Authorization") != "Basic synthetic-audit-key" || r.Header.Get("RqUID") == "" || r.FormValue("scope") != "SYNTHETIC_AUDIT" {
 				t.Errorf("wrong local OAuth request")
 			}
-			fmt.Fprint(w, `{"access_token":"synthetic-oauth-token"}`)
+			if _, err := fmt.Fprint(w, `{"access_token":"synthetic-oauth-token"}`); err != nil {
+				t.Errorf("write local OAuth response: %v", err)
+			}
 		case "/api/v1/chat/completions":
 			if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer synthetic-oauth-token" || r.Header.Get("Cookie") != "" {
 				t.Errorf("wrong generation method or headers")
@@ -72,7 +74,9 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 			}
 			chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]string{"content": reply}, "finish_reason": "stop"}}})
 			w.Header().Set("Content-Type", "text/event-stream")
-			fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+			if _, err := fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk); err != nil {
+				t.Errorf("write local generation response: %v", err)
+			}
 		default:
 			t.Errorf("unexpected local endpoint: %s", r.URL.Path)
 			http.NotFound(w, r)
