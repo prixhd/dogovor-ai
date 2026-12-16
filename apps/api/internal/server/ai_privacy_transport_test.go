@@ -25,8 +25,8 @@ type payloadObservation struct {
 	Keys        []string
 }
 
-func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
-	type sent struct{ Messages []ai.Message }
+func newGigaChatPrivacyMock(t *testing.T) (ai.LLMProvider, <-chan map[string]json.RawMessage, *atomic.Int32) {
+	t.Helper()
 	captured := make(chan map[string]json.RawMessage, 32)
 	var oauth atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +65,9 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 				reply = b.String()
 			case strings.Contains(system, "Задача: предложить правки"):
 				reply = `{"summary":"Уточнён порядок уведомления","ops":[{"op":"insert","after":"return-1","text":"Стороны согласуют уведомление о возврате письменно.","reason":"Уточняет порядок уведомления"}]}`
+				if strings.Contains(system, "[matrix-clause]") {
+					reply = `{"summary":"Уточнён порядок уведомления","ops":[{"op":"insert","after":"matrix-clause","text":"Получатель подтверждает уведомление письменно.","reason":"Уточняет порядок уведомления"}]}`
+				}
 			case strings.Contains(system, "Ты заполняешь анкету"):
 				reply = `{"fields":{"amount":"283740","return_date":"2027-01-27"}}`
 			case strings.Contains(system, "Ты извлекаешь реквизиты"):
@@ -82,7 +85,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer mock.Close()
+	t.Cleanup(mock.Close)
 	t.Setenv("GIGACHAT_CA_FILE", "")
 	t.Setenv("GIGACHAT_AUTH_URL", mock.URL+"/oauth")
 	t.Setenv("GIGACHAT_MODEL", "synthetic-audit-model")
@@ -90,6 +93,12 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return provider, captured, &oauth
+}
+
+func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
+	type sent struct{ Messages []ai.Message }
+	provider, captured, oauth := newGigaChatPrivacyMock(t)
 	ts, _ := newTestServer(t, func(s *Server) {
 		s.Cfg.AIUserLimit = 100
 		s.AI.Provider = provider
