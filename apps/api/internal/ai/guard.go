@@ -25,6 +25,8 @@ var (
 	cardSpacedRe = regexp.MustCompile(`\d{4}(?:[ -]\d{4}){3}[ -]\d{1,3}|\d{4}(?:[ -]\d{4}){3}`)
 	account20Re  = regexp.MustCompile(`\d{20}`)
 	innRe        = regexp.MustCompile(`\d{10,12}`)
+	moneyLabel   = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_])(?:сумма|цена|стоимость|оплата|аванс|возврат|плат[её]ж|лимит[ \t]+ответственности)[ \t:=—-]+$`)
+	rubleSuffix  = regexp.MustCompile(`(?i)^(?:[,.]\d{1,2})?[ \t]*(?:₽|руб\.|рублей|рубля|рубль)(?:$|[^\p{L}\p{N}_])`)
 	ogrnCardRe   = regexp.MustCompile(`\d{13,19}`)
 	snils11Re    = regexp.MustCompile(`\d{11}`)
 )
@@ -35,6 +37,12 @@ func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 // boundaries (no digit right before or after) and passes ok, which gets the
 // digits only. A nil ok accepts everything.
 func maskSpans(s string, re *regexp.Regexp, grp int, ok func(d string) bool, ph string) string {
+	return maskMatchingSpans(s, re, grp, ph, func(from, to int) bool {
+		return ok == nil || ok(onlyDigits(s[from:to]))
+	})
+}
+
+func maskMatchingSpans(s string, re *regexp.Regexp, grp int, ph string, match func(from, to int) bool) string {
 	idx := re.FindAllStringSubmatchIndex(s, -1)
 	if len(idx) == 0 {
 		return s
@@ -49,7 +57,7 @@ func maskSpans(s string, re *regexp.Regexp, grp int, ok func(d string) bool, ph 
 		if from > 0 && isDigit(s[from-1]) || to < len(s) && isDigit(s[to]) {
 			continue
 		}
-		if ok != nil && !ok(onlyDigits(s[from:to])) {
+		if !match(from, to) {
 			continue
 		}
 		b.WriteString(s[last:from])
@@ -164,6 +172,10 @@ func maskPhone7(s string) string {
 // matters: longer and more specific patterns go first, so a 20-digit account
 // is never masked piecemeal as an INN. Names and addresses are NOT masked.
 func MaskPII(s string) string {
+	return maskPII(s, false)
+}
+
+func maskPII(s string, keepMoney bool) string {
 	s = snilsRe.ReplaceAllString(s, "[СНИЛС скрыт]")
 	s = maskSpans(s, account20Re, 0, nil, "[счёт скрыт]")
 	s = maskSpans(s, bikRe, 1, nil, "[БИК скрыт]")
@@ -172,7 +184,14 @@ func MaskPII(s string) string {
 	s = maskSpans(s, ogrnCardRe, 0, validLuhn, "[карта скрыта]")
 	s = passportRe.ReplaceAllString(s, "[паспорт скрыт]")
 	s = maskSpans(s, passportCtxRe, 1, nil, "[паспорт скрыт]")
-	s = maskSpans(s, innRe, 0, validINN, "[ИНН скрыт]")
+	s = maskMatchingSpans(s, innRe, 0, "[ИНН скрыт]", func(from, to int) bool {
+		if !validINN(s[from:to]) {
+			return false
+		}
+		// In contract prompts, require both a monetary label and currency.
+		// An explicit INN and unlabelled numbers still use the checksum.
+		return !keepMoney || !rubleSuffix.MatchString(s[to:]) || !moneyLabel.MatchString(s[:from])
+	})
 	s = phoneRe.ReplaceAllString(s, "[телефон скрыт]")
 	s = maskPhone7(s)
 	s = maskSpans(s, snils11Re, 0, validSNILS, "[СНИЛС скрыт]")

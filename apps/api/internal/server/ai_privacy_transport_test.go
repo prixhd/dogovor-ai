@@ -241,7 +241,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	const excerpt = "Договор займа. Заёмщик Листомир Черновиков, 14.03.1988 г. р., адрес: мкр. Янтарных Макетов, дом 17. " +
 		"Почта probe.dec16@example.test. СНИЛС 987-654-321 00. Дата рождения: 1986-09-23. " +
 		"Возврат 48\u202f620,75 руб. до 18.06.2031. Неустойка 0,17% за день. Уведомить письменно за 9 рабочих дней. " +
-		"Лимит ответственности 1500000000 рублей."
+		"Лимит ответственности 1500000000 рублей. ИНН 1500000000;"
 	probes := []syntheticRecord{
 		{"surname", "Черновиков"}, {"givenName", "Листомир"}, {"birthSuffix", "14.03.1988"},
 		{"district", "Янтарных Макетов"}, {"house", "дом 17"},
@@ -249,21 +249,22 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 		{"maskedDetails", "Почта [почта скрыта]. СНИЛС [СНИЛС скрыт]. [дата рождения скрыта]."},
 		{"amountAndDeadline", "Возврат 48 620,75 руб. до 18.06.2031"},
 		{"rateAndNotice", "Неустойка 0,17% за день. Уведомить письменно за 9 рабочих дней"},
-		{"liabilityCap", "1500000000"}, {"capWithINNMask", "Лимит ответственности [ИНН скрыт] рублей"},
+		{"liabilityCap", "Лимит ответственности 1500000000 рублей"}, {"labelledINN", "ИНН 1500000000"},
+		{"maskedINN", "ИНН [ИНН скрыт];"},
 	}
 	checkExcerpt := func(name string, r resp, status int) {
 		t.Helper()
 		o := inspect("excerpt-"+name, r, status, probes)
-		if o.Found["snils"] != "" {
-			t.Errorf("%s: synthetic SNILS reached provider", name)
+		for _, key := range []string{"surname", "givenName", "birthSuffix", "district", "house", "snils", "labelledINN"} {
+			if o.Found[key] != "" {
+				t.Errorf("%s: synthetic %s reached provider", name, key)
+			}
 		}
-		for _, key := range []string{"maskedDetails", "amountAndDeadline", "rateAndNotice"} {
+		for _, key := range []string{"maskedDetails", "amountAndDeadline", "rateAndNotice", "liabilityCap", "maskedINN"} {
 			if o.Found[key] == "" {
 				t.Errorf("%s: expected useful %s was lost", name, key)
 			}
 		}
-		// The remaining probes measure open findings documented in the audit.
-		// A privacy improvement must never fail the test for hiding more data.
 	}
 	// Each account can make eight requests per minute.
 	reader := newClient(t, ts)
