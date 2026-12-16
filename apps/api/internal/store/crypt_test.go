@@ -48,7 +48,7 @@ func TestPartyDataEncrypted(t *testing.T) {
 	if txt := rowText(t, s, "parties", p.ID); strings.Contains(txt, "111222") {
 		t.Fatal("plaintext after update")
 	}
-	list, err := s.ListParties(ctx, u.ID)
+	list, err := s.ListParties(ctx, u.ID, 25, 0)
 	if err != nil || len(list) != 1 || list[0].Data["passport"] != "4510 111222" {
 		t.Fatalf("list: %+v %v", list, err)
 	}

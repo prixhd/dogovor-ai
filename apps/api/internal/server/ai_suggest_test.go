@@ -89,7 +89,7 @@ func TestSavedAnswerHasNoMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	convs, err := s.Store.ListConversations(ctx, u.ID)
+	convs, err := s.Store.ListConversations(ctx, u.ID, 25, 0)
 	if err != nil || len(convs) == 0 {
 		t.Fatalf("conversations: %v %d", err, len(convs))
 	}

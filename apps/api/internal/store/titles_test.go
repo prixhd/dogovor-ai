@@ -68,7 +68,7 @@ func TestTitlesAreEncryptedAtRest(t *testing.T) {
 	if l, err := s.ListDocuments(ctx, u.ID); err != nil || len(l) != 1 || l[0].Title != secretTitle {
 		t.Fatalf("list documents: %v %+v", err, l)
 	}
-	if l, err := s.ListParties(ctx, u.ID); err != nil || len(l) != 1 || l[0].Title != secretTitle {
+	if l, err := s.ListParties(ctx, u.ID, 25, 0); err != nil || len(l) != 1 || l[0].Title != secretTitle {
 		t.Fatalf("list parties: %v %+v", err, l)
 	}
 	if l, err := s.ListLawyerRequests(ctx, u.ID); err != nil || len(l) != 1 || l[0].Title != secretTitle {

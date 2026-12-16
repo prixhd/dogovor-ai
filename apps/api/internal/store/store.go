@@ -643,13 +643,19 @@ func (s *Store) UpdateParty(ctx context.Context, owner, id uuid.UUID, kind, titl
 		WHERE id = $1 AND owner_id = $2 RETURNING `+partyCols, id, owner, kind, encTitle, enc))
 }
 
-// ListParties returns the owner's cards.
-func (s *Store) ListParties(ctx context.Context, owner uuid.UUID) ([]Party, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+partyCols+` FROM parties WHERE owner_id = $1 ORDER BY updated_at DESC LIMIT 500`, owner)
+// ListParties returns one page of the owner's cards.
+func (s *Store) ListParties(ctx context.Context, owner uuid.UUID, limit, offset int) ([]Party, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+partyCols+` FROM parties WHERE owner_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2 OFFSET $3`, owner, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Party, error) { return s.scanParty(r) })
+}
+
+func (s *Store) CountParties(ctx context.Context, owner uuid.UUID) (int, error) {
+	var total int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM parties WHERE owner_id = $1`, owner).Scan(&total)
+	return total, err
 }
 
 // DeleteParty removes a card.

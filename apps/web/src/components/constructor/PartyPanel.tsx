@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, IdCard, Plus } from "lucide-react";
 import { PartyForm } from "@/components/parties/PartyForm";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
+import { useListPage } from "@/lib/useListPage";
+import { ListPagination } from "@/components/ui/ListPagination";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { kindLabels, partyValue, type Party, type PartyKind } from "@/lib/parties";
@@ -32,20 +33,9 @@ export function applyParty(t: Template, role: Role, p: Party, setData: Props["se
 export function PartyPanel({ template: t, data, setData }: Props) {
   const { user, loading } = useAuth();
   const toast = useToast();
-  const [parties, setParties] = useState<Party[] | null>(null);
+  const { items: parties, error, page, pages, setPage, refresh } = useListPage<Party, "parties">("/parties", "parties", user?.id ?? null);
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState<Role | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setParties((await api<{ parties: Party[] }>("/parties")).parties);
-    } catch {
-      setParties([]);
-    }
-  }, []);
-  useEffect(() => {
-    if (user) load();
-  }, [user, load]);
 
   const apply = (role: Role, p: Party) => {
     const n = applyParty(t, role, p, setData);
@@ -76,29 +66,35 @@ export function PartyPanel({ template: t, data, setData }: Props) {
           Карточки хранятся в кабинете. <Link href={`/login?next=/c/${t.slug}?mode=cards`} className="font-medium text-accent-text hover:underline">Войдите</Link>, чтобы подставлять реквизиты в один клик.
         </div>
       ) : (
-        t.roles.map((role) => {
-          const fit = (parties ?? []).filter((p) => role.kinds.includes(p.kind));
-          return (
-            <div key={role.id} className="flex flex-col gap-2">
-              <p className="text-sm font-semibold">{role.label} <span className="font-normal text-text-2">({role.kinds.map((k) => kindLabels[k as PartyKind]).join(", ")})</span></p>
-              {parties === null ? (
-                <Skeleton className="h-11" />
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {fit.map((p) => (
-                    <button key={p.id} onClick={() => apply(role, p)} className={cn("flex h-10 max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-colors", applied[role.id] === p.id ? "border-success bg-tag-green text-tag-green-fg" : "border-line hover:border-text-2/40")}>
-                      {applied[role.id] === p.id && <Check className="size-4" />}
-                      <span className="truncate">{p.title}</span>
+        <>
+          {error ? (
+            <p role="alert" className="text-sm text-danger">{error} <button onClick={() => refresh()} className="underline">Повторить</button></p>
+          ) : t.roles.map((role) => {
+            const fit = (parties ?? []).filter((p) => role.kinds.includes(p.kind));
+            return (
+              <div key={role.id} className="flex flex-col gap-2">
+                <p className="text-sm font-semibold">{role.label} <span className="font-normal text-text-2">({role.kinds.map((k) => kindLabels[k as PartyKind]).join(", ")})</span></p>
+                {parties === null ? (
+                  <Skeleton className="h-11" />
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {parties.length > 0 && fit.length === 0 && <p className="w-full text-sm text-text-2">На этой странице нет подходящих карточек</p>}
+                    {fit.map((p) => (
+                      <button key={p.id} onClick={() => apply(role, p)} className={cn("flex h-10 max-w-full items-center gap-2 rounded-full border px-4 text-sm transition-colors", applied[role.id] === p.id ? "border-success bg-tag-green text-tag-green-fg" : "border-line hover:border-text-2/40")}>
+                        {applied[role.id] === p.id && <Check className="size-4" />}
+                        <span className="truncate">{p.title}</span>
+                      </button>
+                    ))}
+                    <button onClick={() => setCreating(role)} className="flex h-10 items-center gap-1.5 rounded-full border border-dashed border-line px-4 text-sm text-text-2 hover:border-text-2/40 hover:text-text">
+                      <Plus className="size-4" />{fit.length ? "Новая" : "Создать карточку"}
                     </button>
-                  ))}
-                  <button onClick={() => setCreating(role)} className="flex h-10 items-center gap-1.5 rounded-full border border-dashed border-line px-4 text-sm text-text-2 hover:border-text-2/40 hover:text-text">
-                    <Plus className="size-4" />{fit.length ? "Новая" : "Создать карточку"}
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <ListPagination page={page} pages={pages} label="Страницы карточек в конструкторе" onChange={setPage} />
+        </>
       )}
       <ExtractBox template={t} setData={setData} />
       <Modal open={!!creating} onClose={() => setCreating(null)} title={`Карточка: ${creating?.label ?? ""}`} className="w-[min(720px,calc(100vw-32px))]">
@@ -110,7 +106,7 @@ export function PartyPanel({ template: t, data, setData }: Props) {
             onSaved={(p) => {
               const role = creating;
               setCreating(null);
-              setParties((xs) => [p, ...(xs ?? [])]);
+              refresh(true);
               apply(role, p);
             }}
           />

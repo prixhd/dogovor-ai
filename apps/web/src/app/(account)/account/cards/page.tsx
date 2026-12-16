@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Building2, IdCard, Pencil, Plus, Store, Trash2, User } from "lucide-react";
 import { PageHead } from "@/components/account/AccountShell";
 import { PartyForm } from "@/components/parties/PartyForm";
@@ -9,34 +9,25 @@ import { Skeleton, Tag } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
+import { useListPage } from "@/lib/useListPage";
+import { ListPagination } from "@/components/ui/ListPagination";
 import { kindLabels, type Party } from "@/lib/parties";
 
 const icons = { org: Building2, ip: Store, person: User };
 const tones = { org: "blue", ip: "violet", person: "green" } as const;
 
 export default function CardsPage() {
-  const [parties, setParties] = useState<Party[] | null>(null);
+  const { items: parties, error, page, pages, setPage, refresh } = useListPage<Party, "parties">("/parties", "parties");
   const [editing, setEditing] = useState<Party | null | "new">(null);
   const [confirm, setConfirm] = useState<Party | null>(null);
   const toast = useToast();
-  const load = useCallback(async () => {
-    try {
-      setParties((await api<{ parties: Party[] }>("/parties")).parties);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Ошибка", "error");
-      setParties([]);
-    }
-  }, [toast]);
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const remove = async (p: Party) => {
     setConfirm(null);
     try {
       await api(`/parties/${p.id}`, { method: "DELETE" });
       toast("Карточка удалена", "success");
-      load();
+      refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Ошибка", "error");
     }
@@ -47,7 +38,9 @@ export default function CardsPage() {
       <PageHead crumbs={["Кабинет", "Карточки сторон"]} title="Карточки сторон" actions={<Button size="sm" onClick={() => setEditing("new")}><Plus className="size-4" />Новая карточка</Button>} />
       <div className="px-5 py-6 sm:px-8">
         <p className="mb-6 max-w-2xl text-text-2">Сохраните реквизиты своей компании, ИП или людей, с которыми часто заключаете договоры. В конструкторе в режиме «По карточке» они подставятся в нужные поля.</p>
-        {parties === null ? (
+        {error ? (
+          <p role="alert" className="text-sm text-danger">{error} <button onClick={() => refresh()} className="underline">Повторить</button></p>
+        ) : parties === null ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}</div>
         ) : parties.length === 0 ? (
           <div className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-line px-6 py-20 text-center">
@@ -84,10 +77,11 @@ export default function CardsPage() {
             })}
           </div>
         )}
+        <div className="mt-4"><ListPagination page={page} pages={pages} label="Страницы карточек" onChange={setPage} /></div>
       </div>
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Новая карточка" : "Изменить карточку"} className="w-[min(720px,calc(100vw-32px))]">
         {editing !== null && (
-          <PartyForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? null : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); toast("Карточка сохранена", "success"); load(); }} />
+          <PartyForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? null : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); toast("Карточка сохранена", "success"); refresh(true); }} />
         )}
       </Modal>
       <Modal open={!!confirm} onClose={() => setConfirm(null)} title="Удалить карточку?" footer={<><Button variant="ghost" onClick={() => setConfirm(null)}>Отмена</Button><Button variant="danger" onClick={() => confirm && remove(confirm)}>Удалить</Button></>}>

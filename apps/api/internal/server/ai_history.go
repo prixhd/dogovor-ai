@@ -55,13 +55,34 @@ func (s *Server) convID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool
 }
 
 func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListConversations(r.Context(), sessionFrom(r).User.ID)
+	ctx, owner := r.Context(), sessionFrom(r).User.ID
+	params := r.URL.Query()
+	paged := params.Has("page") || params.Has("pageSize")
+	page, size := 1, 100
+	var total int
+	if paged {
+		page, size = pageParam(r), listPageSize(r)
+		var err error
+		total, err = s.Store.CountConversations(ctx, owner)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	list, err := s.Store.ListConversations(ctx, owner, size, (page-1)*size)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
+	if list == nil {
+		list = []store.Conversation{}
+	}
+	out := map[string]any{"conversations": list}
+	if paged {
+		out["total"], out["page"], out["pageSize"] = total, page, size
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, http.StatusOK, map[string]any{"conversations": list})
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
