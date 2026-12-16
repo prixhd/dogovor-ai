@@ -89,6 +89,8 @@ func TestPrivacyDatesAndAddressBoundaries(t *testing.T) {
 		{"Адрес: ул. Садовая, д. 4; неустойка 0,1% за каждый день.", []string{"Садовая"}, "неустойка 0,1% за каждый день."},
 		{"Адрес: Тестоград, Набережная 77. Срок передачи 15 дней.", []string{"Тестоград", "Набережная"}, "Срок передачи 15 дней."},
 		{"Иван Петров родился 19.04.1983. Оплата до 19.04.2027.", []string{"Иван", "Петров", "19.04.1983"}, "Оплата до 19.04.2027."},
+		{"ЗАЕМЩИК: Черновиков Листомир, 14 марта 1988 г.р.; цена 150 000 рублей.", []string{"Черновиков", "Листомир", "14 марта 1988"}, "цена 150 000 рублей."},
+		{"Адрес: микрорайон Янтарных Макетов, д. 17/2, корп. 4, кв. 21, срок 15 дней.", []string{"Янтарных", "17/2", "корп. 4", "кв. 21"}, "срок 15 дней."},
 	}
 	for _, tt := range tests {
 		got := PrepareUserText(tt.text, 0)
@@ -103,5 +105,16 @@ func TestPrivacyDatesAndAddressBoundaries(t *testing.T) {
 	}
 	if !HasMask("[дата рождения скрыта]") {
 		t.Fatal("date marker must prevent automatic document rewrites")
+	}
+}
+
+func TestPrivacyKeepsMoneyWithINNChecksum(t *testing.T) {
+	const input = "Лимит ответственности 1500000000 рублей; ИНН 1500000000; код 1500000000."
+	const want = "Лимит ответственности 1500000000 рублей; ИНН [ИНН скрыт]; код [ИНН скрыт]."
+	if got := PrepareUserText(input, 0); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if strings.Contains(MaskPII(input), "1500000000") {
+		t.Error("general-purpose identifier masking changed")
 	}
 }

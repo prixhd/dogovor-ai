@@ -125,7 +125,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	structured := []syntheticRecord{{"structuredName", "Безотчественный Макет"}, {"structuredAddress", "Вымышленная Набережная 51"}, {"structuredPassport", "ТР 3219999"}}
 	contextDoc := map[string]any{"templateSlug": "zaym", "templateVersion": 1, "data": dataset, "edits": map[string]any{"inserted": []map[string]any{{"id": "local-demo", "after": "return-1", "text": "Повтор сведений для контроля: Безотчественный Макет, Вымышленная Набережная 51."}}}}
 
-	inspect := func(name string, r resp, status int, probes []syntheticRecord) {
+	inspect := func(name string, r resp, status int, probes []syntheticRecord) payloadObservation {
 		t.Helper()
 		if r.Code != status {
 			t.Fatalf("%s: HTTP %d want %d: %s", name, r.Code, status, r.Body)
@@ -175,6 +175,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 		}
 		b, _ := json.Marshal(o)
 		t.Log("OBS " + string(b))
+		return o
 	}
 
 	// Check hand-off of both conversation turns and the rendered template.
@@ -235,6 +236,45 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	}
 	// Separate observation for one unstructured address in the middle of prose.
 	inspect("checks-inline-address", c.upload("synthetic-inline.txt", []byte("Договор поставки\nСтороны согласовали: адрес: Тестоград, Набережная 77, комиссия 7 процентов; далее действует письменное согласование. "+strings.Repeat("Срок передачи товара определяется сторонами. ", 5))), 201, []syntheticRecord{{"inlineCommission", "комиссия 7 процентов"}, {"inlineAddress", "Набережная 77"}, {"inlineBefore", "Стороны согласовали"}, {"inlineAfter", "далее действует письменное согласование"}})
+	// Send the same short excerpt through each route. It fits even the edit
+	// instruction limit. Only synthetic probe labels are logged.
+	const excerpt = "Договор займа. Заёмщик Листомир Черновиков, 14.03.1988 г. р., адрес: мкр. Янтарных Макетов, дом 17. " +
+		"Почта probe.dec16@example.test. СНИЛС 987-654-321 00. Дата рождения: 1986-09-23. " +
+		"Возврат 48\u202f620,75 руб. до 18.06.2031. Неустойка 0,17% за день. Уведомить письменно за 9 рабочих дней. " +
+		"Лимит ответственности 1500000000 рублей. ИНН 1500000000;"
+	probes := []syntheticRecord{
+		{"surname", "Черновиков"}, {"givenName", "Листомир"}, {"birthSuffix", "14.03.1988"},
+		{"district", "Янтарных Макетов"}, {"house", "дом 17"},
+		{"email", "probe.dec16@example.test"}, {"snils", "987-654-321"}, {"birthDate", "1986-09-23"},
+		{"maskedDetails", "Почта [почта скрыта]. СНИЛС [СНИЛС скрыт]. [дата рождения скрыта]."},
+		{"amountAndDeadline", "Возврат 48 620,75 руб. до 18.06.2031"},
+		{"rateAndNotice", "Неустойка 0,17% за день. Уведомить письменно за 9 рабочих дней"},
+		{"liabilityCap", "Лимит ответственности 1500000000 рублей"}, {"labelledINN", "ИНН 1500000000"},
+		{"maskedINN", "ИНН [ИНН скрыт];"},
+	}
+	checkExcerpt := func(name string, r resp, status int) {
+		t.Helper()
+		o := inspect("excerpt-"+name, r, status, probes)
+		for _, key := range []string{"surname", "givenName", "birthSuffix", "district", "house", "snils", "labelledINN"} {
+			if o.Found[key] != "" {
+				t.Errorf("%s: synthetic %s reached provider", name, key)
+			}
+		}
+		for _, key := range []string{"maskedDetails", "amountAndDeadline", "rateAndNotice", "liabilityCap", "maskedINN"} {
+			if o.Found[key] == "" {
+				t.Errorf("%s: expected useful %s was lost", name, key)
+			}
+		}
+	}
+	// Each account can make eight requests per minute.
+	reader := newClient(t, ts)
+	reader.register()
+	checkExcerpt("chat", chat(reader, excerpt, nil), 200)
+	checkExcerpt("draft", reader.do("POST", "/ai/draft", map[string]string{"description": excerpt}), 201)
+	checkExcerpt("edit", reader.do("POST", "/ai/edit", map[string]any{"templateSlug": "zaym", "templateVersion": 1, "data": dataset, "instruction": excerpt}), 200)
+	checkExcerpt("prefill", prefill(reader, "zaym", excerpt), 200)
+	checkExcerpt("extract", reader.do("POST", "/ai/extract", map[string]string{"templateSlug": "trudovoy-dogovor", "role": "employer", "text": excerpt}), 200)
+	checkExcerpt("checks", reader.upload("synthetic-excerpt.txt", []byte(excerpt)), 201)
 	if n := oauth.Load(); n != 1 {
 		t.Errorf("want one local OAuth request, got %d", n)
 	}
