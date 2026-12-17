@@ -58,6 +58,10 @@ jobs:
             specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
           - browser: webkit
             specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
+          # Device emulation also needs the mobile project, not just WebKit.
+          - browser: webkit
+            project: mobile-webkit
+            specs: e2e/admin-mobile.spec.ts e2e/context-lifecycle.spec.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -71,15 +75,15 @@ jobs:
           E2E_BROWSER: ${{ matrix.browser }}
       # The compose file names ../.env for the full-stack profile only; an
       # empty one keeps compose from refusing to start.
-      - run: touch .env && make e2e-build E2E_ARGS="--project=$E2E_BROWSER $E2E_SPECS"
+      - run: touch .env && make e2e-build E2E_ARGS="--project=$E2E_PROJECT $E2E_SPECS"
         env:
           E2E_CROSS_BROWSER: "1"
-          E2E_BROWSER: ${{ matrix.browser }}
+          E2E_PROJECT: ${{ matrix.project || matrix.browser }}
           E2E_SPECS: ${{ matrix.specs }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-traces-${{ matrix.browser }}
+          name: e2e-traces-${{ matrix.project || matrix.browser }}
           path: |
             apps/web/test-results
             apps/web/e2e-build-logs/*.log
