@@ -73,6 +73,13 @@ case "$path" in
     fi
     ;;
   /api/auth/logout) printf '\n204' ;;
+  /contacts)
+    if [[ $(cat revision) == "$NEXT" ]]; then
+      printf '<html></html>\n%s' "${CONTACT_STATUS:-200}"
+    else
+      printf '<html></html>\n200'
+    fi
+    ;;
   /catalog)
     if [[ "${FAIL_WEB:-0}" == 1 && $(cat revision) == "$NEXT" ]]; then
       printf 'unavailable\n503'
@@ -112,4 +119,28 @@ fi
 [[ $(cat revision) == "$PREVIOUS" ]]
 grep -q '^DELETE /api/documents/' requests
 grep -q '^POST /api/auth/logout$' requests
+
+check_contacts() {
+  local status=$1 expected=$2
+  if CONTACT_STATUS="$status" bash infra/deploy.sh "$NEXT" > result 2>&1; then
+    [[ "$expected" == pass && $(cat revision) == "$NEXT" ]]
+  else
+    [[ "$expected" == fail && $(cat revision) == "$PREVIOUS" ]]
+    grep -q "GET /contacts: expected HTTP 200, got $status" result
+    grep -q 'public checks passed' result
+  fi
+}
+
+check_contacts 404 pass
+check_contacts 503 fail
+for contact in 'CONTACT_EMAIL=team@example.test' 'CONTACT_PHONE="+7 (999) 000-00-00"' 'CONTACT_TELEGRAM=https://t.me/TeamFixture'; do
+  cp .env empty-contacts.env
+  printf '%s\n' "$contact" >> .env
+  check_contacts 200 pass
+  check_contacts 404 fail
+  check_contacts 503 fail
+  mv empty-contacts.env .env
+done
+printf '%s\n' 'CONTACT_EMAIL=invalid' 'CONTACT_PHONE=12' 'CONTACT_TELEGRAM=https://t.me/addlist' >> .env
+check_contacts 404 pass
 echo 'post-deploy checks: OK'

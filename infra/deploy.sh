@@ -16,7 +16,10 @@ notify() {
 
 # Keep the new checker available after resetting to a release that lacks it.
 post_deploy_checks() {
-  DEPLOY_CHECK_EMAIL=$(envval DEPLOY_CHECK_EMAIL) DEPLOY_CHECK_PASSWORD=$(envval DEPLOY_CHECK_PASSWORD)     python3 - "$(envval DOMAIN)" "$1" <<< "$post_deploy_source"
+  CONTACT_EMAIL=$(envval CONTACT_EMAIL) CONTACT_PHONE=$(envval CONTACT_PHONE) \
+    CONTACT_TELEGRAM=$(envval CONTACT_TELEGRAM) \
+    DEPLOY_CHECK_EMAIL=$(envval DEPLOY_CHECK_EMAIL) DEPLOY_CHECK_PASSWORD=$(envval DEPLOY_CHECK_PASSWORD) \
+    python3 - "$(envval DOMAIN)" "$1" <<< "$post_deploy_source"
 }
 
 # Which commit: the one CI checked (argument, or "deploy <sha>" from the
