@@ -1,9 +1,10 @@
 "use client";
 
+import { CitationNotice, NormChip } from "@/components/check/NormChip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Download, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download } from "lucide-react";
 import { AIPanel } from "@/components/constructor/AIPanel";
 import { useProposals } from "@/components/constructor/useProposals";
 import { DocSheet } from "@/components/constructor/DocSheet";
@@ -201,16 +202,9 @@ export function AIDocument({ id }: { id: string }) {
             <div className="flex flex-wrap items-center gap-1.5 text-caption" aria-label="Ссылки на нормы в документе">
               <span className="mr-1 text-text-2">Ссылки на нормы:</span>
               {citations.map((c) => (
-                <span
-                  key={c.ref}
-                  title={c.verified ? `${c.title}: есть в базе норм` : "Нормы нет в нашей базе: не подтверждено"}
-                  className={c.verified ? "inline-flex items-center gap-1 rounded-full bg-tag-green px-2.5 py-1 font-semibold text-tag-green-fg" : "inline-flex items-center gap-1 rounded-full bg-tag-coral px-2.5 py-1 font-semibold text-tag-coral-fg"}
-                >
-                  {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
-                  {c.ref}
-                  {!c.verified && ", не подтверждено"}
-                </span>
+                <NormChip key={c.ref} norm={c.ref} verified={c.verified} title={c.title} />
               ))}
+              <CitationNotice />
             </div>
           )}
           <div className="rounded-3xl bg-surface-2/60 p-3 sm:p-8">

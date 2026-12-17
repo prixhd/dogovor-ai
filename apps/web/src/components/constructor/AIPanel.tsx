@@ -1,7 +1,8 @@
 "use client";
 
+import { CitationNotice, NormChip } from "@/components/check/NormChip";
 import { useRef, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Check, ShieldAlert, ShieldCheck, Sparkles, X, RotateCcw } from "lucide-react";
+import { Check, Sparkles, X, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api";
 import type { Citation } from "@/lib/ai";
@@ -204,10 +205,9 @@ export function AIPanel({ context, roles, doc, edits, setEdits, proposals, setPr
             {!!citations.length && (
               <div className="flex flex-wrap gap-1.5">
                 {citations.map((c) => (
-                  <span key={c.ref} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", c.verified ? "bg-tag-green text-tag-green-fg" : "bg-tag-coral text-tag-coral-fg")}>
-                    {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}{c.ref}{!c.verified && ", не подтверждено"}
-                  </span>
+                  <NormChip key={c.ref} norm={c.ref} verified={c.verified} title={c.title} />
                 ))}
+                <CitationNotice />
               </div>
             )}
           </section>

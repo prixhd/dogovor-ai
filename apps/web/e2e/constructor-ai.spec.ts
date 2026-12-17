@@ -24,5 +24,6 @@ test("constructor AI: an article outside the norms base is marked unverified", a
   await ai.getByLabel("Что изменить?").fill("Проверь договор");
   await ai.getByRole("button", { name: "Предложить правки" }).click();
   await expect(ai.getByText("ст. 9999 ГК РФ, не подтверждено")).toBeVisible();
-  await expect(ai.getByText("ст. 57 ТК РФ", { exact: true })).toBeVisible();
+  await expect(ai.getByText("Наличие статьи в базе не подтверждает правильность вывода ИИ или применимость нормы к вашей ситуации.", { exact: true })).toBeVisible();
+  await expect(ai.getByText("ст. 57 ТК РФ, есть в базе", { exact: true })).toBeVisible();
 });

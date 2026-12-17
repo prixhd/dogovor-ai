@@ -22,6 +22,13 @@ describe("AiBlock", () => {
     expect(screen.getByRole("link", { name: "Спросить ИИ" })).toHaveAttribute("href", "/ai");
   });
 
+  it("describes reference matching without promising verified legal conclusions", () => {
+    render(<AiBlock />);
+    expect(screen.getByText("Сверяет ссылки с нашей базой норм")).toBeVisible();
+    expect(screen.getByText(/Наличие статьи в базе не подтверждает правильность вывода ИИ/)).toBeVisible();
+    expect(screen.queryByText("Ссылается только на нормы из базы")).toBeNull();
+  });
+
   it("shows an edit as a before/after pair the user accepts, not a silent change", () => {
     render(<AiBlock />);
     const figure = screen.getByRole("figure", { name: /Пример правки/ });
