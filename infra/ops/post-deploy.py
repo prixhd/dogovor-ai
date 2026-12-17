@@ -26,7 +26,7 @@ class Site:
         self.cookies = cookies
         self.csrf = ""
 
-    def request(self, path, status=200, *, method="GET", payload=None, html=False):
+    def request(self, path, status=200, *, method="GET", payload=None, html=False, allow_not_found=False):
         command = [
             "curl", "--disable", "--silent", "--noproxy", "*",
             "--connect-to", "::127.0.0.1:443", "--connect-timeout", "4", "--max-time", "10",
@@ -46,6 +46,8 @@ class Site:
         body, _, code = result.stdout.rpartition(b"\n")
         if result.returncode:
             raise CheckFailed(f"{method} {path}: curl exit {result.returncode}")
+        if allow_not_found and code == b"404":
+            return None
         if code != str(status).encode():
             raise CheckFailed(f"{method} {path}: expected HTTP {status}, got {code.decode(errors='replace')}")
         if html:
@@ -67,6 +69,20 @@ class Site:
         raise CheckFailed("Login did not return the secure CSRF cookie")
 
 
+def contacts_enabled():
+    # Match contactsFrom and telegramName in apps/web/src/lib/siteInfo.ts.
+    email = os.getenv("CONTACT_EMAIL", "").strip()
+    phone = os.getenv("CONTACT_PHONE", "").strip()
+    telegram = os.getenv("CONTACT_TELEGRAM", "").strip()
+    telegram = re.sub(r"^(?:(?:https?://)?(?:www\.)?(?:t|telegram)\.me/)?@?", "", telegram, flags=re.IGNORECASE).rstrip("/")
+    return bool(
+        re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
+        or re.search(r"[0-9]{5,}", re.sub(r"[^0-9+]", "", phone))
+        or (re.fullmatch(r"[a-zA-Z0-9_]{4,32}", telegram)
+            and telegram.lower() not in {"joinchat", "addstickers", "share", "proxy", "socks", "addlist", "addemoji"})
+    )
+
+
 def public_checks(site):
     if site.request("/api/readyz").get("status") != "ready":
         raise CheckFailed("API readiness response is invalid")
@@ -74,7 +90,7 @@ def public_checks(site):
     if type(support) is not bool:
         raise CheckFailed("Support configuration response is invalid")
 
-    pages = ["/", "/catalog", "/tariffs", "/contacts", "/legal/privacy", "/legal/terms"]
+    pages = ["/", "/catalog", "/tariffs", "/legal/privacy", "/legal/terms"]
     if support:
         pages += ["/lawyer", "/court"]
     catalog = site.request("/api/templates").get("templates", [])
@@ -87,6 +103,7 @@ def public_checks(site):
     pages.append("/c/" + slug)
     for path in pages:
         site.request(path, html=True)
+    site.request("/contacts", html=True, allow_not_found=not contacts_enabled())
     time.sleep(2)  # let the cached catalog regenerate with the live API
     site.request("/catalog", html=True)
     preview = site.request(f"/api/templates/{slug}/preview", method="POST", payload={"data": {}})
