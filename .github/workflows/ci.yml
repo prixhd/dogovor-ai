@@ -55,9 +55,9 @@ jobs:
         include:
           - browser: chromium
           - browser: firefox
-            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts
+            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
           - browser: webkit
-            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts
+            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
