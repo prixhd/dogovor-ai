@@ -70,8 +70,8 @@ func newGigaChatPrivacyMock(t *testing.T) (ai.LLMProvider, <-chan map[string]jso
 				}
 			case strings.Contains(system, "Ты заполняешь анкету"):
 				reply = `{"fields":{"amount":"283740","return_date":"2027-01-27"}}`
-			case strings.Contains(system, "Ты извлекаешь реквизиты"):
-				reply = `{"fields":{"name":"ООО «МАКЕТ ПРОВЕРКИ»"}}`
+			case strings.Contains(system, "Ты извлекаешь реквизиты") || strings.Contains(system, "Извлеки только"):
+				reply = `{"fields":{"signer_position":"генеральный директор","signer_basis":"Устава"}}`
 			case strings.Contains(system, "Задача: проверить договор"):
 				reply = `{"summary":"Получен текст договора.","findings":[]}`
 			}
@@ -170,14 +170,14 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 				}
 			}
 		}
-		for _, key := range []string{"fio", "address", "passport", "email", "phone", "foreignPhone", "foreignPassport", "bankAccount", "inn", "sessionAccountEmail", "structuredName", "structuredAddress", "structuredPassport", "savedTitle", "oldAssistantEmail", "inlineAddress", "bareName", "addressWithoutLabel", "birthDate"} {
+		for _, key := range []string{"organization", "fio", "address", "passport", "email", "phone", "foreignPhone", "foreignPassport", "bankAccount", "inn", "sessionAccountEmail", "structuredName", "structuredAddress", "structuredPassport", "savedTitle", "oldAssistantEmail", "inlineAddress", "bareName", "addressWithoutLabel", "birthDate"} {
 			if where := o.Found[key]; where != "" {
 				t.Errorf("%s: %s reached %s", name, key, where)
 			}
 		}
 		for _, key := range []string{"amount", "term", "commission", "tail", "inlineBefore", "inlineAfter", "inlineCommission"} {
 			for _, p := range probes {
-				if p.Key == key && o.Found[key] == "" {
+				if !strings.Contains(name, "extract") && p.Key == key && o.Found[key] == "" {
 					t.Errorf("%s: expected useful %s was lost", name, key)
 				}
 			}
@@ -211,7 +211,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	inspect("edit", c.do("POST", "/ai/edit", editBody), 200, append(append([]syntheticRecord{}, defaultChecks...), structured...))
 	inspect("prefill", prefill(c, "zaym", "Я выдал заём. "+info+terms), 200, defaultChecks)
 
-	ext := c.do("POST", "/ai/extract", map[string]string{"templateSlug": "trudovoy-dogovor", "role": "employer", "text": "ООО «МАКЕТ ПРОВЕРКИ». ИНН 1234500000; " + info + terms + " Генеральный директор Искусов Макет Тестович."})
+	ext := c.do("POST", "/ai/extract", map[string]string{"templateSlug": "trudovoy-dogovor", "role": "employer", "text": "ООО «МАКЕТ ПРОВЕРКИ». ИНН 1234500000; " + info + terms + " Генеральный директор Искусов Макет Тестович.\nДолжность: генеральный директор\nОснование: Устава"})
 	inspect("extract", ext, 200, append(append([]syntheticRecord{}, defaultChecks...), syntheticRecord{"organization", "ООО «МАКЕТ ПРОВЕРКИ»"}, syntheticRecord{"inn", "1234500000"}))
 	var extracted struct{ Fields map[string]string }
 	ext.JSON(t, &extracted)
@@ -270,6 +270,9 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 			}
 		}
 		for _, key := range []string{"maskedDetails", "amountAndDeadline", "rateAndNotice", "liabilityCap", "maskedINN"} {
+			if name == "extract" {
+				continue
+			}
 			if o.Found[key] == "" {
 				t.Errorf("%s: expected useful %s was lost", name, key)
 			}
@@ -282,7 +285,7 @@ func TestGigaChatPrivacyAcrossRoutes(t *testing.T) {
 	checkExcerpt("draft", reader.do("POST", "/ai/draft", map[string]string{"description": excerpt}), 201)
 	checkExcerpt("edit", reader.do("POST", "/ai/edit", map[string]any{"templateSlug": "zaym", "templateVersion": 1, "data": dataset, "instruction": excerpt}), 200)
 	checkExcerpt("prefill", prefill(reader, "zaym", excerpt), 200)
-	checkExcerpt("extract", reader.do("POST", "/ai/extract", map[string]string{"templateSlug": "trudovoy-dogovor", "role": "employer", "text": excerpt}), 200)
+	checkExcerpt("extract", reader.do("POST", "/ai/extract", map[string]string{"templateSlug": "trudovoy-dogovor", "role": "employer", "text": excerpt + "\nДолжность: генеральный директор\nОснование: Устава"}), 200)
 	checkExcerpt("checks", reader.upload("synthetic-excerpt.txt", []byte(excerpt)), 201)
 	if n := oauth.Load(); n != 1 {
 		t.Errorf("want one local OAuth request, got %d", n)

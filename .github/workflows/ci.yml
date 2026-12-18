@@ -55,13 +55,13 @@ jobs:
         include:
           - browser: chromium
           - browser: firefox
-            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
+            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts e2e/privacy-review.spec.ts
           - browser: webkit
-            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts
+            specs: e2e/demo.spec.ts e2e/document-history.spec.ts e2e/export-missing-fields.spec.ts e2e/admin.spec.ts e2e/templates.spec.ts e2e/lawyer-chat.spec.ts e2e/privacy-review.spec.ts
           # Device emulation also needs the mobile project, not just WebKit.
           - browser: webkit
             project: mobile-webkit
-            specs: e2e/admin-mobile.spec.ts e2e/context-lifecycle.spec.ts
+            specs: e2e/admin-mobile.spec.ts e2e/context-lifecycle.spec.ts e2e/privacy-review.spec.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

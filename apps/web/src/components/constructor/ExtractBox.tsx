@@ -66,7 +66,7 @@ export function ExtractBox({ template: t, setData }: { template: Template; setDa
           </div>
           <label htmlFor="extract-text" className="sr-only">Текст с реквизитами</label>
           <textarea id="extract-text" value={text} onChange={(e) => setText(e.target.value)} rows={5} maxLength={4000} placeholder={"ООО «Ромашка», ИНН 7707083893, ОГРН 1027700132195\nАдрес: г. Москва, ул. Вавилова, д. 19\nГенеральный директор Иванов Иван Иванович"} className="resize-none rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-ai focus:ring-4 focus:ring-ai/15" />
-          <p className="text-xs text-text-2">Паспортные данные и телефоны скрываются перед отправкой в ИИ.</p>
+          <p className="text-xs text-text-2">Распознанные реквизиты заполняются локально. Если потребуется ИИ, сначала покажем подготовленный фрагмент для проверки.</p>
           <Button size="sm" variant="ai" onClick={run} loading={busy} disabled={text.trim().length < 10}><Sparkles className="size-4" />Разобрать</Button>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           {res && Object.keys(res.fields).length > 0 && (

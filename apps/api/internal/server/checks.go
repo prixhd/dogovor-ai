@@ -43,7 +43,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusTooManyRequests, "check_rate", "Слишком много проверок за час. Попробуйте позже")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, checkMaxFile+1<<16)
+	r.Body = http.MaxBytesReader(w, r.Body, checkMaxFile+(2<<20))
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		var tooBig *http.MaxBytesError
@@ -90,12 +90,46 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	// The model and the history only see the masked title.
 	safeTitle := ai.PrepareUserText(title, 200)
 
+	var review privacyInput
+	review.PrivacyPreview = r.FormValue("privacyPreview") == "true"
+	if raw := r.FormValue("privacyReview"); raw != "" {
+		if len(raw) > 1<<20 || json.Unmarshal([]byte(raw), &review.PrivacyReview) != nil {
+			httpx.Error(w, http.StatusBadRequest, "privacy_review_invalid", "Некорректный подготовленный текст")
+			return
+		}
+	}
+	parts := []privacyPart{reviewPart("title", "Название договора", safeTitle, 200)}
+	for i, p := range paras {
+		parts = append(parts, reviewPart(fmt.Sprintf("b%d", i+1), fmt.Sprintf("Абзац %d", i+1), ai.PrepareUserText(p, 0), checkMaxChars))
+	}
+	approved, proceed := review.approve(w, parts, nil)
+	if !proceed {
+		return
+	}
+	safeTitle = approved["title"]
+	if safeTitle == "" {
+		safeTitle = "Договор"
+	}
+	lines.Reset()
+	total := 0
+	preparedParas := make([]string, 0, len(paras))
+	for i := range paras {
+		id := fmt.Sprintf("b%d", i+1)
+		p := approved[id]
+		total += utf8.RuneCountInString(p)
+		preparedParas = append(preparedParas, p)
+		fmt.Fprintf(&lines, "[%s] %s\n", id, p)
+	}
+	if total < checkMinChars || total > checkMaxChars {
+		httpx.Error(w, http.StatusBadRequest, "privacy_review_invalid", "Подготовленный договор должен содержать от 200 до 50 000 знаков")
+		return
+	}
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAICost(w, r, q, checkCost)
 	if !ok {
 		return
 	}
-	head := ai.PrepareUserText(strings.Join(paras[:min(len(paras), 5)], " "), 0)
+	head := ai.PrepareUserText(strings.Join(preparedParas[:min(len(preparedParas), 5)], " "), 0)
 	norms := s.AI.Knowledge.Search(safeTitle+" "+head, 6)
 	sys := baseRules + `
 

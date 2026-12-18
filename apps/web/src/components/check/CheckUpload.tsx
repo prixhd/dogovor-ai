@@ -106,7 +106,7 @@ export function CheckUpload() {
         <Button variant="ai" onClick={submit} loading={busy} disabled={!file}><FileSearch className="size-4" />{busy ? "Проверяю договор…" : "Проверить договор"}</Button>
         <span className="text-xs text-text-2" aria-live="polite">{busy ? "Проверяю договор, обычно это занимает до минуты" : "Стоит 5 вопросов из дневного лимита"}</span>
       </div>
-      <p className="text-xs text-text-2">Исходный файл не сохраняется. ИИ получает извлечённый текст после автоматического маскирования. Удалите лишние личные сведения из файла перед загрузкой.</p>
+      <p className="text-xs text-text-2">Исходный файл не сохраняется. Перед отправкой ИИ вы сможете проверить извлечённый и замаскированный текст, удалить лишние сведения или отменить отправку.</p>
     </div>
   );
 }
