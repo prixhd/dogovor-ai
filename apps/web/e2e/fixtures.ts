@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHmac } from "node:crypto";
-import { test as base, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
+import { test as base, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 
 import { expect } from "@playwright/test";
 export { expect };
@@ -45,33 +45,69 @@ export function readyPage(page: Page): Page {
 
 /** A page in a fresh browser context with the same hydration waits. */
 export async function newReadyPage(browser: Browser, options?: BrowserContextOptions): Promise<Page> {
-  const page = await (await browser.newContext(options)).newPage();
+  const context = await browser.newContext(options);
+  helperContexts?.push(context);
+  const page = await context.newPage();
   guarded?.push(watchCsp(page));
   await skipCookieNotice(page);
+  if (approvePrivacyAutomatically) await installPrivacyApproval(page);
   return readyPage(page);
 }
 
 // Violation lists of the running test's pages (set by the cspGuard fixture).
 let guarded: string[][] | null = null;
+// Contexts opened by newReadyPage belong to the running test, not the worker.
+let helperContexts: BrowserContext[] | null = null;
+let approvePrivacyAutomatically = true;
 
-export const test = base.extend<{ cspGuard: string[][]; page: Page }>({
+async function installPrivacyApproval(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Проверьте данные перед отправкой" });
+  await page.addLocatorHandler(dialog, async () => {
+    await dialog.getByRole("button", { name: /^(Отправить подготовленный текст|Заполнить локально)$/ }).click();
+  });
+}
+
+/** Test setup clients explicitly prepare and confirm instead of bypassing review. */
+export async function confirmedAIRequest(page: Page, path: string, data: Record<string, unknown>) {
+  const csrf = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value ?? "";
+  const headers = { "X-CSRF-Token": csrf };
+  const preview = await page.request.post(path, { data: { ...data, privacyPreview: true }, headers });
+  if (!preview.ok()) return preview;
+  const prepared = await preview.json() as { privacyPreview: boolean; parts: unknown[] };
+  expect(prepared.privacyPreview).toBe(true);
+  return page.request.post(path, { data: { ...data, privacyReview: { confirmed: true, parts: prepared.parts } }, headers });
+}
+
+export const test = base.extend<{ cspGuard: string[][]; page: Page; autoPrivacyReview: boolean }>({
+  autoPrivacyReview: [true, { option: true }],
   // Every test fails on a Content Security Policy violation in any of its
   // pages. The guard owns the lists; `page` depends on it, so the guard is
   // set up first and checks after the pages are closed.
   cspGuard: [
-    async ({}, provide) => {
+    async ({ autoPrivacyReview }, provide) => {
+      approvePrivacyAutomatically = autoPrivacyReview;
       const lists: string[][] = [];
+      const contexts: BrowserContext[] = [];
       guarded = lists;
-      await provide(lists);
-      guarded = null;
+      helperContexts = contexts;
+      try {
+        await provide(lists);
+      } finally {
+        guarded = null;
+        helperContexts = null;
+        // Close only our helpers, including when a test/setup/CSP check fails.
+        // Closing the pages first also lets the CSP guard collect final events.
+        await Promise.all(contexts.map((context) => context.close()));
+      }
       expect(lists.flat(), "CSP violations").toEqual([]);
     },
     { auto: true },
   ],
   // Named `provide`, not `use`: the React hooks lint rule treats `use(...)` as a hook.
-  page: async ({ page, cspGuard }, provide) => {
+  page: async ({ page, cspGuard, autoPrivacyReview }, provide) => {
     cspGuard.push(watchCsp(page));
     await skipCookieNotice(page);
+    if (autoPrivacyReview) await installPrivacyApproval(page);
     await provide(readyPage(page));
   },
 });

@@ -95,6 +95,8 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
   });
   expect(created.status()).toBe(201);
 
+  const requestId = ((await created.json()) as { request: { id: string } }).request.id;
+
   const admin = await newReadyPage(browser);
   const adminEmail = `e2e-lawyer-a-${stamp}@example.test`;
   await signUpApi(admin, adminEmail, "e2e-lawyer-password");
@@ -104,7 +106,7 @@ test("lawyer chat: an admin answers and closes a request", async ({ browser, pag
 
   await admin.goto("/admin/lawyer");
   await admin.getByRole("button", { name: "Новые" }).click();
-  await admin.getByRole("link", { name: /Трудовой договор/ }).first().click();
+  await admin.locator(`a[href="/admin/lawyer/${requestId}"]`).click();
   await expect(admin.getByRole("article", { name: "Предпросмотр документа" })).toContainText("ООО «Пример»");
   await expect(admin.getByText("Отправлено с незаполненными полями")).toBeVisible();
   await expect(admin.getByTestId("admin-thread")).toContainText("Можно ли без испытательного срока?");
@@ -159,9 +161,10 @@ test("help requests: an admin filters site requests and answers a guest", async 
   test.skip(!(await lawyerSet(page)), "no help requests on this server");
   const stamp = Date.now();
   const guestEmail = `e2e-guest-${stamp}@example.test`;
+  const message = `Не приходит письмо для входа — проверка ${stamp}`;
   await page.goto("/");
   const created = await page.request.post("/api/support/requests", {
-    data: { topic: "support", category: "login", message: "Не приходит письмо для входа", email: guestEmail },
+    data: { topic: "support", category: "login", message, email: guestEmail },
     headers: { Origin: new URL(page.url()).origin },
   });
   expect(created.status()).toBe(201);
@@ -175,10 +178,27 @@ test("help requests: an admin filters site requests and answers a guest", async 
 
   await admin.goto("/admin/lawyer");
   await admin.getByRole("group", { name: "Тема" }).getByRole("button", { name: "Сайт" }).click();
-  const item = admin.getByRole("link", { name: /Поддержка: Не могу войти/ }).first();
+  // Guest creation deliberately returns no identifier. Only staff may look
+  // up the request, and the shared database can contain other test runs.
+  const listed = await admin.request.get("/api/admin/lawyer-requests?status=new&topic=support");
+  expect(listed.ok()).toBe(true);
+  const { requests } = await listed.json() as { requests: { id: string }[] };
+  let requestId: string | undefined;
+  for (const candidate of requests) {
+    const response = await admin.request.get(`/api/admin/lawyer-requests/${candidate.id}`);
+    expect(response.ok()).toBe(true);
+    const detail = await response.json() as { request: { guestEmail?: string } };
+    if (detail.request.guestEmail === guestEmail) {
+      requestId = candidate.id;
+      break;
+    }
+  }
+  expect(requestId, "the guest request is available to staff").toBeDefined();
+  const item = admin.locator(`a[href="/admin/lawyer/${requestId}"]`);
   await expect(item).toContainText("Не могу войти");
   await item.click();
   await expect(admin.getByText(`Почта для ответа: ${guestEmail}`)).toBeVisible();
+  await expect(admin.getByTestId("admin-thread")).toContainText(message);
   await expect(admin.getByText("Документ не прикреплён")).toBeVisible();
   await admin.getByLabel("Ответ", { exact: true }).fill("Проверьте папку «Спам»");
   await admin.getByRole("button", { name: "Ответить" }).click();

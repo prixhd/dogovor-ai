@@ -1,9 +1,10 @@
 "use client";
 
+import { CitationNotice, NormChip } from "@/components/check/NormChip";
 import { dutyWarning } from "@/lib/duty";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Calculator, Clock, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { Calculator, Clock, FileText, Sparkles } from "lucide-react";
 import type { ChatMessage, Citation, DutyCard, Suggestion } from "@/lib/ai";
 import { groupDigits } from "@/lib/duty";
 import { handoffText, saveHandoff } from "@/lib/aiHandoff";
@@ -150,19 +151,9 @@ function AssistantMessage({ m, items, i, onGrow }: { m: ThreadItem; items: Threa
         {!typing && !!m.citations?.length && (
           <div className={cn("flex flex-wrap gap-1.5", live && "animate-fade")}>
             {m.citations.map((c) => (
-              <span
-                key={c.ref}
-                title={c.verified ? `${c.title}: есть в базе норм` : "Нормы нет в нашей базе: не подтверждено"}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold",
-                  c.verified ? "bg-tag-green text-tag-green-fg" : "bg-tag-coral text-tag-coral-fg",
-                )}
-              >
-                {c.verified ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
-                {c.ref}
-                {!c.verified && ", не подтверждено"}
-              </span>
+              <NormChip key={c.ref} norm={c.ref} verified={c.verified} title={c.title} />
             ))}
+            <CitationNotice />
           </div>
         )}
         {m.duty && !typing && (

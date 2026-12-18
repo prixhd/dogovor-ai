@@ -16,6 +16,7 @@ import (
 // result is saved as a template-less document and recorded in history.
 func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		privacyInput
 		Description string `json:"description"`
 	}
 	if err := httpx.Decode(w, r, &req); err != nil {
@@ -25,6 +26,19 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	desc := ai.PrepareUserText(req.Description, 1000)
 	if desc == "" {
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите, какой документ нужен")
+		return
+	}
+	if ai.ObviouslyOffTopic(desc) || ai.OverrideAttempt(desc) {
+		offTopic(w)
+		return
+	}
+	approved, proceed := req.approve(w, []privacyPart{reviewPart("description", "Описание документа", desc, 1000)}, nil)
+	if !proceed {
+		return
+	}
+	desc = approved["description"]
+	if desc == "" {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите документ")
 		return
 	}
 	if ai.ObviouslyOffTopic(desc) || ai.OverrideAttempt(desc) {

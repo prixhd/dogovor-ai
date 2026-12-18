@@ -55,6 +55,16 @@ func TestCitations(t *testing.T) {
 	}
 }
 
+// A known reference is a lookup result, even when surrounded by an explicitly
+// erroneous control conclusion. Legal applicability is not assessed here.
+func TestCitationsDoesNotValidateConclusion(t *testing.T) {
+	k := kb(t)
+	cits := k.Citations("ст. 57 ТК РФ. Контрольный ошибочный вывод ИИ. ст. 9999 ГК РФ.")
+	if len(cits) != 2 || !cits[0].Verified || cits[1].Verified {
+		t.Fatalf("reference matching changed: %+v", cits)
+	}
+}
+
 func TestMaskPII(t *testing.T) {
 	in := "Паспорт 4510 123456, тел. +7 (999) 123-45-67, СНИЛС 112-233-445 95, почта ivan@mail.ru, ИНН 7707083893"
 	out := MaskPII(in)

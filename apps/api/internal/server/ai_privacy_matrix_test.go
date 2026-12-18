@@ -92,6 +92,10 @@ func TestGigaChatPrivacyTemplateMatrix(t *testing.T) {
 				select {
 				case raw = <-captured:
 				default:
+					if strings.HasPrefix(route, "extract/") {
+						t.Logf("OBS route=%s localOnly=true status=%d", route, response.Code)
+						return
+					}
 					t.Fatalf("%s: local provider received no request", route)
 				}
 				requests++
@@ -110,6 +114,9 @@ func TestGigaChatPrivacyTemplateMatrix(t *testing.T) {
 						t.Errorf("%s: synthetic %s reached the provider", route, probe.Key)
 					}
 				}
+				if strings.HasPrefix(route, "extract/") && strings.Contains(out, terms) {
+					t.Errorf("%s: unrelated financial conditions reached extraction", route)
+				}
 				if structuredContext {
 					for _, probe := range private {
 						if strings.Contains(out, probe.Text) {
@@ -120,7 +127,7 @@ func TestGigaChatPrivacyTemplateMatrix(t *testing.T) {
 						t.Errorf("%s: inserted clause missing from document context", route)
 					}
 				}
-				if !strings.Contains(out, terms) {
+				if !strings.HasPrefix(route, "extract/") && !strings.Contains(out, terms) {
 					t.Errorf("%s: amount, date or notice clause missing", route)
 				}
 				visibleFieldValues := 0
@@ -158,7 +165,7 @@ func TestGigaChatPrivacyTemplateMatrix(t *testing.T) {
 				for _, field := range template.Fields() {
 					if field.Role == role.ID && field.Bind != "" && !field.Sensitive {
 						inspect("extract/"+role.ID, c.do("POST", "/ai/extract", map[string]string{
-							"templateSlug": template.Slug, "role": role.ID, "text": freeText,
+							"templateSlug": template.Slug, "role": role.ID, "text": freeText + "\nДолжность: генеральный директор\nОснование: Устава",
 						}), 200, false)
 						break
 					}

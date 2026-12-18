@@ -62,7 +62,7 @@ export function AIPrefillBanner({ template: t, data, setData }: { template: Temp
       <Button size="sm" onClick={fill} disabled={busy} className="self-start bg-ai text-surface hover:bg-ai-strong">
         {busy ? "Заполняю…" : "Заполнить из описания"}
       </Button>
-      <p className="text-xs text-text-2">ИИ заполнит только то, что есть в рассказе; паспортные данные и адреса — вручную.</p>
+      <p className="text-xs text-text-2">ИИ заполнит условия договора из рассказа. Имена и реквизиты — вручную или из карточки.</p>
     </section>
   );
 }

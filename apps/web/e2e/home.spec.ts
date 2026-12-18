@@ -55,11 +55,16 @@ test("home: a question from the first screen is answered in the AI section", { t
   // A fresh account has its own daily quota (guest quota is shared per IP in e2e runs).
   await signUpApi(page, `e2e-home-${Date.now()}@example.test`, "e2e-home-password");
 
-  let chatRequests = 0;
+  let previewRequests = 0;
+  let generationRequests = 0;
   const urls: string[] = [];
   page.on("request", (r) => {
     urls.push(decodeURIComponent(r.url()));
-    if (r.url().includes("/api/ai/chat")) chatRequests++;
+    if (new URL(r.url()).pathname === "/api/ai/chat" && r.method() === "POST") {
+      const body = r.postDataJSON();
+      if (body.privacyPreview === true) previewRequests++;
+      else if (!body.privacyPreview && body.privacyReview?.confirmed === true) generationRequests++;
+    }
   });
   await page.goto("/");
   await page.getByLabel("Расскажите, что случилось").fill(taskExamples[0]);
@@ -73,7 +78,8 @@ test("home: a question from the first screen is answered in the AI section", { t
   // The question is dropped from the URL, so a reload does not ask again; a
   // signed-in user gets the saved dialog id instead (?c=), which reopens it.
   await expect(page).toHaveURL(/\/ai(\?c=[0-9a-f-]{36})?$/);
-  expect(chatRequests).toBe(1);
+  expect(previewRequests).toBe(1);
+  expect(generationRequests).toBe(1);
   // The story never travels in an address (it may hold names and sums).
   expect(urls.filter((u) => u.includes("квартиру"))).toEqual([]);
   // Going away and back does not resend it either (the Next router state is updated too).
@@ -82,7 +88,8 @@ test("home: a question from the first screen is answered in the AI section", { t
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("ИИ-помощник");
   await page.waitForTimeout(1000);
-  expect(chatRequests).toBe(1);
+  expect(previewRequests).toBe(1);
+  expect(generationRequests).toBe(1);
 
   // A repeated ?q= does not break the page.
   await page.goto("/ai?q=%D0%BE%D1%82%D0%BF%D1%83%D1%81%D0%BA&q=second");

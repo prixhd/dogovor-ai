@@ -1,4 +1,4 @@
-import { ApiError, csrfToken } from "./api";
+import { ApiError, apiFetch, csrfToken } from "./api";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type Citation = { ref: string; title: string; verified: boolean };
@@ -19,7 +19,7 @@ type StreamHandlers = { onDelta: (text: string) => void; onReplace: (text: strin
 
 /** Streams an AI chat answer over SSE (fetch + ReadableStream, POST body). */
 export async function streamChat(body: unknown, h: StreamHandlers, signal?: AbortSignal): Promise<void> {
-  const res = await fetch("/api/ai/chat", {
+  const res = await apiFetch("/ai/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
     body: JSON.stringify(body),

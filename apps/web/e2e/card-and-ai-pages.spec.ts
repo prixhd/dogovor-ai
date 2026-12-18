@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { confirmEmail, expect, signUpApi, test } from "./fixtures";
+import { confirmedAIRequest, confirmEmail, expect, signUpApi, test } from "./fixtures";
 
 test("saved cards can be used from a later page and deleted from the cabinet", async ({ page }) => {
   await signUpApi(page, `cards-${randomUUID()}@example.test`, "e2e-cards-password");
@@ -32,13 +32,9 @@ test("saved AI dialogs can be opened from a later page", async ({ page }) => {
   const email = `dialogs-${randomUUID()}@example.test`;
   await signUpApi(page, email, "e2e-dialogs-password");
   await confirmEmail(page, email);
-  const token = (await page.context().cookies()).find((c) => c.name === "csrf_token")?.value;
   const oldest = "Как оформить отпуск по трудовому договору?";
   for (const question of [oldest, "Как рассчитать отпуск?"]) {
-    const response = await page.request.post("/api/ai/chat", {
-      data: { messages: [{ role: "user", content: question }] },
-      headers: { "X-CSRF-Token": token ?? "" },
-    });
+    const response = await confirmedAIRequest(page, "/api/ai/chat", { messages: [{ role: "user", content: question }] });
     expect(response.status()).toBe(200);
     expect(await response.text()).toContain("conversationId");
   }

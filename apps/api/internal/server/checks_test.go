@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -16,8 +17,25 @@ import (
 // upload posts a file as multipart form data to /checks.
 func (c *client) upload(name string, data []byte) resp {
 	c.t.Helper()
+	preview := c.uploadReview(name, data, "privacyPreview", "true")
+	var prepared struct {
+		PrivacyPreview bool            `json:"privacyPreview"`
+		Parts          json.RawMessage `json:"parts"`
+	}
+	if preview.Code != 200 || json.Unmarshal([]byte(preview.Body), &prepared) != nil || !prepared.PrivacyPreview {
+		return preview
+	}
+	review, _ := json.Marshal(map[string]any{"confirmed": true, "parts": prepared.Parts})
+	return c.uploadReview(name, data, "privacyReview", string(review))
+}
+
+func (c *client) uploadReview(name string, data []byte, field, value string) resp {
+	c.t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
+	if field != "" {
+		_ = mw.WriteField(field, value)
+	}
 	fw, _ := mw.CreateFormFile("file", name)
 	_, _ = fw.Write(data)
 	_ = mw.Close()

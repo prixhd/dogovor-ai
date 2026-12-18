@@ -110,8 +110,8 @@ func TestAIDoesNotReceivePassportData(t *testing.T) {
 	if strings.Count(all, "</document>") != 1 {
 		t.Fatal("user text must not be able to close the document delimiter")
 	}
-	if !strings.Contains(all, "ООО «Ромашка»") {
-		t.Fatal("non-sensitive document text should be provided")
+	if strings.Contains(all, "ООО «Ромашка»") {
+		t.Fatal("organization name must be replaced before sending")
 	}
 }
 
