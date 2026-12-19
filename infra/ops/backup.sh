@@ -5,6 +5,7 @@
 set -euo pipefail
 fail() { echo "backup failed: $1" >&2; /ops/notify.sh "🔴 Бэкап базы договор.ai не сделан: $1"; exit 1; }
 [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || fail "не задан BACKUP_AGE_RECIPIENT (публичный ключ age)"
+[[ ${BACKUP_KEEP_DAYS:-14} =~ ^[1-9][0-9]{0,3}$ ]] || fail "неверный BACKUP_KEEP_DAYS"
 dir=/backups
 name="dogovor-$(date +%Y%m%d-%H%M%S).dump.age"
 tmp="$dir/.partial-$name"
@@ -19,10 +20,7 @@ if [ -d /uploads ]; then
   tar -C /uploads -cf - . | age -r "$BACKUP_AGE_RECIPIENT" -o "$dir/.partial-$up" || { rm -f "$dir/.partial-$up"; fail "архив картинок статей"; }
   mv "$dir/.partial-$up" "$dir/$up"
 fi
+# shellcheck source=rotate.sh
+source /ops/rotate.sh
 date +%s > "$dir/.last-ok"
-find "$dir" \( -name 'dogovor-*.dump.age' -o -name 'uploads-*.tar.age' \) -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
-if [ -n "${BACKUP_S3_REMOTE:-}" ]; then
-  for f in "$name" ${up:+"$up"}; do rclone copy "$dir/$f" "$BACKUP_S3_REMOTE" || fail "копия в хранилище S3 не отправлена (локальная копия есть)"; done
-  rclone delete --min-age "${BACKUP_KEEP_DAYS:-14}d" "$BACKUP_S3_REMOTE" --include 'dogovor-*.dump.age' --include 'uploads-*.tar.age' || true
-fi
 echo "backup ok: $name ($size bytes)"

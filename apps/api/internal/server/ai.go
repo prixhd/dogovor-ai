@@ -670,7 +670,9 @@ func (s *Server) aiChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if keep {
 		if id, err := s.saveChatTurn(r, sess.User.ID, convID, question, answer, cites, dutyCard); err == nil {
-			done["conversationId"] = id
+			if id != uuid.Nil {
+				done["conversationId"] = id
+			}
 		} else {
 			s.Log.Error("save chat history", "err", err)
 		}

@@ -117,5 +117,5 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.Log.Error("save draft history", "err", err)
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc, "citations": cites, "conversationId": convID, "remaining": s.remaining(r.Context(), q), "limit": q.limit})
+	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc, "citations": cites, "conversationId": savedConversationID(convID), "remaining": s.remaining(r.Context(), q), "limit": q.limit})
 }

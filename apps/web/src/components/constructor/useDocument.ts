@@ -137,6 +137,10 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
       updatedAt: updatedAt.current, templateVersion: t.version,
       pending: blocked.current || snapshot(data, edits, title) !== lastSaved.current,
     };
+    if (id && !draft.pending) {
+      setLocalSaved(null);
+      return;
+    }
     const saved = saveDraft(docId ? documentDraftKey(t.slug, docId) : t.slug, draft);
     if (!docId && id) {
       // Saving the first time opens the dedicated document URL next.
@@ -165,6 +169,15 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
           ? await api<{ document: SavedDoc }>(`/documents/${id}`, { method: "PATCH", json: { ...body, updatedAt: updatedAt.current, draft } })
           : await api<{ document: SavedDoc }>("/documents", { method: "POST", json: { templateSlug: t.slug, templateVersion: t.version, ...body, ...(copy ? { copy: true } : fromAI ? { fromAI: true } : {}), ...(draft === undefined ? { draft: true } : {}) } });
         if (generation.current !== currentGeneration || signedOut.current) throw new DOMException("Форма закрыта", "AbortError");
+        // A slow response must not erase a newer edit, including another tab's.
+        const keys = [documentDraftKey(t.slug, docId ?? r.document.id), t.slug];
+        for (const key of keys) {
+          const local = loadDraft(key);
+          if (!local || local.docId !== (id ?? undefined) || local.templateVersion !== t.version) continue;
+          if (snapshot(local.data as Data, local.edits as Edits, local.title ?? t.title) === snapshot(body.data, body.edits, body.title)) {
+            try { localStorage.removeItem(draftKey(key)); } catch { /* blocked */ }
+          }
+        }
         savedIdRef.current = r.document.id;
         updatedAt.current = r.document.updatedAt;
         blocked.current = false;
@@ -175,7 +188,7 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
       chain.current = p.catch(() => {});
       return p;
     },
-    [fromAI, t.slug, t.version, draftVersionMismatch],
+    [fromAI, t.slug, t.version, t.title, docId, draftVersionMismatch],
   );
 
   const reportSaveError = useCallback((error: unknown) => {

@@ -9,6 +9,7 @@ import { useCaptcha } from "@/components/ui/Captcha";
 import { CopyBlock } from "@/components/ui/CopyBlock";
 import { useAuth } from "@/lib/auth";
 import type { Contact } from "@/lib/siteInfo";
+import { GuestErase } from "./GuestErase";
 import { categories, clipMessage, createSupportRequest, guestEmailOk, messageError, sentAddress, widgetStep, type Topic } from "@/lib/support";
 import type { OpenOptions } from "./SupportProvider";
 
@@ -22,6 +23,7 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
   const [topic, setTopic] = useState<Topic | "contacts" | null>(start.topic ?? null);
   const [category, setCategory] = useState<string | null>(start.category ?? null);
   const [message, setMessage] = useState("");
+  const [erase, setErase] = useState(false);
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -97,6 +99,8 @@ export function SupportWidget({ start, contacts, onClose }: { start: OpenOptions
             <Button variant="secondary" onClick={() => setTopic("lawyer")}>Вопрос юристу</Button>
             <Button variant="secondary" onClick={() => setTopic("support")}>Проблема с сайтом</Button>
             <Button variant="secondary" onClick={() => setTopic("contacts")}>Контакты</Button>
+            <button type="button" className="text-sm text-text-2" aria-expanded={erase} onClick={() => setErase(!erase)}>Удалить гостевые обращения</button>
+            {erase && <GuestErase />}
           </div>
         </>
       )}

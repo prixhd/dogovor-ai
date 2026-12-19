@@ -212,7 +212,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.Log.Error("save check history", "err", err)
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc, "findings": findings, "summary": summary, "conversationId": convID, "remaining": s.remaining(r.Context(), q), "limit": q.limit})
+	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc, "findings": findings, "summary": summary, "conversationId": savedConversationID(convID), "remaining": s.remaining(r.Context(), q), "limit": q.limit})
 }
 
 // flagInstructionsToAI adds a finding for every paragraph that gives orders to

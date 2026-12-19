@@ -126,6 +126,8 @@ test: test-api test-web test-infra
 test-infra:
 	infra/tests/envval_test.sh
 	bash infra/tests/post_deploy_test.sh
+	bash infra/ops/tests/rotation.sh
+	bash infra/ops/tests/replay.sh
 
 ## test-db: create the separate test database (idempotent)
 test-db: db

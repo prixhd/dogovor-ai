@@ -7,7 +7,7 @@ import { PageHead } from "@/components/account/AccountShell";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Skeleton, Tag } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Field";
-import { Modal } from "@/components/ui/Modal";
+import { DeleteDocuments } from "@/components/account/DeleteDocuments";
 import { Table, Td, Th } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
@@ -16,7 +16,7 @@ import { categories } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { Glider } from "@/components/ui/Glider";
 
-type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string; draft?: boolean };
+type Doc = { id: string; title: string; templateSlug: string; templateTitle: string; category: string; createdAt: string; updatedAt: string; draft?: boolean; permanent?: boolean };
 
 /** Autosaved questionnaire not yet saved with «Сохранить» (owner, 09.12). */
 const DraftMark = ({ d }: { d: Doc }) => (d.draft ? <Tag className="ml-2 align-middle">Черновик</Tag> : null);
@@ -99,9 +99,28 @@ export default function DocumentsPage() {
       toast(e instanceof Error ? e.message : "Ошибка", "error");
     }
   };
-  const remove = async (ids: string[]) => {
+  const keep = async (id: string) => {
+    try {
+      await api(`/documents/${id}/keep`, { method: "POST" });
+      toast("Результат сохранён до удаления документа", "success");
+      void load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Ошибка", "error");
+    }
+  };
+  const retention = (d: Doc) => {
+    const check = d.category === "check";
+    if (!d.draft && !check) return null;
+    if (check && d.permanent) return <p className="text-xs text-text-2">Хранится до удаления</p>;
+    const date = new Date(Date.parse(d.updatedAt) + (check ? 90 : 30) * 86400000);
+    return <div className="mt-1 text-xs text-text-2">
+      <p>Плановая очистка с {date.toLocaleDateString("ru-RU")} при отсутствии изменений и открытого обращения.</p>
+      {check && <button className="font-medium text-accent-text hover:underline" onClick={() => keep(d.id)}>Сохранить без срока</button>}
+    </div>;
+  };
+  const remove = async (ids: string[], linked: boolean) => {
     setConfirm(null);
-    const results = await Promise.allSettled(ids.map((id) => api(`/documents/${id}`, { method: "DELETE" })));
+    const results = await Promise.allSettled(ids.map((id) => api(`/documents/${id}?requests=${linked ? "delete" : "keep"}`, { method: "DELETE" })));
     const failed = results.filter((r) => r.status === "rejected").length;
     toast(failed ? `Не удалось удалить: ${failed}` : ids.length > 1 ? `Удалено документов: ${ids.length}` : "Документ удалён", failed ? "error" : "success");
     setSelected(new Set());
@@ -186,7 +205,7 @@ export default function DocumentsPage() {
                     {list.map((d) => (
                       <tr key={d.id} className={cn("transition-colors hover:bg-surface-2/40", selected.has(d.id) && "bg-surface-2/40")}>
                         <Td><Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} /></Td>
-                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent-text">{d.title}</Link><DraftMark d={d} /></Td>
+                        <Td><Link href={docHref(d)} className="font-medium hover:text-accent-text">{d.title}</Link><DraftMark d={d} />{retention(d)}</Td>
                         <Td className="hidden md:table-cell">{categories[d.category] ? <Tag tone={categories[d.category].tone}>{d.templateTitle}</Tag> : d.templateTitle}</Td>
                         <Td className="whitespace-nowrap text-text-2">{fmt.format(new Date(d.updatedAt))}</Td>
                         <Td className="relative">
@@ -212,6 +231,7 @@ export default function DocumentsPage() {
                         <Checkbox aria-label={`Выбрать «${d.title}»`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
                       </div>
                       <p className="text-sm text-text-2">{d.templateTitle}, {fmt.format(new Date(d.updatedAt))}</p>
+                      {retention(d)}
                       <div className="mt-auto flex gap-2">
                         <Button size="sm" variant="secondary" onClick={() => duplicate(d.id)}><Copy className="size-4" />Копия</Button>
                         <Button size="sm" variant="ghost" onClick={() => setConfirm([d.id])} className="text-danger"><Trash2 className="size-4" />Удалить</Button>
@@ -230,14 +250,7 @@ export default function DocumentsPage() {
           </>
         ) : null}
       </div>
-      <Modal
-        open={!!confirm}
-        onClose={() => setConfirm(null)}
-        title={confirm && confirm.length > 1 ? `Удалить документы (${confirm.length})?` : "Удалить документ?"}
-        footer={<><Button variant="ghost" onClick={() => setConfirm(null)}>Отмена</Button><Button variant="danger" onClick={() => confirm && remove(confirm)}>Удалить</Button></>}
-      >
-        <p className="text-text-2">Удаление нельзя отменить. Файлы, которые вы уже скачали, останутся у вас.</p>
-      </Modal>
+      {confirm && <DeleteDocuments ids={confirm} onClose={() => setConfirm(null)} onDelete={remove} />}
     </>
   );
 }

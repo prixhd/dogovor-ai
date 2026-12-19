@@ -120,25 +120,29 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error 
 // counters are removed here. The audit log keeps entries without the actor.
 func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT true FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&exists); err != nil {
-			return notFound(err)
-		}
-		// Logged in the same transaction; the entry keeps no address and its
-		// actor becomes empty with the account.
-		if _, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, 'user.delete', $3, '{}')`,
-			newID(), userID, userID.String()); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM usage_counters WHERE subject = $1`, "user:"+userID.String()); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
-		if err == nil && tag.RowsAffected() == 0 {
-			return ErrNotFound
-		}
-		return err
+		return deleteAccountTx(ctx, tx, userID)
 	})
+}
+
+func deleteAccountTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT true FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&exists); err != nil {
+		return notFound(err)
+	}
+	// Logged in the same transaction; the entry keeps no address and its
+	// actor becomes empty with the account.
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, 'user.delete', $3, '{}')`,
+		newID(), userID, userID.String()); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM usage_counters WHERE subject = $1`, "user:"+userID.String()); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // CleanupResult counts what Cleanup removed.

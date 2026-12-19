@@ -25,3 +25,20 @@ test("document history pages and searches the whole account", async ({ page }) =
   await expect(all.getByRole("link", { name: "Первая анкета Вектор" })).toBeVisible();
   await expect(pages).toHaveCount(0);
 });
+
+test("privacy settings persist across reloads and export only the signed-in profile", async ({ page }) => {
+  const email = `privacy-${randomUUID()}@example.test`;
+  await signUpApi(page, email, "e2e-privacy-password");
+  await page.goto("/account/settings");
+  const history = page.getByRole("combobox", { name: /Хранить историю ИИ/ });
+  await expect(history).toHaveValue("90");
+  await history.selectOption("0");
+  await page.getByRole("button", { name: "Сохранить срок" }).click();
+  await expect(page.getByText("Настройка сохранена.")).toBeVisible();
+  await page.reload();
+  await expect(history).toHaveValue("0");
+  await expect(page.getByText(/Этот сеанс ·/)).toBeVisible();
+  const response = await page.request.get("/api/privacy/export");
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).account.email).toBe(email);
+});

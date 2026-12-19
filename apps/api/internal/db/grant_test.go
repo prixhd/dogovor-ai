@@ -56,6 +56,8 @@ func TestGrantAppRole(t *testing.T) {
 		`UPDATE admin_audit SET action = 'forged' WHERE id = '` + id.String() + `'`,
 		`DELETE FROM admin_audit WHERE id = '` + id.String() + `'`,
 		`TRUNCATE admin_audit`,
+		`DELETE FROM deletion_ledger WHERE false`,
+		`INSERT INTO deletion_ledger(kind,target_id) VALUES ('users',gen_random_uuid())`,
 		`CREATE TABLE app_made (id int)`,
 		`DROP TABLE sessions`,
 		`ALTER TABLE users ADD COLUMN x int`,

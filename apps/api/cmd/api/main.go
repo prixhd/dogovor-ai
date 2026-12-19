@@ -73,6 +73,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go srv.RunCleanup(ctx)
+	go srv.RunInactivity(ctx)
 	go srv.RunTemplateRefresh(ctx)
 	go srv.RunRequisitesCheck(ctx)
 	mailDone := make(chan struct{})

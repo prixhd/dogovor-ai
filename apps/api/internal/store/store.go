@@ -244,14 +244,15 @@ type Document struct {
 	UpdatedAt      time.Time       `json:"updatedAt"`
 	// Draft marks a questionnaire autosaved while it is filled; «Сохранить»
 	// or a download clears it.
-	Draft bool `json:"draft"`
+	Draft     bool `json:"draft"`
+	Permanent bool `json:"permanent"`
 }
 
 // Document content and card requisites are stored encrypted (see crypt.go):
 // the *_enc columns hold AES-GCM ciphertexts bound to the owner, column and
 // row. Rows written before encryption (data_enc IS NULL) are read from the
 // old plain columns until EncryptLegacy or the next write moves them.
-const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at, data, edits, body, check_findings, check_decisions, title_enc, draft"
+const docCols = "id, owner_id, template_slug, template_version, title, data_enc, edits_enc, body_enc, findings_enc, decisions_enc, created_at, updated_at, data, edits, body, check_findings, check_decisions, title_enc, draft, permanent"
 
 func (s *Store) scanDoc(r pgx.Row) (Document, error) {
 	var d Document
@@ -259,7 +260,7 @@ func (s *Store) scanDoc(r pgx.Row) (Document, error) {
 	var data, edits, body, findings, decisions []byte
 	var pData, pEdits, pBody, pFindings, pDecisions, encTitle []byte
 	if err := r.Scan(&d.ID, &owner, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &data, &edits, &body, &findings, &decisions, &d.CreatedAt, &d.UpdatedAt,
-		&pData, &pEdits, &pBody, &pFindings, &pDecisions, &encTitle, &d.Draft); err != nil {
+		&pData, &pEdits, &pBody, &pFindings, &pDecisions, &encTitle, &d.Draft, &d.Permanent); err != nil {
 		return d, notFound(err)
 	}
 	var terr error
@@ -448,13 +449,13 @@ func expectedDocumentTime(expected []time.Time) *time.Time {
 }
 
 const documentListCols = `id, template_slug, template_version, title, title_enc,
- findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at, draft`
+ findings_enc IS NOT NULL OR check_findings IS NOT NULL, created_at, updated_at, draft, permanent`
 
 func (s *Store) scanDocumentSummary(row pgx.Row, owner uuid.UUID) (Document, error) {
 	var d Document
 	var isCheck bool
 	var encTitle []byte
-	if err := row.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt, &d.Draft); err != nil {
+	if err := row.Scan(&d.ID, &d.TemplateSlug, &d.TemplateVersion, &d.Title, &encTitle, &isCheck, &d.CreatedAt, &d.UpdatedAt, &d.Draft, &d.Permanent); err != nil {
 		return d, err
 	}
 	var err error

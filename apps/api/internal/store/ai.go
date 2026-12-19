@@ -151,6 +151,13 @@ func (s *Store) SaveAITurn(ctx context.Context, owner uuid.UUID, convID *uuid.UU
 		return uuid.Nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var days int
+	if err := tx.QueryRow(ctx, "SELECT history_days FROM users WHERE id=$1 FOR SHARE", owner).Scan(&days); err != nil {
+		return uuid.Nil, err
+	}
+	if days == 0 {
+		return uuid.Nil, nil
+	}
 	var id uuid.UUID
 	if convID != nil {
 		err = tx.QueryRow(ctx, `UPDATE ai_conversations SET updated_at = now() WHERE id = $1 AND owner_id = $2 AND kind = $3 RETURNING id`, *convID, owner, kind).Scan(&id)
