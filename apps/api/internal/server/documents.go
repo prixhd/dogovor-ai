@@ -311,7 +311,9 @@ func (s *Server) exportDocument(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	body, ctype, ext := buf.Bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"
 	if format == "pdf" {
-		pdf, err := tmpl.ConvertPDF(r.Context(), body)
+		start := time.Now()
+		pdf, wait, err := tmpl.ConvertPDFTimed(r.Context(), body)
+		w.Header().Set("Server-Timing", fmt.Sprintf("queue;dur=%.2f, convert;dur=%.2f", wait.Seconds()*1000, (time.Since(start)-wait).Seconds()*1000))
 		if errors.Is(err, tmpl.ErrPDFUnavailable) {
 			httpx.Error(w, http.StatusNotImplemented, "pdf_unavailable", "PDF пока недоступен на этом сервере. Скачайте DOCX")
 			return

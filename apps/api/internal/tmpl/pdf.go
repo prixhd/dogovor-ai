@@ -73,11 +73,24 @@ func soffice() (string, error) {
 // ConvertPDF converts DOCX bytes to PDF via headless LibreOffice in a
 // throwaway directory with a hard timeout.
 func ConvertPDF(ctx context.Context, docx []byte) ([]byte, error) {
+	pdf, _, err := ConvertPDFTimed(ctx, docx)
+	return pdf, err
+}
+
+// ConvertPDFTimed reports queue time separately from the isolated conversion.
+func ConvertPDFTimed(ctx context.Context, docx []byte) ([]byte, time.Duration, error) {
+	start := time.Now()
 	release, err := acquirePDF(ctx)
+	wait := time.Since(start)
 	if err != nil {
-		return nil, err
+		return nil, wait, err
 	}
 	defer release()
+	pdf, err := convertPDF(ctx, docx)
+	return pdf, wait, err
+}
+
+func convertPDF(ctx context.Context, docx []byte) ([]byte, error) {
 	bin, err := soffice()
 	if err != nil {
 		return nil, err
@@ -87,6 +100,12 @@ func ConvertPDF(ctx context.Context, docx []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
+	// Do not reuse a writable profile across requests or users.
+	if seed := os.Getenv("PDF_PROFILE_SEED"); seed != "" {
+		if err := os.CopyFS(filepath.Join(dir, "profile"), os.DirFS(seed)); err != nil {
+			return nil, err
+		}
+	}
 	in := filepath.Join(dir, "doc.docx")
 	if err := os.WriteFile(in, docx, 0o600); err != nil {
 		return nil, err

@@ -1,50 +1,66 @@
 #!/bin/bash
-# Load test on the local production stack with VPS-sized limits (P6).
-#   make load-test [VUS=200] [HOLD=3m] [PDF_VUS=5]
-# Results: infra/load/results/<time>-summary.txt and <time>-stats.txt.
+# Disposable local stack. Never reuse the developer's cookies, data, mail
+# configuration, Telegram settings, or occupied HTTPS port.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[ -f infra/prod-local.env ] || infra/prod-local.sh
-# Settings of the local stack plus higher registration and AI limits and no
-# per-address request limit: all the
-# load comes from one address, and the AI here is the stub.
-envf=infra/load/.load.env
-{ cat infra/prod-local.env
-  echo "AUTH_REGISTER_PER_HOUR=100000"
-  echo "API_PER_MINUTE_IP=0"
-  echo "AI_DAILY_GUEST_LIMIT=1000000"
-  echo "AI_DAILY_USER_LIMIT=1000000"
-  echo "AI_DAILY_GLOBAL_LIMIT=10000000"
-} > "$envf"
-export ENV_FILE=load/.load.env
-compose=(docker compose --env-file "$envf" -f infra/docker-compose.prod.yml -f infra/load/limits.yml -p dogovor-prodlocal)
-
-echo "== Stack with load limits (2 CPU, 2 GB)"
-"${compose[@]}" up -d --build --wait --wait-timeout 300 >/dev/null 2>&1
-# Caddy has no health check: wait until the site answers through it.
-for _ in $(seq 60); do curl -skf -o /dev/null https://localhost/ && break; sleep 1; done
-# One account per virtual user: real people do not share accounts, and a
-# shared one would hit the per-account AI limit (8 a minute).
-users=${USERS:-$(( ${VUS:-200} + ${PDF_VUS-5} ))}
-echo "== Test accounts ($users)"
-infra/load/prepare-users.sh "$users" https://localhost "${compose[@]}"
-
-res=infra/load/results; mkdir -p "$res"
+umask 077
+res="$PWD/infra/load/results"
+mkdir -p "$res"
+work=$(mktemp -d "$res/run.XXXXXXXX")
 ts=$(date +%Y%m%d-%H%M%S)
-caddy_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${compose[@]}" ps -q caddy)")
-network=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$("${compose[@]}" ps -q caddy)")
-
-# Container CPU and memory every 10 s while k6 runs.
-( while sleep 10; do date +%T; docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep dogovor-prodlocal; done ) > "$res/$ts-stats.txt" &
+project="dogovor-load-$$-$RANDOM"
+export ENV_FILE="$work/env" LOAD_USERS_FILE="$work/.users.json"
+compose=(docker compose --env-file "$ENV_FILE" -f infra/docker-compose.prod.yml -f infra/load/limits.yml -p "$project")
+cleanup() {
+  if [[ -n ${stats:-} ]]; then kill "$stats" 2>/dev/null || true; fi
+  "${compose[@]}" down -v --remove-orphans >/dev/null || echo "Check test project $project" >&2
+  rm -rf "$work"
+}
+cat > "$ENV_FILE" <<SETTINGS
+DOMAIN=localhost
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+POSTGRES_APP_PASSWORD=$(openssl rand -hex 16)
+MFA_KEY=$(openssl rand -base64 32)
+DATA_KEY=$(openssl rand -base64 32)
+LLM_PROVIDER=stub
+SMTP_HOST=mailpit
+SMTP_PORT=1025
+SMTP_TLS=none
+SMTP_FROM=договор.ai <no-reply@dogovor.local>
+AUTH_REGISTER_PER_HOUR=100000
+AUTH_LOGIN_PER_IP=100000
+API_PER_MINUTE_IP=0
+AI_DAILY_GUEST_LIMIT=1000000
+AI_DAILY_USER_LIMIT=1000000
+AI_DAILY_GLOBAL_LIMIT=10000000
+SETTINGS
+# Force the local domain even when the calling shell defines DOMAIN.
+export DOMAIN=localhost
+trap cleanup EXIT
+echo "== Isolated stack $project (two shared cores)"
+"${compose[@]}" up -d --build --wait --wait-timeout 300 mailpit caddy
+LOAD_PORT=$("${compose[@]}" port caddy 443 | cut -d: -f2)
+export LOAD_PORT
+[[ "$LOAD_PORT" =~ ^[0-9]+$ ]] || exit 1
+curl -ksSf --retry 10 --retry-connrefused --connect-to "localhost:443:127.0.0.1:$LOAD_PORT" https://localhost/ -o /dev/null
+users=${USERS:-$(( ${VUS:-200} + ${PDF_VUS:-5} ))}
+infra/load/prepare-users.sh "$users" https://localhost "${compose[@]}"
+ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${compose[@]}" ps -q caddy)")
+(while sleep 10; do
+  date +%T
+  docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep "$project"
+done) > "$res/$ts-stats.txt" &
 stats=$!
-trap 'kill $stats 2>/dev/null || true' EXIT
-
-echo "== k6: ${VUS:-200} users, hold ${HOLD:-3m}"
-set +e
-docker run --rm --network "$network" -v "$PWD/infra/load:/scripts:ro" \
-  -e CADDY_IP="$caddy_ip" -e VUS="${VUS:-200}" -e HOLD="${HOLD:-3m}" -e PDF_VUS="${PDF_VUS-5}" \
-  grafana/k6:0.54.0 run --quiet /scripts/scenario.js 2>&1 | tee "$res/$ts-summary.txt"
-rc=${PIPESTATUS[0]}
-set -e
-echo "Results: $res/$ts-summary.txt, $res/$ts-stats.txt (thresholds $( [ "$rc" = 0 ] && echo met || echo MISSED ))"
+rc=0
+# Only mount the scenario and its own temporary sessions, never the env file.
+docker run --rm --user "$(id -u):$(id -g)" --network "${project}_edge" \
+  -v "$PWD/infra/load/scenario.js:/scripts/scenario.js:ro" -v "$LOAD_USERS_FILE:/scripts/.users.json:ro" \
+  -e CADDY_IP="$ip" -e VUS="${VUS:-200}" -e HOLD="${HOLD:-3m}" -e PDF_VUS="${PDF_VUS:-5}" \
+  -e RAMP="${RAMP:-1m}" -e DOWN="${DOWN:-30s}" \
+  grafana/k6:0.54.0 run --quiet /scripts/scenario.js 2>&1 | tee "$res/$ts-summary.txt" || rc=$?
+for service in caddy web api postgres; do
+  count=$(docker inspect -f '{{.RestartCount}}' "$("${compose[@]}" ps -aq "$service")")
+  echo "$service restarts: $count" | tee -a "$res/$ts-summary.txt"
+  if [[ "$count" != 0 ]]; then rc=1; fi
+done
 exit "$rc"
