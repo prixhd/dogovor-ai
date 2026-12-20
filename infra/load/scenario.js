@@ -5,14 +5,17 @@
 // Thresholds are the targets of the plan: a run that misses one fails.
 import http from "k6/http";
 import { check, group, sleep } from "k6";
-import { Counter } from "k6/metrics";
+import { Counter, Trend } from "k6/metrics";
 
 const SITE = "https://localhost";
 const SLUG = __ENV.SLUG || "okazanie-uslug";
 const VUS = Number(__ENV.VUS || 200);
 const HOLD = __ENV.HOLD || "3m";
 const PDF_VUS = __ENV.PDF_VUS === undefined || __ENV.PDF_VUS === "" ? 5 : Number(__ENV.PDF_VUS);
+const RAMP = __ENV.RAMP || "1m";
 const users = JSON.parse(open("./.users.json"));
+const queue = new Trend("pdf_queue", true);
+const conversion = new Trend("pdf_conversion", true);
 const pdfBusy = new Counter("pdf_busy");
 
 export const options = {
@@ -23,14 +26,14 @@ export const options = {
     visitors: {
       executor: "ramping-vus",
       stages: [
-        { duration: "1m", target: VUS },
+        { duration: RAMP, target: VUS },
         { duration: HOLD, target: VUS },
-        { duration: "30s", target: 0 },
+        { duration: __ENV.DOWN || "30s", target: 0 },
       ],
       gracefulRampDown: "30s",
     },
     ...(PDF_VUS > 0 && {
-      pdf: { executor: "constant-vus", exec: "pdfUser", vus: PDF_VUS, duration: HOLD, startTime: "1m" },
+      pdf: { executor: "constant-vus", exec: "pdfUser", vus: PDF_VUS, duration: HOLD, startTime: RAMP },
     }),
   },
   thresholds: {
@@ -47,7 +50,11 @@ export const options = {
     "http_req_duration{name:template page}": ["max>=0"],
     "http_req_duration{name:preview}": ["max>=0"],
     "http_req_duration{name:save}": ["max>=0"],
-    pdf_busy: ["count>=0"],
+    ...(PDF_VUS > 0 && {
+      pdf_busy: ["count==0"],
+      "checks{scenario:pdf}": ["rate==1"],
+      "http_req_failed{scenario:pdf}": ["rate==0"],
+    }),
   },
   summaryTrendStats: ["avg", "med", "p(90)", "p(95)", "p(99)", "max"],
 };
@@ -87,7 +94,7 @@ function session() {
   const u = users[__VU - 1];
   const jar = http.cookieJar();
   for (const [name, value] of Object.entries(u.cookies)) jar.set(SITE, name, value);
-  return u.cookies.csrf_token;
+  return u.cookies["__Host-csrf_token"] || u.cookies.csrf_token;
 }
 
 const page = (path, name) =>
@@ -140,7 +147,13 @@ export default function (data) {
   }
 
   group("ask AI", () => {
-    post("/ai/chat", { messages: [{ role: "user", content: "Как правильно расторгнуть договор оказания услуг?" }] }, "ai chat", "ai", csrf);
+    const detail = __VU % 5 === 0 ? " Оплата по договору составляет 150000 рублей, срок исполнения 30 дней.".repeat(25) : "";
+    const messages = [{ role: "user", content: "Как правильно расторгнуть договор оказания услуг?" + detail }];
+    const preview = post("/ai/chat", { messages, privacyPreview: true }, "ai prepare", "api", csrf);
+    if (preview.status !== 200) return;
+    const parts = preview.json("parts");
+    const result = post("/ai/chat", { messages, privacyReview: { confirmed: true, parts } }, "ai chat", "ai", csrf);
+    check(result, { "stream complete": r => r.status === 200 && !!r.body && r.body.includes('"type":"done"') });
     think();
   });
 }
@@ -149,13 +162,18 @@ export default function (data) {
 // (answers are either a PDF or a quick 503 "busy", never a crash).
 export function pdfUser(data) {
   const csrf = session();
-  const r = post("/documents", { templateSlug: SLUG, data: fill(data.fields, 1) }, "pdf save", "pdf", csrf, 201);
+  const r = post("/documents", { templateSlug: SLUG, data: fill(data.fields, 1) }, "pdf save", "api", csrf, 201);
   if (r.status !== 201) return;
   const pdf = http.get(`${SITE}/api/documents/${r.json("document.id")}/export?format=pdf`, {
     tags: { kind: "pdf", name: "pdf" },
     responseCallback: http.expectedStatuses(200, 503),
   });
-  if (pdf.status === 503) pdfBusy.add(1);
-  check(pdf, { "pdf 200 or busy 503": (x) => x.status === 200 || x.status === 503 });
+  pdfBusy.add(pdf.status === 503 ? 1 : 0);
+  const timing = /queue;dur=([0-9.]+), convert;dur=([0-9.]+)/.exec(pdf.headers["Server-Timing"] || "");
+  if (timing && pdf.status === 200) {
+    queue.add(Number(timing[1]));
+    conversion.add(Number(timing[2]));
+  }
+  check(pdf, { "valid PDF with timings": x => x.status === 200 && x.body.startsWith("%PDF-") && !!timing });
   sleep(2);
 }

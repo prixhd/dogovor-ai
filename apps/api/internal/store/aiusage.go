@@ -25,7 +25,7 @@ const aiUsageLock = 7302101
 
 // ReserveAIBudget checks recorded and reserved usage under the same lock used
 // to settle requests. A rejected request creates no reservation.
-func (s *Store) ReserveAIBudget(ctx context.Context, id uuid.UUID, day time.Time, tokens, cost, tokenLimit, costLimit int64) (allowed bool, err error) {
+func (s *Store) ReserveAIBudget(ctx context.Context, id uuid.UUID, day time.Time, tokens, cost, tokenLimit, costLimit int64, task, provider, model string) (allowed bool, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, aiUsageLock); err != nil {
 			return err
@@ -33,17 +33,17 @@ func (s *Store) ReserveAIBudget(ctx context.Context, id uuid.UUID, day time.Time
 		month := MonthStart(day).Format("2006-01-02")
 		var usedTokens, usedCost int64
 		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(tokens),0), coalesce(sum(cost),0) FROM (
-     SELECT sum(prompt_tokens + completion_tokens) AS tokens, sum(cost_kopecks) AS cost FROM ai_usage_daily WHERE day >= $1::date
+     SELECT sum(prompt_tokens + completion_tokens) AS tokens, sum(cost_kopecks) AS cost FROM ai_usage_daily WHERE day >= $1::date AND day < $1::date + interval '1 month'
      UNION ALL
-     SELECT sum(tokens), sum(cost_kopecks) FROM ai_budget_reservations WHERE day >= $1::date
+     SELECT sum(tokens), sum(cost_kopecks) FROM ai_budget_reservations WHERE day >= $1::date AND day < $1::date + interval '1 month'
    ) usage`, month).Scan(&usedTokens, &usedCost); err != nil {
 			return err
 		}
 		if (tokenLimit > 0 && tokens > tokenLimit-usedTokens) || (costLimit > 0 && cost > costLimit-usedCost) {
 			return nil
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO ai_budget_reservations (id, day, tokens, cost_kopecks) VALUES ($1,$2::date,$3,$4)`,
-			id, day.UTC().Format("2006-01-02"), tokens, cost)
+		_, err := tx.Exec(ctx, `INSERT INTO ai_budget_reservations (id, day, tokens, cost_kopecks,task,provider,model) VALUES ($1,$2::date,$3,$4,$5,$6,$7)`,
+			id, day.UTC().Format("2006-01-02"), tokens, cost, task, provider, model)
 		allowed = err == nil
 		return err
 	})
@@ -115,4 +115,24 @@ func (s *Store) AIUsageSince(ctx context.Context, from time.Time) (AIUsage, erro
 func MonthStart(now time.Time) time.Time {
 	n := now.UTC()
 	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+type BudgetMonth struct {
+	AIUsage
+	ActiveTokens, ActiveCost, PendingTokens, PendingCost, PendingCount int64
+}
+
+// BudgetMonth uses a single snapshot so a settling request cannot be
+// counted in both totals. Review does not release the reserved amount.
+func (s *Store) BudgetMonth(ctx context.Context, day time.Time) (BudgetMonth, error) {
+	var m BudgetMonth
+	start := MonthStart(day)
+	err := s.DB.QueryRow(ctx, `SELECT * FROM
+ (SELECT coalesce(sum(requests),0),coalesce(sum(prompt_tokens),0),coalesce(sum(completion_tokens),0),coalesce(sum(cost_kopecks),0)
+ FROM ai_usage_daily WHERE day >= $1 AND day < $2) u CROSS JOIN
+ (SELECT coalesce(sum(tokens) FILTER(WHERE NOT pending),0),coalesce(sum(cost_kopecks) FILTER(WHERE NOT pending),0),
+ coalesce(sum(tokens) FILTER(WHERE pending),0),coalesce(sum(cost_kopecks) FILTER(WHERE pending),0),count(*) FILTER(WHERE pending)
+ FROM (SELECT tokens,cost_kopecks,started_at<=now()-interval '15 minutes' AS pending
+ FROM ai_budget_reservations WHERE day >= $1 AND day < $2) r) totals`, start, start.AddDate(0, 1, 0)).Scan(&m.Requests, &m.PromptTokens, &m.CompletionTokens, &m.CostKopecks, &m.ActiveTokens, &m.ActiveCost, &m.PendingTokens, &m.PendingCost, &m.PendingCount)
+	return m, err
 }

@@ -12,6 +12,9 @@ case "${1:-}" in
     while true; do
       if [ "$(date +%H:%M)" = "$at" ] && [ "$last" != "$(date +%F)" ]; then
         last=$(date +%F)
+        if [ "$(date +%d)" = 01 ]; then
+          /ops/notify.sh "Пора проверить восстановление из резервной копии на изолированном стенде по инструкции в runbook" || true
+        fi
         /ops/backup.sh || true # backup.sh reports its own failures
       fi
       sleep 20

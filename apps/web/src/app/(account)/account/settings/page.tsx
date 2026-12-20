@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { PrivacyControls } from "@/components/account/PrivacyControls";
 import { PageHead } from "@/components/account/AccountShell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/Button";
@@ -90,6 +91,7 @@ function Settings() {
           <div><h2 className="font-display font-bold">Тема оформления</h2><p className="text-sm text-text-2">Светлая или тёмная</p></div>
           <ThemeToggle />
         </section>
+        <PrivacyControls />
         <section className="flex flex-col gap-3 rounded-2xl border border-line p-5 sm:flex-row sm:items-center sm:justify-between">
           <div><h2 className="font-display font-bold">Сеансы</h2><p className="text-sm text-text-2">Выйти на всех устройствах, где вы входили, включая это.</p></div>
           <Button variant="secondary" onClick={() => setConfirmOut(true)}>Выйти на всех устройствах</Button>
@@ -97,7 +99,7 @@ function Settings() {
         <section className="flex flex-col gap-3 rounded-2xl border border-danger/30 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display font-bold">Удаление аккаунта</h2>
-            <p className="text-sm text-text-2">Аккаунт, документы, карточки сторон и история ИИ удаляются сразу и безвозвратно.</p>
+            <p className="text-sm text-text-2">Аккаунт и связанные данные удаляются из рабочей базы. Записи в журнале действий могут остаться. Плановый срок хранения резервных копий — 14 дней.</p>
           </div>
           <Button variant="danger" onClick={() => { setSecret(""); setError(""); setDeleting(true); }}>Удалить аккаунт</Button>
         </section>
@@ -118,7 +120,7 @@ function Settings() {
         footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Отмена</Button><Button variant="danger" loading={busy} disabled={user?.hasPassword ? !secret : needReauth} onClick={deleteAccount}>Удалить навсегда</Button></>}
       >
         <div className="flex flex-col gap-4">
-          <p className="text-text-2">Будут удалены аккаунт, все документы, карточки сторон и история ИИ. Восстановить их будет нельзя. Скачайте нужные документы заранее.</p>
+          <p className="text-text-2">Будут удалены аккаунт, все документы, карточки сторон, история ИИ и обращения с копиями документов. Восстановить их будет нельзя. Скачайте нужные документы заранее.</p>
           {user?.hasPassword ? (
             <PasswordInput label="Пароль" autoComplete="current-password" value={secret} onChange={(e) => setSecret(e.target.value)} error={error} />
           ) : needReauth ? (

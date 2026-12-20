@@ -41,6 +41,7 @@ var mailBackoff = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.M
 var mailAttempts = len(mailBackoff) + 1
 
 var (
+	errObsoleteWarning   = errors.New("obsolete closing warning")
 	errNoAddress         = errors.New("no address")
 	errMailNotConfigured = errors.New("mail not configured")
 	errMailPanic         = errors.New("panic while sending")
@@ -123,6 +124,12 @@ func (s *Server) buildAndSend(ctx context.Context, j store.MailJob) (err error) 
 			err = errMailPanic
 		}
 	}()
+	if j.Kind == store.MailClosingWarning {
+		if !retentionActive() {
+			return errObsoleteWarning
+		}
+		return s.deliverClosingWarning(ctx, j)
+	}
 	if j.Kind == store.MailStaffNotice {
 		return s.deliverStaffNotice(ctx, j)
 	}
@@ -137,6 +144,10 @@ func (s *Server) buildAndSend(ctx context.Context, j store.MailJob) (err error) 
 func (s *Server) saveResult(ctx context.Context, j store.MailJob, err error) {
 	var res error
 	switch {
+	case errors.Is(err, errObsoleteWarning):
+		res = s.Store.DiscardMail(ctx, j)
+	case errors.Is(err, errNoAddress) && j.Kind == store.MailClosingWarning:
+		res = s.Store.FailMail(ctx, j, "no address")
 	case err == nil, errors.Is(err, errNoAddress): // sent, or nothing to send
 		res = s.Store.FinishMail(ctx, j)
 	case errors.Is(err, errMailNotConfigured):

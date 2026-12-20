@@ -134,8 +134,26 @@ func (s *Store) DeleteConversation(ctx context.Context, owner, id uuid.UUID) err
 	return err
 }
 
+// ClearHistory serializes with SaveAITurn, including when no rows exist yet.
+func (s *Store) ClearHistory(ctx context.Context, owner uuid.UUID) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE users SET history_generation=history_generation+1 WHERE id=$1", owner); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM ai_conversations WHERE owner_id=$1", owner)
+		return err
+	})
+}
+
+func (s *Store) HistoryGeneration(ctx context.Context, owner uuid.UUID) (int64, error) {
+	var generation int64
+	err := s.DB.QueryRow(ctx, "SELECT history_generation FROM users WHERE id=$1", owner).Scan(&generation)
+	return generation, err
+}
+
 // AITurn is a question and its answer (or a description and the result).
 type AITurn struct {
+	Generation       int64
 	Question, Answer string
 	Citations        json.RawMessage
 	// Duty: the state duty card shown under the answer, if any.
@@ -151,6 +169,14 @@ func (s *Store) SaveAITurn(ctx context.Context, owner uuid.UUID, convID *uuid.UU
 		return uuid.Nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	var days int
+	var generation int64
+	if err := tx.QueryRow(ctx, "SELECT history_days,history_generation FROM users WHERE id=$1 FOR SHARE", owner).Scan(&days, &generation); err != nil {
+		return uuid.Nil, err
+	}
+	if days == 0 || generation != t.Generation {
+		return uuid.Nil, nil
+	}
 	var id uuid.UUID
 	if convID != nil {
 		err = tx.QueryRow(ctx, `UPDATE ai_conversations SET updated_at = now() WHERE id = $1 AND owner_id = $2 AND kind = $3 RETURNING id`, *convID, owner, kind).Scan(&id)

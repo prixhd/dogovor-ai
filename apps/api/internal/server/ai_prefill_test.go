@@ -35,7 +35,7 @@ func TestPrefillKeepsOnlyValidTemplateFields(t *testing.T) {
 	}
 	var out prefillOut
 	r.JSON(t, &out)
-	for _, bad := range []string{"lender.passport", "made_up_field", "return_date", "lender.inn"} {
+	for _, bad := range []string{"lender.name", "lender.passport", "made_up_field", "return_date", "lender.inn"} {
 		if _, ok := out.Fields[bad]; ok {
 			t.Errorf("%s must be dropped: %v", bad, out.Fields)
 		}
@@ -43,10 +43,10 @@ func TestPrefillKeepsOnlyValidTemplateFields(t *testing.T) {
 	if out.Fields["amount"] != "150000" || out.Fields["interest_mode"] != "fixed" || out.Fields["interest_rate"] != float64(5) {
 		t.Fatalf("typed values: %v", out.Fields)
 	}
-	if out.Fields["lender.name"] != "Иванов Иван Иванович" || out.Count != len(out.Fields) {
+	if out.Count != len(out.Fields) {
 		t.Fatalf("fields = %v, count = %d", out.Fields, out.Count)
 	}
-	if strings.Contains(p.system, "passport") {
+	if strings.Contains(p.system, "passport") || strings.Contains(p.system, "lender.name") {
 		t.Fatal("a sensitive field was offered to the model")
 	}
 }

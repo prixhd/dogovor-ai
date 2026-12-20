@@ -112,7 +112,7 @@ prod-local-reset:
 	$(PROD_LOCAL) down -v
 	rm -rf infra/.prod-local infra/prod-local.env
 
-## restore-test: backup → decrypt → restore into an empty database → decrypt every document (needs prod-local)
+## restore-test: backup → decrypt → restore into an empty database → verify exports and deletions (isolated Docker)
 restore-test:
 	@infra/restore-test.sh
 
@@ -126,6 +126,9 @@ test: test-api test-web test-infra
 test-infra:
 	infra/tests/envval_test.sh
 	bash infra/tests/post_deploy_test.sh
+	bash infra/ops/tests/rotation.sh
+	bash infra/ops/tests/replay.sh
+	bash infra/ops/tests/independent.sh
 
 ## test-db: create the separate test database (idempotent)
 test-db: db

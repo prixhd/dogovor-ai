@@ -95,3 +95,35 @@ func (s *Server) requestMail(ctx context.Context, j store.MailJob) (mail.Message
 	}
 	return mail.Message{}, false, nil
 }
+
+func (s *Server) deliverClosingWarning(ctx context.Context, j store.MailJob) error {
+	if j.RequestID == nil {
+		return errObsoleteWarning
+	}
+	req, _, err := s.Store.AdminGetLawyerRequest(ctx, *j.RequestID)
+	if errors.Is(err, store.ErrNotFound) {
+		return errObsoleteWarning
+	}
+	if err != nil {
+		return err
+	}
+	address := req.GuestEmail
+	if req.UserID != nil {
+		u, err := s.Store.UserByID(ctx, *req.UserID)
+		if err != nil {
+			return err
+		}
+		address = u.Email
+	}
+	current, err := s.Store.WarningCurrent(ctx, j)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return errObsoleteWarning
+	}
+	if address == "" {
+		return errNoAddress
+	}
+	return s.send(ctx, mail.Message{To: address, Subject: "договор.ai — закрытие обращения №" + lawyerNo(req.ID), Text: "Ваше обращение ожидает ответа. Через семь дней оно будет закрыто. Если вопрос актуален, напишите в обращении или свяжитесь с поддержкой через сайт."})
+}

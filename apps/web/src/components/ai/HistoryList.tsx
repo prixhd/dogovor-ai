@@ -25,7 +25,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
       <div className="flex flex-col items-start gap-4 rounded-3xl border border-line bg-surface p-6 shadow-soft">
         <span className="grid size-11 place-items-center rounded-2xl bg-surface-2"><History className="size-5" /></span>
         <h2 className="font-display text-xl font-bold">История доступна после входа</h2>
-        <p className="text-text-2">Вопросы и составленные документы сохраняются в вашем профиле, к ним можно вернуться и продолжить.</p>
+        <p className="text-text-2">После входа можно вернуться к сохранённым диалогам и документам.</p>
         <LinkButton href={`/login?next=${encodeURIComponent("/ai?tab=history")}`}>Войти</LinkButton>
       </div>
     );
@@ -43,6 +43,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
 
   return (
     <div className="flex flex-col gap-4">
+      <Link href="/account/settings#privacy" className="self-start text-sm text-accent-text hover:underline">Настроить хранение истории</Link>
       {error ? (
         <p role="alert" className="text-sm text-danger">{error} <button onClick={() => refresh()} className="underline">Повторить</button></p>
       ) : !list ? (
@@ -50,7 +51,7 @@ export function HistoryList({ active, onOpenChat }: { active: boolean; onOpenCha
       ) : list.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-12">
           <h2 className="font-display text-lg font-bold">История пуста</h2>
-          <p className="mt-1 text-text-2">Здесь появятся ваши вопросы и составленные документы.</p>
+          <p className="mt-1 text-text-2">Здесь появятся диалоги, если сохранение истории включено.</p>
         </div>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="История">

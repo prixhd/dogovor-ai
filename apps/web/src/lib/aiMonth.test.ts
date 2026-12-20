@@ -24,3 +24,12 @@ describe("monthly AI spending", () => {
     expect(rows.find((r) => r.label === "Модель")?.value).toBe("gigachat, GigaChat");
   });
 });
+
+it("counts active and disputed amounts once and keeps them separate from usage", () => {
+  const m = { ...base, budgetRub: 200, activeRub: 5, pendingRub: 4.5, activeTokens: 10, pendingTokens: 40, pendingCount: 1 };
+  expect(ceilingUsed(m)).toBe(50);
+  expect(ceilingUsed({ ...m, tokenLimit: 450050 })).toBe(100);
+  expect(ceilingUsed({ ...base, budgetRub: 100, costRub: 99.99 })).toBe(99);
+  expect(aiMonthRows(m).find(r => r.label === "На сверке")?.value).toContain("4,5");
+  expect(aiMonthRows(m).find(r => r.label === "Расход")?.value).toContain("90,5");
+});

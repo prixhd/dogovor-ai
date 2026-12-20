@@ -139,7 +139,39 @@ func (r resp) JSON(t *testing.T, v any) {
 	}
 }
 
+// do follows the same preview/confirmation workflow as the browser for AI tasks.
+// Tests of missing approval call doRaw explicitly.
 func (c *client) do(method, path string, body any, headers ...string) resp {
+	c.t.Helper()
+	switch path {
+	case "/ai/chat", "/ai/draft", "/ai/edit", "/ai/prefill", "/ai/extract":
+		if method == "POST" && body != nil {
+			encoded, err := json.Marshal(body)
+			var payload map[string]any
+			if err == nil && json.Unmarshal(encoded, &payload) == nil && payload != nil {
+				_, previewSet := payload["privacyPreview"]
+				_, reviewSet := payload["privacyReview"]
+				if !previewSet && !reviewSet {
+					payload["privacyPreview"] = true
+					preview := c.doRaw(method, path, payload, headers...)
+					var prepared struct {
+						PrivacyPreview bool            `json:"privacyPreview"`
+						Parts          json.RawMessage `json:"parts"`
+					}
+					if preview.Code != 200 || json.Unmarshal([]byte(preview.Body), &prepared) != nil || !prepared.PrivacyPreview {
+						return preview
+					}
+					delete(payload, "privacyPreview")
+					payload["privacyReview"] = map[string]any{"confirmed": true, "parts": prepared.Parts}
+					return c.doRaw(method, path, payload, headers...)
+				}
+			}
+		}
+	}
+	return c.doRaw(method, path, body, headers...)
+}
+
+func (c *client) doRaw(method, path string, body any, headers ...string) resp {
 	c.t.Helper()
 	var rd io.Reader
 	if body != nil {

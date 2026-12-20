@@ -67,13 +67,21 @@ func TestPrivacyPreservesAddressInstructions(t *testing.T) {
 		"Адрес: согласовать позднее, комиссия 7 процентов.",
 		"По адресу: указанному в приложении, оплата 150 000 рублей.",
 		"Договор Займа. Возврат Суммы. Согласование Сроков. Дата договора 19.04.1983.",
-		"Гражданский Кодекс. ООО «Александр Петров». Банк России.",
+		"Гражданский Кодекс. Банк России.",
 		"Москва, Комиссия 7 процентов, срок 15 дней.",
 		"Москва, Оплата 150000 рублей, срок 15 дней.",
 	} {
 		if got := PrepareUserText(text, 0); got != text {
 			t.Errorf("ordinary contract text changed: %q => %q", text, got)
 		}
+	}
+}
+
+func TestPrivacyReplacesOrganizationName(t *testing.T) {
+	text := "Гражданский Кодекс. ООО «Александр Петров». Банк России."
+	got := PrepareUserText(text, 0)
+	if strings.Contains(got, "Александр Петров") || !strings.Contains(got, "[организация скрыта]") || !strings.Contains(got, "Банк России") {
+		t.Fatalf("organization policy: %s", got)
 	}
 }
 

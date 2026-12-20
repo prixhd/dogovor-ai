@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { subscribePrivacyReview } from "./privacyReview";
 import { streamChat } from "./ai";
 
 function sse(events: object[]): Response {
@@ -7,11 +8,13 @@ function sse(events: object[]): Response {
 }
 
 describe("chat stream", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  let unsubscribe: (() => void) | undefined;
+  afterEach(() => { unsubscribe?.(); vi.unstubAllGlobals(); });
 
   it("replaces the text shown so far when the refusal comes late", async () => {
     vi.stubGlobal("document", { cookie: "" });
-    vi.stubGlobal("fetch", vi.fn(async () => sse([
+    unsubscribe = subscribePrivacyReview((review) => review?.finish(review.preview.parts));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ privacyPreview: true, parts: [{ key: "message", label: "Вопрос", text: "Вопрос о договоре" }] })).mockImplementation(async () => sse([
       { type: "delta", text: "Начало ответа" },
       { type: "replace", text: "Я помогаю только с российским правом" },
       { type: "done", citations: [], remaining: 2, limit: 3, offTopic: true },

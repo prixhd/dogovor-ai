@@ -27,6 +27,9 @@ func (s *Server) aiProvider() budgetProvider {
 }
 
 func (s *Server) validAIBudgetPrice() bool {
+	if s.Cfg.AIBudgetInvalid != "" || s.Cfg.AIMonthlyBudgetRub < 0 || s.Cfg.AIMonthlyTokenLimit < 0 {
+		return false
+	}
 	price := s.Cfg.AIPriceRubPer1K
 	return s.Cfg.AIMonthlyBudgetRub <= 0 || price > 0 && !math.IsInf(price, 0)
 }
@@ -50,17 +53,17 @@ func (s *Server) budgetEstimate(req ai.Request) ai.Usage {
 
 func (p budgetProvider) Stream(ctx context.Context, req ai.Request, onDelta func(string) error) (ai.Usage, error) {
 	s := p.server
+	if !s.validAIBudgetPrice() {
+		return ai.Usage{}, errAIBudget
+	}
 	day := time.Now().UTC()
 	id := uuid.Nil
 	var reserve ai.Usage
 	if s.Cfg.AIMonthlyBudgetRub > 0 || s.Cfg.AIMonthlyTokenLimit > 0 {
-		if !s.validAIBudgetPrice() {
-			return ai.Usage{}, errAIBudget
-		}
 		id = uuid.New()
 		reserve = s.budgetEstimate(req)
 		allowed, err := s.Store.ReserveAIBudget(ctx, id, day, int64(reserve.PromptTokens)+int64(reserve.CompletionTokens),
-			s.aiCost(reserve), s.Cfg.AIMonthlyTokenLimit, int64(s.Cfg.AIMonthlyBudgetRub)*100)
+			s.aiCost(reserve), s.Cfg.AIMonthlyTokenLimit, int64(s.Cfg.AIMonthlyBudgetRub)*100, string(req.Task), p.Name(), ai.ModelOf(p.LLMProvider))
 		if err != nil {
 			s.Log.Error("reserve ai budget", "err", err)
 		}
@@ -71,11 +74,12 @@ func (p budgetProvider) Stream(ctx context.Context, req ai.Request, onDelta func
 
 	usage, err := p.LLMProvider.Stream(ctx, req, onDelta)
 	charged := usage
-	if err != nil && charged == (ai.Usage{}) {
-		if id == uuid.Nil {
-			return usage, err
-		}
-		// The provider may have processed a request even when no response arrived.
+	if err != nil && charged == (ai.Usage{}) && id == uuid.Nil {
+		return usage, err
+	}
+	// A completed stream can also lack counters. With a configured ceiling
+	// keep the estimate instead of releasing the entire reservation for free.
+	if id != uuid.Nil && charged == (ai.Usage{}) {
 		charged = reserve
 	}
 
@@ -84,7 +88,7 @@ func (p budgetProvider) Stream(ctx context.Context, req ai.Request, onDelta func
 	before, after, saveErr := s.Store.SettleAIUsage(saveCtx, string(req.Task), p.Name(), ai.ModelOf(p.LLMProvider),
 		charged.PromptTokens, charged.CompletionTokens, s.aiCost(charged), day, store.MonthStart(day), id)
 	if saveErr != nil {
-		s.Log.Error("record ai usage", "err", saveErr)
+		s.Log.Error("record ai usage", "reservation", id, "err", saveErr)
 	} else if store.MonthStart(day).Equal(store.MonthStart(time.Now())) {
 		s.alertAIBudget(before, after)
 	}

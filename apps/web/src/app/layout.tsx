@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Manrope, PT_Serif } from "next/font/google";
 import "./globals.css";
 import { themeScript } from "@/lib/themeScript";
+import { PrivacyReview } from "@/components/ai/PrivacyReview";
 import { CookieNotice } from "@/components/layout/CookieNotice";
 import { ErrorReporter } from "@/components/layout/ErrorReporter";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -39,7 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           Перейти к содержимому
         </a>
         <AuthProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>{children}<PrivacyReview /></ToastProvider>
           <CookieNotice />
           <ErrorReporter />
         </AuthProvider>

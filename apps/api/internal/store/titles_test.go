@@ -126,8 +126,12 @@ func TestEncryptLegacyTitles(t *testing.T) {
 	if _, err := s.DB.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, complete, data_enc, edits_enc) VALUES ($1, $2, 'x', 1, $3, true, '\x01', '\x01')`, rid, u.ID, secretTitle); err != nil {
 		t.Fatal(err)
 	}
+	guestAddr, sealErr := s.sealJSON(rowKey{uuid.Nil, gid}, colGuestEmail, []byte(`"guest@example.test"`))
+	if sealErr != nil {
+		t.Fatal(sealErr)
+	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, complete, topic, category, guest_email_enc, data_enc, edits_enc)
-		VALUES ($1, NULL, '', 0, $2, true, 'support', 'other', '\x01', '\x01', '\x01')`, gid, secretTitle); err != nil {
+		VALUES ($1, NULL, '', 0, $2, true, 'support', 'other', $3, '\x01', '\x01')`, gid, secretTitle, guestAddr); err != nil {
 		t.Fatal(err)
 	}
 

@@ -29,7 +29,7 @@ export default async function AIPage({ searchParams }: Props) {
         <ul className="flex flex-col gap-3 text-text-2">
           <li className="flex gap-3"><FilePlus2 className="mt-0.5 size-5 shrink-0 text-ai-strong" />Опишите документ, и ИИ составит его: правки и скачивание DOCX, как в конструкторе</li>
           <li className="flex gap-3"><ScrollText className="mt-0.5 size-5 shrink-0 text-ai-strong" />В конструкторе документов помощник предлагает правки прямо в договоре</li>
-          <li className="flex gap-3"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" />Паспортные данные и телефоны в модель не отправляются</li>
+          <li className="flex gap-3"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" />Перед отправкой проверьте подготовленный текст и удалите лишние личные сведения</li>
         </ul>
         <p className="text-sm text-text-2">ИИ помогает разобраться, но не заменяет консультацию юриста.</p>
       </div>

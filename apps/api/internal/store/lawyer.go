@@ -174,8 +174,9 @@ func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (Lawy
 	if err != nil {
 		return LawyerRequest{}, err
 	}
-	var email []byte
+	var email, lookup []byte
 	if in.GuestEmail != "" {
+		lookup = s.guestLookup(in.GuestEmail)
 		b, _ := json.Marshal(in.GuestEmail)
 		if email, err = s.sealJSON(k, colGuestEmail, b); err != nil {
 			return LawyerRequest{}, err
@@ -186,8 +187,8 @@ func (s *Store) CreateSupportRequest(ctx context.Context, in SupportInput) (Lawy
 		return LawyerRequest{}, err
 	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, complete, topic, category, guest_email_enc)
-			VALUES ($1, $2, '', 0, '', $3, $4, $5, true, $6, $7, $8)`, id, in.Owner, encTitle, empty, emptyEdits, in.Topic, in.Category, email); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_requests (id, user_id, template_slug, template_version, title, title_enc, data_enc, edits_enc, complete, topic, category, guest_email_enc,guest_lookup)
+			VALUES ($1, $2, '', 0, '', $3, $4, $5, true, $6, $7, $8,$9)`, id, in.Owner, encTitle, empty, emptyEdits, in.Topic, in.Category, email, lookup); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO lawyer_messages (request_id, author, text_enc) VALUES ($1, 'user', $2)`, id, msg); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"io"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -14,17 +15,72 @@ func WriteDOCX(w io.Writer, d Document) error {
 	return writeDOCX(w, d.Title, documentXML(d))
 }
 
-// writeDOCX packs a document.xml body with the shared styles and metadata.
-func writeDOCX(w io.Writer, title, document string) error {
-	zw := zip.NewWriter(w)
-	files := []struct{ name, body string }{
+type docxPart struct{ name, body string }
+type compressedPart struct {
+	header zip.FileHeader
+	data   []byte
+}
+
+// Only immutable package metadata is shared. Titles and document bodies
+// always get a new ZIP entry in the caller's archive.
+var docxStatic = sync.OnceValues(func() ([]compressedPart, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if err := writeParts(zw, []docxPart{
 		{"[Content_Types].xml", contentTypes},
 		{"_rels/.rels", rootRels},
 		{"word/_rels/document.xml.rels", docRels},
 		{"word/styles.xml", stylesXML},
+	}); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		return nil, err
+	}
+	var parts []compressedPart
+	for _, f := range zr.File {
+		raw, err := f.OpenRaw()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(raw)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, compressedPart{f.FileHeader, data})
+	}
+	return parts, nil
+})
+
+func writeDOCX(w io.Writer, title, document string) error {
+	files, err := docxStatic()
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(w)
+	for _, f := range files {
+		fw, err := zw.CreateRaw(&f.header)
+		if err != nil {
+			return err
+		}
+		if _, err := fw.Write(f.data); err != nil {
+			return err
+		}
+	}
+	if err := writeParts(zw, []docxPart{
 		{"docProps/core.xml", coreXML(title)},
 		{"word/document.xml", document},
+	}); err != nil {
+		return err
 	}
+	return zw.Close()
+}
+
+func writeParts(zw *zip.Writer, files []docxPart) error {
 	epoch := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, f := range files {
 		fw, err := zw.CreateHeader(&zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: epoch})
@@ -35,7 +91,7 @@ func writeDOCX(w io.Writer, title, document string) error {
 			return err
 		}
 	}
-	return zw.Close()
+	return nil
 }
 
 func esc(s string) string {

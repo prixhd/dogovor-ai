@@ -78,9 +78,13 @@ export function clearDrafts(storage?: Storage) {
       const k = s.key(i);
       if (k?.startsWith(prefix)) keys.push(k);
     }
-    keys.forEach((k) => s.removeItem(k));
+    let ok = true;
+    for (const key of keys) {
+      try { s.removeItem(key); } catch { ok = false; }
+    }
+    return ok;
   } catch {
-    /* storage blocked: nothing stored either */
+    return false;
   }
 }
 
@@ -111,14 +115,35 @@ export function announceSignOut() {
 
 /** Calls cb when this or another tab signs out; returns the unsubscribe. */
 export function onSignOut(cb: () => void): () => void {
+  return listenForDraftEvent(signedOutKey, cb);
+}
+
+const clearedKey = "drafts-cleared";
+
+export function clearQuestionnaires(): boolean {
+  const ok = clearDrafts();
+  window.dispatchEvent(new Event(clearedKey));
+  try {
+    localStorage.setItem(clearedKey, crypto.randomUUID());
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function onDraftsCleared(cb: () => void) {
+  return listenForDraftEvent(clearedKey, cb);
+}
+
+function listenForDraftEvent(key: string, cb: () => void) {
   if (typeof window === "undefined") return () => {};
   const fromOtherTab = (e: Event) => {
-    if ((e as StorageEvent).key === signedOutKey) cb();
+    if ((e as StorageEvent).key === key) cb();
   };
   window.addEventListener("storage", fromOtherTab);
-  window.addEventListener(signedOutKey, cb);
+  window.addEventListener(key, cb);
   return () => {
     window.removeEventListener("storage", fromOtherTab);
-    window.removeEventListener(signedOutKey, cb);
+    window.removeEventListener(key, cb);
   };
 }

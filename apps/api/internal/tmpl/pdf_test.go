@@ -134,3 +134,31 @@ func TestConvertPDFTimeoutKillsChildProcesses(t *testing.T) {
 		t.Fatalf("child %d survived the timeout", pid)
 	}
 }
+
+func TestPDFSeedIsPrivatePerConversion(t *testing.T) {
+	dir := t.TempDir()
+	seed := t.TempDir()
+	if err := os.WriteFile(filepath.Join(seed, "initial"), []byte("clean"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/bin/sh
+set -eu
+for arg in "$@"; do
+ case "$arg" in -env:UserInstallation=file://*) profile=${arg#*file://};; esac
+done
+test "$(cat "$profile/initial")" = clean
+echo dirty > "$profile/initial"
+echo %PDF-test > "$profile/../doc.pdf"
+`
+	if err := os.WriteFile(filepath.Join(dir, "soffice"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PDF_PROFILE_SEED", seed)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	for i := 0; i < 2; i++ {
+		pdf, wait, err := ConvertPDFTimed(context.Background(), []byte("test"))
+		if err != nil || wait < 0 || string(pdf) != "%PDF-test\n" {
+			t.Fatal(err, wait)
+		}
+	}
+}

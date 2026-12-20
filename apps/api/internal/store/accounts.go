@@ -120,25 +120,29 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error 
 // counters are removed here. The audit log keeps entries without the actor.
 func (s *Store) DeleteAccount(ctx context.Context, userID uuid.UUID) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT true FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&exists); err != nil {
-			return notFound(err)
-		}
-		// Logged in the same transaction; the entry keeps no address and its
-		// actor becomes empty with the account.
-		if _, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, 'user.delete', $3, '{}')`,
-			newID(), userID, userID.String()); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM usage_counters WHERE subject = $1`, "user:"+userID.String()); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
-		if err == nil && tag.RowsAffected() == 0 {
-			return ErrNotFound
-		}
-		return err
+		return deleteAccountTx(ctx, tx, userID)
 	})
+}
+
+func deleteAccountTx(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT true FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&exists); err != nil {
+		return notFound(err)
+	}
+	// Logged in the same transaction; the entry keeps no address and its
+	// actor becomes empty with the account.
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_audit (id, actor_id, action, target, details) VALUES ($1, $2, 'user.delete', $3, '{}')`,
+		newID(), userID, userID.String()); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM usage_counters WHERE subject = $1`, "user:"+userID.String()); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // CleanupResult counts what Cleanup removed.
@@ -174,8 +178,11 @@ func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return r, err
 	}
 	r.Buckets = tag.RowsAffected()
-	// Emails given up on are kept a week for diagnosis.
-	tag, err = s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE failed_at < now() - interval '7 days'`)
+	// Preserve review holds and exhausted warnings for unchanged requests.
+	tag, err = s.DB.Exec(ctx, `DELETE FROM mail_jobs j WHERE failed_at < now() - interval '7 days'
+ AND last_error IS DISTINCT FROM 'restore_review'
+ AND (kind <> 'closing_warning' OR NOT EXISTS (
+ SELECT FROM lawyer_requests r WHERE r.id=j.request_id AND r.updated_at=j.warning_version AND r.status='answered'))`)
 	if err != nil {
 		return r, err
 	}

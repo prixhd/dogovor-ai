@@ -11,6 +11,11 @@ FROM alpine:3.20
 # LibreOffice enables PDF export; DOCX works without it.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates libreoffice-writer font-dejavu poppler-utils && adduser -D -u 10001 app && \
     mkdir -p /app/uploads && chown app:app /app/uploads
+# Initialise an empty profile once, before any application data is present.
+# The runtime user can only read it. Each conversion gets a private copy.
+RUN soffice --headless --terminate_after_init -env:UserInstallation=file:///opt/lo-empty && \
+    test -f /opt/lo-empty/user/registrymodifications.xcu && chmod -R a+rX /opt/lo-empty
+ENV PDF_PROFILE_SEED=/opt/lo-empty
 WORKDIR /app
 # Article images; mount a volume here so they survive container recreation.
 ENV UPLOADS_DIR=/app/uploads

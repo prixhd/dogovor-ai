@@ -6,6 +6,7 @@ RUN apk upgrade --no-cache && apk add --no-cache bash curl coreutils tzdata post
     adduser -D -u 10001 ops && install -d -o ops -g ops /backups /state
 ENV TZ=Europe/Moscow
 COPY *.sh /ops/
+COPY ledger/*.sql /ops/ledger/
 RUN chmod +x /ops/*.sh
 USER 10001
 ENTRYPOINT ["/ops/entry.sh"]

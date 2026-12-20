@@ -1,0 +1,6 @@
+.wheel {
+  transform: skew(-12deg);
+  border-radius: 50%;
+  background: repeating-conic-gradient(currentColor 0 11deg, transparent 12deg 18deg);
+  mask-image: radial-gradient(circle, transparent 25%, black 27%);
+}

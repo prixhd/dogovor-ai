@@ -293,11 +293,12 @@ func (s *Server) listDocuments(w http.ResponseWriter, r *http.Request) {
 		CreatedAt     string `json:"createdAt"`
 		UpdatedAt     string `json:"updatedAt"`
 		Draft         bool   `json:"draft"`
+		Permanent     bool   `json:"permanent"`
 	}
 	items := func(list []store.Document) []item {
 		out := make([]item, 0, len(list))
 		for _, d := range list {
-			it := item{ID: d.ID.String(), Title: d.Title, TemplateSlug: d.TemplateSlug, CreatedAt: d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"), Draft: d.Draft}
+			it := item{ID: d.ID.String(), Title: d.Title, TemplateSlug: d.TemplateSlug, CreatedAt: d.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: d.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"), Draft: d.Draft, Permanent: d.Permanent}
 			if d.CheckFindings != nil {
 				it.TemplateTitle, it.Category = "Проверка договора", "check"
 			} else if d.TemplateSlug == "" {
@@ -364,7 +365,7 @@ func (s *Server) deleteDocument(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.storeErr(w, s.Store.DeleteDocument(r.Context(), sessionFrom(r).User.ID, id), "Документ не найден") {
+	if s.storeErr(w, s.Store.RemoveDocument(r.Context(), sessionFrom(r).User.ID, id, r.URL.Query().Get("requests") == "delete"), "Документ не найден") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -64,6 +65,7 @@ type Config struct {
 	// AI spending: price in rubles per 1000 tokens (prompt + answer) and
 	// monthly ceilings in rubles and in tokens (0 = no ceiling).
 	AIPriceRubPer1K     float64
+	AIBudgetInvalid     string
 	AIMonthlyBudgetRub  int
 	AIMonthlyTokenLimit int64
 	// SMTP relay for confirmation and password-reset emails.
@@ -96,6 +98,7 @@ func Load() Config {
 	}
 	appURL := env("APP_URL", "http://localhost:3000")
 	return Config{
+		AIBudgetInvalid:           invalidBudgetSetting(),
 		Addr:                      env("API_ADDR", ":8080"),
 		SentryDSN:                 os.Getenv("SENTRY_DSN"),
 		SentryEnvironment:         env("SENTRY_ENVIRONMENT", "production"),
@@ -135,7 +138,7 @@ func Load() Config {
 		YandexClientSecret:        os.Getenv("YANDEX_CLIENT_SECRET"),
 		MFAKey:                    os.Getenv("MFA_KEY"),
 		DataKey:                   os.Getenv("DATA_KEY"),
-		AIPriceRubPer1K:           envFloat("AI_PRICE_RUB_PER_1K_TOKENS", 0),
+		AIPriceRubPer1K:           budgetPrice(),
 		AIMonthlyBudgetRub:        envInt("AI_MONTHLY_BUDGET_RUB", 0),
 		AIMonthlyTokenLimit:       int64(envInt("AI_MONTHLY_TOKEN_LIMIT", 0)),
 		SMTPHost:                  env("SMTP_HOST", ""),
@@ -206,4 +209,34 @@ func envBool(key string, def bool) bool {
 // defaultPDFConcurrency leaves at least half of the cores to the site.
 func defaultPDFConcurrency(cpus int) int {
 	return max(1, cpus/2)
+}
+
+// Missing settings retain local defaults. An explicitly malformed setting
+// must never silently turn a paid ceiling into unlimited usage.
+func invalidBudgetSetting() string {
+	for _, key := range []string{"AI_MONTHLY_BUDGET_RUB", "AI_MONTHLY_TOKEN_LIMIT", "AI_PRICE_RUB_PER_1K_TOKENS"} {
+		if _, set := os.LookupEnv(key); !set {
+			continue
+		}
+		if key == "AI_PRICE_RUB_PER_1K_TOKENS" {
+			price := envFloat(key, -1)
+			if price < 0 || math.IsInf(price, 0) || price > 1e9 {
+				return key
+			}
+			continue
+		}
+		n := envInt(key, -1)
+		if n < 0 || int64(n) > 1<<53-1 {
+			return key
+		}
+	}
+	return ""
+}
+
+func budgetPrice() float64 {
+	p := envFloat("AI_PRICE_RUB_PER_1K_TOKENS", 0)
+	if p > 1e9 {
+		return 0
+	}
+	return p
 }

@@ -130,7 +130,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <Drawer open={open} onClose={closeMenu} label="Меню админки" className="lg:hidden">{sidebar}</Drawer>
       <div className="flex min-h-dvh flex-col bg-surface lg:ml-[284px] lg:min-h-[calc(100dvh-24px)] lg:rounded-3xl lg:border lg:border-line lg:shadow-soft">
         <div className="flex h-16 items-center gap-3 border-b border-line px-4 lg:hidden">
-          <button onClick={() => setOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>
+          <button onClick={(e) => {
+            // Touch taps in Safari do not focus buttons. Give the native
+            // dialog an explicit return target before opening the menu.
+            e.currentTarget.focus();
+            setOpen(true);
+          }} className="grid size-10 place-items-center rounded-full hover:bg-surface-2" aria-label="Открыть меню"><PanelLeft className="size-5" /></button>
           <Logo />
         </div>
         <main id="main" className="min-w-0 flex-1" inert={!!gate || undefined}>{children}</main>

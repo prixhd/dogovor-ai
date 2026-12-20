@@ -127,6 +127,8 @@ func (s *Server) Router() http.Handler {
 
 		r.Get("/support/config", s.supportConfig)
 		r.Post("/support/requests", s.supportCreate)
+		r.Post("/support/erase", s.eraseStart)
+		r.Post("/support/erase/confirm", s.eraseConfirm)
 		r.Get("/ai/quota", s.aiQuota)
 		r.Post("/calc/395", s.calc395)
 		r.Post("/calc/395.docx", s.calc395DOCX)
@@ -141,6 +143,14 @@ func (s *Server) Router() http.Handler {
 			r.Post("/auth/verify/resend", s.resendVerification)
 			r.Post("/auth/logout-all", s.logoutEverywhere)
 			r.Delete("/auth/account", s.deleteAccount)
+			r.Get("/privacy", s.getPrivacy)
+			r.Patch("/privacy", s.setPrivacy)
+			r.Get("/privacy/export", s.exportPrivacy)
+			r.Delete("/privacy/history", s.clearHistory)
+			r.Delete("/privacy/drafts", s.clearDrafts)
+			r.Delete("/privacy/sessions/{id}", s.revokeSession)
+			r.Get("/documents/{id}/links", s.documentLinks)
+			r.Post("/documents/{id}/keep", s.keepCheck)
 			r.Post("/ai/draft", s.aiDraft)
 			r.Post("/checks", s.createCheck)
 			r.Patch("/documents/{id}/check", s.setCheckDecisions)
@@ -313,7 +323,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if err := s.initCalc(); err != nil {
 		return nil, err
 	}
-	if !s.validAIBudgetPrice() {
+	if cfg.AIBudgetInvalid != "" {
+		log.Warn("invalid AI setting, AI requests blocked", "setting", cfg.AIBudgetInvalid)
+	} else if !s.validAIBudgetPrice() {
 		log.Warn("AI_MONTHLY_BUDGET_RUB requires a positive AI_PRICE_RUB_PER_1K_TOKENS: AI requests will be blocked")
 	}
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))

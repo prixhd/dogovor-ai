@@ -11,6 +11,7 @@ import (
 
 // Kinds of queued email.
 const (
+	MailClosingWarning = "closing_warning"
 	MailVerify         = "verify"
 	MailReset          = "reset"
 	MailAccountExists  = "account_exists" // sign-up with a taken address, to its owner
@@ -86,6 +87,19 @@ func (s *Store) ClaimMail(ctx context.Context, queue string, lease time.Duration
 
 // FinishMail removes a job that was sent or is not needed any more.
 func (s *Store) FinishMail(ctx context.Context, j MailJob) error {
+	if j.Kind == MailClosingWarning {
+		// Only the worker which still owns the attempt can start the grace period.
+		_, err := s.DB.Exec(ctx, `WITH sent AS (
+ DELETE FROM mail_jobs WHERE id=$1 AND attempts=$2 AND kind='closing_warning'
+ RETURNING request_id,warning_version)
+ UPDATE lawyer_requests SET warned_at=clock_timestamp() FROM sent
+ WHERE lawyer_requests.id=sent.request_id AND lawyer_requests.updated_at=sent.warning_version AND `+waiting, j.ID, j.Attempts)
+		return err
+	}
+	return s.DiscardMail(ctx, j)
+}
+
+func (s *Store) DiscardMail(ctx context.Context, j MailJob) error {
 	_, err := s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE id = $1 AND attempts = $2`, j.ID, j.Attempts)
 	return err
 }

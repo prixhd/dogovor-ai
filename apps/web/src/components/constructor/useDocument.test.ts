@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { json } from "@/test/fetch";
+import { deferred, json, routeFetch } from "@/test/fetch";
 import type { Template } from "@/lib/template";
 import { useDocument } from "./useDocument";
 
@@ -78,12 +78,29 @@ describe("useDocument: autosave to the account", () => {
     expect(calls[0]).toMatchObject({ method: "POST", body: { templateSlug: "nda", draft: true, data: { city: "Москва" } } });
     await waitFor(() => expect(result.current.autosaved).toBe("saved"));
 
+    expect(localStorage.getItem("draft:nda")).toBeNull();
+    expect(localStorage.getItem("draft:nda:d1")).toBeNull();
     act(() => result.current.setField("city", "Казань"));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1].method).toBe("PATCH");
     expect(calls[1].url).toContain("/documents/d1");
     expect(calls[1].body).not.toHaveProperty("draft");
     expect(calls[1].body).toMatchObject({ data: { city: "Казань" } });
+  });
+
+  it("keeps a newer local edit while an older save completes", async () => {
+    const reply = deferred<Response>();
+    const calls = routeFetch(url => url.endsWith("/documents") ? reply.promise : json(200, { document: doc, errors: {} }));
+    const { result } = renderHook(() => useDocument(t, null));
+    act(() => result.current.setField("city", "Москва"));
+    const pending = result.current.save();
+    await waitFor(() => expect(calls.mock.calls.some(([url]) => String(url).endsWith("/documents"))).toBe(true));
+    act(() => result.current.setField("city", "Казань"));
+    await act(async () => {
+      reply.resolve(json(201, { document: { id: "d1" } }));
+      await pending;
+    });
+    expect(JSON.parse(localStorage.getItem("draft:nda")!)).toMatchObject({ pending: true, data: { city: "Казань" } });
   });
 
   it("«Сохранить» clears the draft mark", async () => {
@@ -139,4 +156,22 @@ describe("useDocument: autosave to the account", () => {
       write.mockRestore();
     }
   });
+});
+
+it("stops a pending draft in another tab and lets a fresh editor save", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(200, { document: doc, errors: {} }))));
+  const editor = renderHook(() => useDocument(t, null, { autosave: true, autosaveMs: 40 }));
+  await waitFor(() => expect(editor.result.current.ready).toBe(true));
+  act(() => editor.result.current.setField("city", "До очистки"));
+  localStorage.clear();
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: "drafts-cleared" })); });
+  act(() => editor.result.current.saveLocally());
+  expect(localStorage.getItem("draft:nda")).toBeNull();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+  expect(fetch).not.toHaveBeenCalledWith("/api/documents", expect.anything());
+  editor.unmount();
+  const next = renderHook(() => useDocument(t, null));
+  await waitFor(() => expect(next.result.current.ready).toBe(true));
+  act(() => next.result.current.setField("city", "После очистки"));
+  expect(localStorage.getItem("draft:nda")).toContain("После очистки");
 });

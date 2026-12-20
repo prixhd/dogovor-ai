@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, mockFetch, sentBody } from "@/test/fetch";
 import type { Template } from "@/lib/template";
+import { subscribePrivacyReview } from "@/lib/privacyReview";
 import { ExtractBox } from "./ExtractBox";
 
 const toast = vi.fn();
@@ -23,6 +24,10 @@ const text = () => screen.getByLabelText("Текст с реквизитами")
 const parse = () => screen.getByRole("button", { name: "Разобрать" });
 
 describe("ExtractBox (collapsible)", () => {
+  let unsubscribe: () => void;
+  beforeEach(() => { unsubscribe = subscribePrivacyReview((review) => review?.finish(review.preview.parts)); });
+  afterEach(() => unsubscribe());
+  const localPreview = () => json(200, { privacyPreview: true, parts: [], localOnly: true });
   it("is collapsed at first, opens and closes with aria-expanded", async () => {
     render(<ExtractBox template={template} setData={() => {}} />);
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
@@ -63,7 +68,7 @@ describe("ExtractBox (collapsible)", () => {
   });
 
   it("role switch, request, picking fields, apply closes the block", async () => {
-    const fetch = mockFetch(json(200, { fields: { buyer_inn: "7707083893", buyer_name: "ООО «Ромашка»" }, warnings: { buyer_name: "Проверьте форму" } }));
+    const fetch = mockFetch(localPreview(), json(200, { fields: { buyer_inn: "7707083893", buyer_name: "ООО «Ромашка»" }, warnings: { buyer_name: "Проверьте форму" } }));
     const setData = vi.fn();
     render(<ExtractBox template={template} setData={setData} />);
     const u = userEvent.setup();
@@ -72,8 +77,8 @@ describe("ExtractBox (collapsible)", () => {
     expect(screen.getByRole("radio", { name: "Поставщик" })).toHaveAttribute("aria-checked", "true");
     fireEvent.change(text(), { target: { value: "ООО «Ромашка», ИНН 7707083893" } });
     await u.click(parse());
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(sentBody(fetch)).toEqual({ templateSlug: "supply", role: "seller", text: "ООО «Ромашка», ИНН 7707083893" });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(sentBody(fetch, 1)).toMatchObject({ templateSlug: "supply", role: "seller", text: "ООО «Ромашка», ИНН 7707083893", privacyReview: { confirmed: true, parts: [] } });
     const boxes = await screen.findAllByRole("checkbox");
     // A field with a warning starts unticked.
     expect(boxes[0]).toBeChecked();
@@ -86,7 +91,7 @@ describe("ExtractBox (collapsible)", () => {
   });
 
   it("nothing found: says so", async () => {
-    mockFetch(json(200, { fields: {}, warnings: {} }));
+    mockFetch(localPreview(), json(200, { fields: {}, warnings: {} }));
     render(<ExtractBox template={template} setData={() => {}} />);
     await userEvent.click(toggle());
     fireEvent.change(text(), { target: { value: "просто какой-то текст" } });

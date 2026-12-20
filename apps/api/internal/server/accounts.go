@@ -390,6 +390,7 @@ func (s *Server) RunTemplateRefresh(ctx context.Context) {
 // now and then every hour, until ctx ends.
 func (s *Server) RunCleanup(ctx context.Context) {
 	for {
+		s.runRetention(ctx)
 		if r, err := s.Store.Cleanup(ctx); err != nil {
 			s.Log.Error("cleanup", "err", err)
 		} else if r.Sessions+r.Tokens+r.Counters > 0 {

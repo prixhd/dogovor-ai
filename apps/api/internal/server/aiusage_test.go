@@ -9,6 +9,7 @@ import (
 
 	"github.com/dogovor-ai/api/internal/ai"
 	"github.com/dogovor-ai/api/internal/store"
+	"github.com/google/uuid"
 )
 
 func monthUsage(t *testing.T, s *Server) store.AIUsage {
@@ -172,5 +173,61 @@ func TestAIBudgetRequiresPriceForRubleCeiling(t *testing.T) {
 	ts, _ := newTestServer(t, func(s *Server) { s.Cfg.AIMonthlyBudgetRub = 1000 })
 	if r := chat(newClient(t, ts), "вопрос про отпуск", nil); r.Code != 503 || !strings.Contains(r.Body, "ai_budget") {
 		t.Fatalf("unpriced ruble ceiling: %d %s", r.Code, r.Body)
+	}
+}
+
+type settlementProvider struct {
+	ai.Stub
+	name  string
+	usage ai.Usage
+	err   error
+}
+
+func (p settlementProvider) Name() string { return p.name }
+func (p settlementProvider) Stream(_ context.Context, _ ai.Request, _ func(string) error) (ai.Usage, error) {
+	return p.usage, p.err
+}
+
+func TestAIBudgetProviderSettlement(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		usage ai.Usage
+		err   error
+	}{
+		{"lost response", ai.Usage{}, context.DeadlineExceeded},
+		{"missing counters", ai.Usage{}, nil},
+		{"partial response", ai.Usage{PromptTokens: 10, CompletionTokens: 3}, context.Canceled},
+		{"reported usage", ai.Usage{PromptTokens: 4, CompletionTokens: 1}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := settlementProvider{name: uuid.NewString(), usage: tc.usage, err: tc.err}
+			_, s := newTestServer(t, func(s *Server) { s.AI.Provider = p; s.Cfg.AIPriceRubPer1K = 10 })
+			req := ai.Request{Task: ai.TaskChat, MaxTokens: 42}
+			s.Cfg.AIMonthlyTokenLimit = monthUsage(t, s).Tokens() + 1000000
+			got, err := s.aiProvider().Stream(t.Context(), req, func(string) error { return nil })
+			if got != tc.usage || !errors.Is(err, tc.err) {
+				t.Fatalf("provider result changed: %+v %v", got, err)
+			}
+			want := tc.usage
+			if want == (ai.Usage{}) {
+				want = s.budgetEstimate(req)
+			}
+			var n, cost int64
+			var recorded ai.Usage
+			err = s.DB.QueryRow(t.Context(), "SELECT requests,prompt_tokens,completion_tokens,cost_kopecks FROM ai_usage_daily WHERE provider=$1", p.name).Scan(&n, &recorded.PromptTokens, &recorded.CompletionTokens, &cost)
+			if err != nil || n != 1 || recorded != want || cost != s.aiCost(want) {
+				t.Fatalf("requests=%d usage=%+v want=%+v cost=%d err=%v", n, recorded, want, cost, err)
+			}
+		})
+	}
+}
+
+func TestInvalidBudgetBlocksProviderWithoutCeilings(t *testing.T) {
+	p := budgetTestProvider{started: make(chan struct{}, 1), release: make(chan struct{})}
+	close(p.release)
+	_, s := newTestServer(t, func(s *Server) { s.AI.Provider = p; s.Cfg.AIBudgetInvalid = "AI_MONTHLY_TOKEN_LIMIT" })
+	_, err := s.aiProvider().Stream(t.Context(), ai.Request{}, func(string) error { return nil })
+	if s.aiBudgetLeft(t.Context()) || !errors.Is(err, errAIBudget) || len(p.started) != 0 {
+		t.Fatal("invalid budget allowed a call")
 	}
 }

@@ -180,17 +180,20 @@ function AIMonthCard({ m }: { m: AIMonth }) {
           </div>
         ))}
       </dl>
-      {budgetWithoutPrice(m) && (
+      <p className="mt-3 text-sm text-text-2">Расход рассчитан по тарифу сервиса и может включать оценки. Резервы учитываются при проверке лимита отдельно от расхода.</p>
+      {!!m.pendingCount && <p role="status" className="mt-2 text-sm">Запросов без итогового расчёта за 15 минут — {m.pendingCount}. Сверьте списания с провайдером.</p>}
+      {m.invalidSetting && <p role="alert" className="mt-3 text-sm text-danger">Проверьте настройку {m.invalidSetting}. Запросы к ИИ приостановлены.</p>}
+      {!m.invalidSetting && budgetWithoutPrice(m) && (
         <p role="alert" className="mt-3 text-sm text-danger">Задан лимит в рублях, но не задана цена (AI_PRICE_RUB_PER_1K_TOKENS): запросы к ИИ приостановлены.</p>
       )}
-      {used === null ? (
+      {m.invalidSetting ? null : used === null ? (
         <p className="mt-3 text-sm text-text-2">Месячный лимит не задан (AI_MONTHLY_BUDGET_RUB, AI_MONTHLY_TOKEN_LIMIT).</p>
       ) : (
         <div className="mt-4">
           <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Использовано от лимита" aria-valuenow={used} aria-valuemin={0} aria-valuemax={100}>
             <div className={cn("h-full rounded-full", used >= 90 ? "bg-danger" : "bg-ai")} style={{ width: `${used}%` }} />
           </div>
-          <p className="mt-1 text-sm text-text-2">Использовано {used}% лимита{used >= 100 ? ": ИИ на паузе до следующего месяца" : ""}</p>
+          <p className="mt-1 text-sm text-text-2">Занято {used}% лимита с учётом резервов</p>
         </div>
       )}
     </section>

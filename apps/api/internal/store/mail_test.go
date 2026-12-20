@@ -271,3 +271,23 @@ func TestMailResultOnlyForOwnAttempt(t *testing.T) {
 		t.Fatal("the live attempt did not finish its job")
 	}
 }
+
+func TestRestoredMailNeedsReview(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	queue := testQueue(t, s)
+	_, err := s.DB.Exec(ctx, `INSERT INTO mail_jobs(queue,kind,failed_at,last_error)
+ VALUES ($1,'lawyer_reply',now()-interval '10 days','restore_review')`, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ClaimMail(ctx, queue, time.Minute); !errors.Is(err, ErrNotFound) {
+		t.Fatal("restored job claimed", err)
+	}
+	if healthy, err := s.MailQueueHealthy(ctx, queue); err != nil || healthy {
+		t.Fatal("restored job disappeared from monitor", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
 )
@@ -162,4 +163,104 @@ func TestMailHealthDetectsOverdueAndFailedJobs(t *testing.T) {
 	check(503)
 	query(`UPDATE mail_jobs SET run_at = now(), failed_at = now() WHERE queue = $1`)
 	check(503)
+}
+
+// Exercise both channels through the same persistent job without sleeping
+// through the backoff. No background workers or real transports are involved.
+func TestNotifyStaffRecoversAfterBothChannelsFail(t *testing.T) {
+	for _, via := range []string{"telegram", "email"} {
+		t.Run(via, func(t *testing.T) {
+			m := &failingMailer{}
+			s := mailServer(t, m)
+			s.Cfg.SupportNotifyEmail = "staff@example.test"
+			tgCalls := 0
+			s.NotifySupport = func(context.Context, string) error {
+				tgCalls++
+				if via == "telegram" && tgCalls == 2 {
+					return nil
+				}
+				return errors.New("unavailable")
+			}
+			id := guestRequest(t, s, "private fixture")
+			ctx := t.Context()
+			if err := s.Store.EnqueueRequestMail(ctx, s.mailQueue, store.MailStaffNotice, id); err != nil {
+				t.Fatal(err)
+			}
+			if !s.sendNextMail(ctx) || s.sendNextMail(ctx) || tgCalls != 1 || m.calls.Load() != 1 || queueRows(t, s, "failed_at IS NULL AND run_at > now() AND locked_until IS NULL") != 1 {
+				t.Fatal("failed notice not deferred exactly once")
+			}
+			if _, err := s.DB.Exec(ctx, "UPDATE mail_jobs SET run_at=now() WHERE queue=$1", s.mailQueue); err != nil {
+				t.Fatal(err)
+			}
+			if via == "email" {
+				s.Mailer = &mail.Memory{}
+			}
+			if !s.sendNextMail(ctx) || s.sendNextMail(ctx) || tgCalls != 2 || queueRows(t, s, "true") != 0 {
+				t.Fatal("successful retry must drain the queue")
+			}
+			if via == "email" {
+				msg, ok := s.Mailer.(*mail.Memory).Last(s.Cfg.SupportNotifyEmail)
+				if !ok || !strings.Contains(msg.Text, id.String()) || strings.Contains(msg.Text, "private fixture") {
+					t.Fatal("wrong fallback message")
+				}
+			} else if m.calls.Load() != 1 {
+				t.Fatal("email retried after Telegram succeeded")
+			}
+		})
+	}
+}
+
+func TestClosingWarningRetryAndStale(t *testing.T) {
+	t.Setenv("RETENTION_APPLY", "true")
+	ctx := t.Context()
+	failed := &failingMailer{}
+	s := mailServer(t, failed)
+	id := guestRequest(t, s, "private fixture")
+	if _, err := s.Store.AddStaffMessage(ctx, id, nil, "private reply"); err != nil {
+		t.Fatal(err)
+	}
+	age := func(days int) {
+		if _, err := s.DB.Exec(ctx, "UPDATE lawyer_requests SET status='answered', updated_at=now()-make_interval(days=>$2),warned_at=NULL WHERE id=$1", id, days); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Store.QueueWarnings(ctx, s.mailQueue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want bool) {
+		var warned bool
+		if err := s.DB.QueryRow(ctx, "SELECT warned_at IS NOT NULL FROM lawyer_requests WHERE id=$1", id).Scan(&warned); err != nil || warned != want {
+			t.Fatal(warned, err)
+		}
+	}
+	age(31)
+	if !s.sendNextMail(ctx) || failed.calls.Load() != 1 || queueRows(t, s, "run_at>now()") != 1 {
+		t.Fatal("missing retry")
+	}
+	check(false)
+	mem := &mail.Memory{}
+	s.Mailer = mem
+	if _, err := s.DB.Exec(ctx, "UPDATE mail_jobs SET run_at=now() WHERE queue=$1", s.mailQueue); err != nil {
+		t.Fatal(err)
+	}
+	if !s.sendNextMail(ctx) || s.sendNextMail(ctx) {
+		t.Fatal("expected one retry")
+	}
+	check(true)
+	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg, ok := mem.Last(req.GuestEmail); !ok || !strings.Contains(msg.Subject, lawyerNo(id)) || strings.Contains(msg.Text, "private") {
+		t.Fatal("wrong warning")
+	}
+	age(32)
+	s.Mailer = failed
+	if _, err := s.DB.Exec(ctx, "UPDATE lawyer_requests SET updated_at=now() WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if !s.sendNextMail(ctx) || failed.calls.Load() != 1 {
+		t.Fatal("obsolete warning sent")
+	}
+	check(false)
 }

@@ -49,6 +49,7 @@ func (s *Server) suggestCard(slug string) (map[string]any, bool) {
 }
 
 type prefillReq struct {
+	privacyInput
 	TemplateSlug string `json:"templateSlug"`
 	Text         string `json:"text"`
 }
@@ -77,7 +78,7 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 	byID := map[string]tmpl.Field{}
 	var spec strings.Builder
 	for _, f := range t.Fields() {
-		if f.Sensitive {
+		if !allowedAIConditionField(f) {
 			continue // passports and addresses are never taken from a story
 		}
 		allowed[f.ID] = true
@@ -91,6 +92,15 @@ func (s *Server) aiPrefill(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(&spec, "; варианты: %s", strings.Join(vals, "; "))
 		}
 		spec.WriteString(")\n")
+	}
+	approved, proceed := req.approve(w, []privacyPart{reviewPart("text", "Условия для заполнения", text, 2000)}, nil)
+	if !proceed {
+		return
+	}
+	text = approved["text"]
+	if len([]rune(text)) < 15 {
+		httpx.Error(w, http.StatusBadRequest, "bad_request", "Опишите условия подробнее")
+		return
 	}
 	q := s.quotaFor(w, r)
 	refund, ok := s.takeAI(w, r, q)

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
-import { documentDraftKey, draftKey, loadDraft, onSignOut, saveDraft } from "@/lib/drafts";
+import { documentDraftKey, draftKey, loadDraft, onDraftsCleared, onSignOut, saveDraft } from "@/lib/drafts";
 
 export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string; draft?: boolean };
 
@@ -125,6 +125,12 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
 
   // After a sign-out (here or in another tab) the draft is not written back.
   const signedOut = useRef(false);
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => onDraftsCleared(() => {
+    generation.current++;
+    signedOut.current = true;
+    setCleared(true);
+  }), []);
   useEffect(() => onSignOut(() => (signedOut.current = true)), []);
 
   // Autosave the draft locally on every change. Not debounced: leaving the
@@ -137,6 +143,10 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
       updatedAt: updatedAt.current, templateVersion: t.version,
       pending: blocked.current || snapshot(data, edits, title) !== lastSaved.current,
     };
+    if (id && !draft.pending) {
+      setLocalSaved(null);
+      return;
+    }
     const saved = saveDraft(docId ? documentDraftKey(t.slug, docId) : t.slug, draft);
     if (!docId && id) {
       // Saving the first time opens the dedicated document URL next.
@@ -165,6 +175,15 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
           ? await api<{ document: SavedDoc }>(`/documents/${id}`, { method: "PATCH", json: { ...body, updatedAt: updatedAt.current, draft } })
           : await api<{ document: SavedDoc }>("/documents", { method: "POST", json: { templateSlug: t.slug, templateVersion: t.version, ...body, ...(copy ? { copy: true } : fromAI ? { fromAI: true } : {}), ...(draft === undefined ? { draft: true } : {}) } });
         if (generation.current !== currentGeneration || signedOut.current) throw new DOMException("Форма закрыта", "AbortError");
+        // A slow response must not erase a newer edit, including another tab's.
+        const keys = [documentDraftKey(t.slug, docId ?? r.document.id), t.slug];
+        for (const key of keys) {
+          const local = loadDraft(key);
+          if (!local || local.docId !== (id ?? undefined) || local.templateVersion !== t.version) continue;
+          if (snapshot(local.data as Data, local.edits as Edits, local.title ?? t.title) === snapshot(body.data, body.edits, body.title)) {
+            try { localStorage.removeItem(draftKey(key)); } catch { /* blocked */ }
+          }
+        }
         savedIdRef.current = r.document.id;
         updatedAt.current = r.document.updatedAt;
         blocked.current = false;
@@ -175,7 +194,7 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
       chain.current = p.catch(() => {});
       return p;
     },
-    [fromAI, t.slug, t.version, draftVersionMismatch],
+    [fromAI, t.slug, t.version, t.title, docId, draftVersionMismatch],
   );
 
   const reportSaveError = useCallback((error: unknown) => {
@@ -201,6 +220,7 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
     const snap = snapshot(data, edits, title);
     if (snap === lastSaved.current) return;
     const h = setTimeout(async () => {
+      if (signedOut.current) return;
       setAutosaved("saving");
       try {
         await persist({ title, data, edits });
@@ -280,5 +300,5 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
     }
   }, [t, docId]);
 
-  return { data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, previewFailed, retryPreview, savedId, title, setTitle, save, reset, autosaved, localSaved, draftVersionMismatch, saveLocally, retryAutosave: () => setSaveTry((n) => n + 1), savedRevision: () => updatedAt.current };
+  return { cleared, data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, previewFailed, retryPreview, savedId, title, setTitle, save, reset, autosaved, localSaved, draftVersionMismatch, saveLocally, retryAutosave: () => setSaveTry((n) => n + 1), savedRevision: () => updatedAt.current };
 }
