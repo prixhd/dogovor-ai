@@ -209,3 +209,58 @@ func TestNotifyStaffRecoversAfterBothChannelsFail(t *testing.T) {
 		})
 	}
 }
+
+func TestClosingWarningRetryAndStale(t *testing.T) {
+	t.Setenv("RETENTION_APPLY", "true")
+	ctx := t.Context()
+	failed := &failingMailer{}
+	s := mailServer(t, failed)
+	id := guestRequest(t, s, "private fixture")
+	if _, err := s.Store.AddStaffMessage(ctx, id, nil, "private reply"); err != nil {
+		t.Fatal(err)
+	}
+	age := func(days int) {
+		if _, err := s.DB.Exec(ctx, "UPDATE lawyer_requests SET status='answered', updated_at=now()-make_interval(days=>$2),warned_at=NULL WHERE id=$1", id, days); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Store.QueueWarnings(ctx, s.mailQueue); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want bool) {
+		var warned bool
+		if err := s.DB.QueryRow(ctx, "SELECT warned_at IS NOT NULL FROM lawyer_requests WHERE id=$1", id).Scan(&warned); err != nil || warned != want {
+			t.Fatal(warned, err)
+		}
+	}
+	age(31)
+	if !s.sendNextMail(ctx) || failed.calls.Load() != 1 || queueRows(t, s, "run_at>now()") != 1 {
+		t.Fatal("missing retry")
+	}
+	check(false)
+	mem := &mail.Memory{}
+	s.Mailer = mem
+	if _, err := s.DB.Exec(ctx, "UPDATE mail_jobs SET run_at=now() WHERE queue=$1", s.mailQueue); err != nil {
+		t.Fatal(err)
+	}
+	if !s.sendNextMail(ctx) || s.sendNextMail(ctx) {
+		t.Fatal("expected one retry")
+	}
+	check(true)
+	req, _, err := s.Store.AdminGetLawyerRequest(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg, ok := mem.Last(req.GuestEmail); !ok || !strings.Contains(msg.Subject, lawyerNo(id)) || strings.Contains(msg.Text, "private") {
+		t.Fatal("wrong warning")
+	}
+	age(32)
+	s.Mailer = failed
+	if _, err := s.DB.Exec(ctx, "UPDATE lawyer_requests SET updated_at=now() WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if !s.sendNextMail(ctx) || failed.calls.Load() != 1 {
+		t.Fatal("obsolete warning sent")
+	}
+	check(false)
+}

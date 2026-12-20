@@ -28,9 +28,9 @@ func (s *Server) runRetention(ctx context.Context) {
 	}
 	s.Log.Info("retention", "apply", apply, "counts", r)
 	if apply && r.Warnings > 0 {
-		err = s.Store.WarnWaiting(ctx, func(to string) error {
-			return s.send(ctx, mail.Message{To: to, Subject: "договор.ai — закрытие обращения", Text: "Ваше обращение ожидает ответа. Через семь дней оно будет закрыто. Если вопрос актуален, напишите в обращении или свяжитесь с поддержкой через сайт."})
-		})
+		if err = s.Store.QueueWarnings(ctx, s.mailQueue); err == nil {
+			s.wakeMail()
+		}
 		if err != nil {
 			s.Log.Error("request warning failed")
 		}

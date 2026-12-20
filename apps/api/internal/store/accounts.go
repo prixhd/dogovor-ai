@@ -178,8 +178,11 @@ func (s *Store) Cleanup(ctx context.Context) (CleanupResult, error) {
 		return r, err
 	}
 	r.Buckets = tag.RowsAffected()
-	// Emails given up on are kept a week for diagnosis.
-	tag, err = s.DB.Exec(ctx, `DELETE FROM mail_jobs WHERE failed_at < now() - interval '7 days'`)
+	// Preserve review holds and exhausted warnings for unchanged requests.
+	tag, err = s.DB.Exec(ctx, `DELETE FROM mail_jobs j WHERE failed_at < now() - interval '7 days'
+ AND last_error IS DISTINCT FROM 'restore_review'
+ AND (kind <> 'closing_warning' OR NOT EXISTS (
+ SELECT FROM lawyer_requests r WHERE r.id=j.request_id AND r.updated_at=j.warning_version AND r.status='answered'))`)
 	if err != nil {
 		return r, err
 	}

@@ -31,7 +31,10 @@ DELETE FROM public.usage_counters WHERE subject IN (SELECT 'user:'||target_id FR
 UPDATE public.users SET active_at=now(), inactive_stage=0, inactive_sent_at=NULL,
  inactive_failed_at=NULL, inactive_delivery_verified=false;
 DELETE FROM public.email_tokens;
-DELETE FROM public.mail_jobs;
+-- Never resend snapshot mail automatically. Keep only support work for
+-- operator review. Erased requests/users still cascade to these jobs below.
+DELETE FROM public.mail_jobs WHERE kind NOT IN ('lawyer_reply','support_reply','staff_notice','closing_warning');
+UPDATE public.mail_jobs SET failed_at=coalesce(failed_at,now()),locked_until=NULL,last_error='restore_review';
 DELETE FROM public.lawyer_requests WHERE id IN (SELECT target_id FROM erased WHERE kind='lawyer_requests');
 DELETE FROM public.ai_conversations WHERE id IN (SELECT target_id FROM erased WHERE kind='ai_conversations');
 DELETE FROM public.parties WHERE id IN (SELECT target_id FROM erased WHERE kind='parties');

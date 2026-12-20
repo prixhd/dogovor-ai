@@ -55,38 +55,26 @@ func (s *Store) Retention(ctx context.Context, apply bool) (RetentionResult, err
 	return r, err
 }
 
-func (s *Store) WarnWaiting(ctx context.Context, send func(string) error) error {
-	rows, err := s.DB.Query(ctx, "SELECT id FROM lawyer_requests WHERE "+waiting+" ORDER BY updated_at LIMIT 100")
-	if err != nil {
-		return err
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return err
-	}
-	var last error
-	for _, id := range ids {
-		req, _, err := s.AdminGetLawyerRequest(ctx, id)
-		if err != nil {
-			return err
-		}
-		address := req.GuestEmail
-		if req.UserID != nil {
-			u, err := s.UserByID(ctx, *req.UserID)
-			if err != nil {
-				return err
-			}
-			address = u.Email
-		}
-		if err := send(address); err != nil {
-			last = err
-			continue
-		}
-		if _, err := s.DB.Exec(ctx, "UPDATE lawyer_requests SET warned_at=now() WHERE id=$1 AND updated_at=$2 AND "+waiting, id, req.UpdatedAt); err != nil {
-			return err
-		}
-	}
-	return last
+const queueWarningsSQL = `INSERT INTO mail_jobs(queue,kind,request_id,warning_version)
+ SELECT $1,'closing_warning',id,updated_at FROM lawyer_requests WHERE ` + waiting + `
+ AND NOT EXISTS (SELECT FROM mail_jobs j WHERE j.kind='closing_warning'
+ AND j.request_id=lawyer_requests.id AND j.warning_version=lawyer_requests.updated_at)
+ ORDER BY updated_at,id LIMIT 100 ON CONFLICT DO NOTHING`
+
+// QueueWarnings skips pending and exhausted attempts before limiting the batch.
+// The unique index also covers concurrent schedulers using different snapshots.
+func (s *Store) QueueWarnings(ctx context.Context, queue string) error {
+	_, err := s.DB.Exec(ctx, queueWarningsSQL, queue)
+	return err
+}
+
+// WarningCurrent verifies the lease and the exact unanswered request version.
+func (s *Store) WarningCurrent(ctx context.Context, j MailJob) (bool, error) {
+	var current bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM lawyer_requests WHERE id=$1 AND `+waiting+`
+ AND EXISTS(SELECT FROM mail_jobs j WHERE j.id=$2 AND j.attempts=$3
+ AND j.request_id=lawyer_requests.id AND j.warning_version=lawyer_requests.updated_at AND j.locked_until>now()))`, j.RequestID, j.ID, j.Attempts).Scan(&current)
+	return current, err
 }
 
 func (s *Store) RemoveDocument(ctx context.Context, owner, id uuid.UUID, linked bool) error {

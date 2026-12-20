@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"testing"
+	"time"
 )
 
 func TestRetentionPreviewApply(t *testing.T) {
@@ -77,7 +78,25 @@ func TestGuestErasureAndRequestTTL(t *testing.T) {
 	if _, err = s.DB.Exec(ctx, "UPDATE lawyer_requests SET status='answered',updated_at=now()-interval '31 days' WHERE id=$1", other); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.WarnWaiting(ctx, func(string) error { return nil }); err != nil {
+	queue := testQueue(t, s)
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { results <- s.QueueWarnings(ctx, queue) }()
+	}
+	for i := 0; i < 2; i++ {
+		if e := <-results; e != nil {
+			t.Fatal(e)
+		}
+	}
+	var n int
+	if err = s.DB.QueryRow(ctx, "SELECT count(*) FROM mail_jobs WHERE request_id=$1 AND kind='closing_warning'", other).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	job, err := s.ClaimMail(ctx, queue, time.Minute)
+	if err != nil || job.RequestID == nil || *job.RequestID != other {
+		t.Fatal(job, err)
+	}
+	if err = s.FinishMail(ctx, job); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.DB.Exec(ctx, "UPDATE lawyer_requests SET warned_at=now()-interval '8 days' WHERE id=$1 AND warned_at IS NOT NULL", other); err != nil {
@@ -155,5 +174,41 @@ func TestRetentionCheckAndSupport(t *testing.T) {
 				t.Fatal(topic, age, e)
 			}
 		}
+	}
+}
+
+func TestWarningBatchSkipsExhaustedJobs(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	u := newUser(t, s)
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := testQueue(t, s)
+	// Isolate all 101 fixtures from background workers in other packages.
+	_, err = tx.Exec(ctx, `WITH made AS (
+ INSERT INTO lawyer_requests(id,user_id,template_slug,template_version,title,data_enc,edits_enc,complete,status,updated_at)
+ SELECT gen_random_uuid(),$1,'fixture',1,'fixture','','',false,'answered',now()-interval '10 years'+i*interval '1 second'
+ FROM generate_series(1,101) i RETURNING id)
+ INSERT INTO lawyer_messages(request_id,author,text_enc) SELECT id,'staff','' FROM made`, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, queueWarningsSQL, q); err != nil {
+		t.Fatal(err)
+	}
+	tag, err := tx.Exec(ctx, "UPDATE mail_jobs SET failed_at=now() WHERE queue=$1", q)
+	if err != nil || tag.RowsAffected() != 100 {
+		t.Fatal(tag, err)
+	}
+	if _, err = tx.Exec(ctx, queueWarningsSQL, q); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM mail_jobs j JOIN lawyer_requests r ON j.request_id=r.id
+ WHERE r.user_id=$1 AND j.failed_at IS NULL`, u.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 }

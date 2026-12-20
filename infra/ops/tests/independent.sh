@@ -47,6 +47,11 @@ INSERT INTO documents(id,owner_id,template_slug,template_version,title)
 INSERT INTO users(id,email) VALUES ('00000000-0000-0000-0000-000000000002','removed@example.test');
 INSERT INTO documents(id,owner_id,template_slug,template_version,title)
  SELECT gen_random_uuid(),id,'fixture',1,'cascade' FROM users WHERE email='removed@example.test';
+INSERT INTO lawyer_requests(id,user_id,template_slug,template_version,title,data_enc,edits_enc,complete)
+ SELECT gen_random_uuid(),id,'fixture',1,'fixture','','',false FROM users WHERE email='fixture@example.test';
+INSERT INTO mail_jobs(kind,request_id,locked_until) SELECT 'staff_notice',id,now()+interval '1 minute' FROM lawyer_requests;
+INSERT INTO mail_jobs(kind,request_id,warning_version) SELECT 'closing_warning',id,updated_at FROM lawyer_requests;
+INSERT INTO mail_jobs(kind) VALUES ('reset'),('mfa_enroll');
 DELETE FROM documents WHERE title='before';
 SQL
 primary -f /ops/ledger/attach.sql -f /ops/ledger/check.sql
@@ -94,6 +99,8 @@ fi
 replay
 replay
 [[ $(restored -c "SELECT string_agg(title,',' ORDER BY title) FROM documents") == keep,rollback ]]
+[[ $(restored -c 'SELECT count(*) FROM mail_jobs') == 2 ]]
+[[ $(restored -c "SELECT count(*) FROM mail_jobs WHERE failed_at IS NOT NULL AND locked_until IS NULL AND last_error='restore_review'") == 2 ]]
 restored -f /ops/ledger/check.sql
 restored -c "DELETE FROM documents WHERE title='rollback'"
 [[ $(sql "$archive" -c 'SELECT entries FROM erasure.state') == 5 ]]
