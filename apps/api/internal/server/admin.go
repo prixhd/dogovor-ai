@@ -128,7 +128,7 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	month, err := s.Store.AIUsageSince(r.Context(), store.MonthStart(time.Now()))
+	month, err := s.Store.BudgetMonth(r.Context(), time.Now())
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -146,6 +146,9 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, map[string]any{"totals": st.Totals, "days": st.Days, "aiFeedback": fb, "pilot": pilot, "aiMonth": map[string]any{
 		"requests": month.Requests, "tokens": month.Tokens(), "costRub": float64(month.CostKopecks) / 100,
+		"invalidSetting": s.Cfg.AIBudgetInvalid,
+		"activeTokens":   month.ActiveTokens, "activeRub": float64(month.ActiveCost) / 100,
+		"pendingCount": month.PendingCount, "pendingTokens": month.PendingTokens, "pendingRub": float64(month.PendingCost) / 100,
 		"budgetRub": s.Cfg.AIMonthlyBudgetRub, "tokenLimit": s.Cfg.AIMonthlyTokenLimit, "priceRubPer1K": s.Cfg.AIPriceRubPer1K, "provider": s.AI.Provider.Name(), "model": ai.ModelOf(s.AI.Provider),
 	}})
 }

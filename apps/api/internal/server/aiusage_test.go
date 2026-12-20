@@ -221,3 +221,13 @@ func TestAIBudgetProviderSettlement(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidBudgetBlocksProviderWithoutCeilings(t *testing.T) {
+	p := budgetTestProvider{started: make(chan struct{}, 1), release: make(chan struct{})}
+	close(p.release)
+	_, s := newTestServer(t, func(s *Server) { s.AI.Provider = p; s.Cfg.AIBudgetInvalid = "AI_MONTHLY_TOKEN_LIMIT" })
+	_, err := s.aiProvider().Stream(t.Context(), ai.Request{}, func(string) error { return nil })
+	if s.aiBudgetLeft(t.Context()) || !errors.Is(err, errAIBudget) || len(p.started) != 0 {
+		t.Fatal("invalid budget allowed a call")
+	}
+}

@@ -323,7 +323,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (*Server, erro
 	if err := s.initCalc(); err != nil {
 		return nil, err
 	}
-	if !s.validAIBudgetPrice() {
+	if cfg.AIBudgetInvalid != "" {
+		log.Warn("invalid AI setting, AI requests blocked", "setting", cfg.AIBudgetInvalid)
+	} else if !s.validAIBudgetPrice() {
 		log.Warn("AI_MONTHLY_BUDGET_RUB requires a positive AI_PRICE_RUB_PER_1K_TOKENS: AI requests will be blocked")
 	}
 	log.Info("ai ready", "provider", s.AI.Provider.Name(), "norms", len(s.AI.Knowledge.Chunks))

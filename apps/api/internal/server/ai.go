@@ -213,11 +213,11 @@ func (s *Server) aiCost(u ai.Usage) int64 {
 // aiBudgetLeft reports whether this month's AI ceilings still allow requests.
 // When the ceiling is reached the AI pauses; the constructor keeps working.
 func (s *Server) aiBudgetLeft(ctx context.Context) bool {
-	if s.Cfg.AIMonthlyBudgetRub <= 0 && s.Cfg.AIMonthlyTokenLimit <= 0 {
-		return true
-	}
 	if !s.validAIBudgetPrice() {
 		return false
+	}
+	if s.Cfg.AIMonthlyBudgetRub == 0 && s.Cfg.AIMonthlyTokenLimit == 0 {
+		return true
 	}
 	u, err := s.Store.AIUsageSince(ctx, store.MonthStart(time.Now()))
 	if err != nil {

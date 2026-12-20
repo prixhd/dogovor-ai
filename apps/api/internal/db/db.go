@@ -72,6 +72,7 @@ func GrantApp(ctx context.Context, pool *pgxpool.Pool, role string) error {
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ` + r,
 		`GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO ` + r,
 		`REVOKE UPDATE, DELETE, TRUNCATE ON admin_audit FROM ` + r,
+		`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ai_budget_reviews FROM ` + r,
 		`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON deletion_ledger FROM ` + r,
 		`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON goose_db_version FROM ` + r,
 	} {

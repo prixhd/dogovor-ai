@@ -28,3 +28,24 @@ func TestSupportNotifyChatFallsBackToAlertsChat(t *testing.T) {
 		})
 	}
 }
+
+func TestBudgetSettings(t *testing.T) {
+	for _, key := range []string{"AI_MONTHLY_BUDGET_RUB", "AI_MONTHLY_TOKEN_LIMIT", "AI_PRICE_RUB_PER_1K_TOKENS"} {
+		t.Setenv(key, "0")
+	}
+	for _, key := range []string{"AI_MONTHLY_BUDGET_RUB", "AI_MONTHLY_TOKEN_LIMIT", "AI_PRICE_RUB_PER_1K_TOKENS"} {
+		for _, value := range []string{"-1", "10 000", "NaN", "Inf", "999999999999999999999999999", ""} {
+			t.Setenv(key, value)
+			if Load().AIBudgetInvalid != key {
+				t.Fatalf("accepted %s=%q", key, value)
+			}
+		}
+		t.Setenv(key, "0")
+	}
+	t.Setenv("AI_PRICE_RUB_PER_1K_TOKENS", "0,25")
+	t.Setenv("AI_MONTHLY_BUDGET_RUB", "100 # pilot")
+	t.Setenv("AI_MONTHLY_TOKEN_LIMIT", "5000")
+	if c := Load(); c.AIBudgetInvalid != "" || c.AIMonthlyBudgetRub != 100 || c.AIPriceRubPer1K != 0.25 || c.AIMonthlyTokenLimit != 5000 {
+		t.Fatal("valid budget rejected")
+	}
+}

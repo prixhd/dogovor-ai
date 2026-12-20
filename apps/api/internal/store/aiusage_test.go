@@ -72,3 +72,62 @@ func TestRecordAIUsageMonthTotalsAreBackToBack(t *testing.T) {
 		seen[p.before.CostKopecks] = true
 	}
 }
+
+func TestStaleAIReservation(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	id := uuid.New()
+	day := time.Date(2001, 12, 31, 0, 0, 0, 0, time.UTC)
+	if ok, err := s.ReserveAIBudget(ctx, id, day, 100, 200, 0, 0, "test", id.String(), "model"); err != nil || !ok {
+		t.Fatalf("reserve: %v", err)
+	}
+	read := func() BudgetMonth {
+		m, err := s.BudgetMonth(ctx, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := read(); m.ActiveTokens != 100 || m.PendingTokens != 0 {
+		t.Fatal(m)
+	}
+	resolve := func() bool {
+		var ok bool
+		if err := s.DB.QueryRow(ctx, "SELECT reconcile_ai_reservation($1,20,10,75)", id).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if resolve() {
+		t.Fatal("settled live request")
+	}
+	if _, err := s.DB.Exec(ctx, "UPDATE ai_budget_reservations SET started_at=now()-interval '16 minutes' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); m.PendingTokens != 100 || m.PendingCost != 200 || m.ActiveTokens != 0 {
+		t.Fatal(m)
+	}
+	if ok, err := s.ReserveAIBudget(ctx, uuid.New(), day, 1, 1, 100, 200, "test", "test", "test"); err != nil || ok {
+		t.Fatal("pending funds released early", err)
+	}
+	next, err := s.BudgetMonth(ctx, day.AddDate(0, 0, 1))
+	if err != nil || next.PendingCount != 0 {
+		t.Fatal("reservation crossed month boundary", err)
+	}
+	if !resolve() || resolve() {
+		t.Fatal("expected exactly one settlement")
+	}
+	if _, _, err := s.SettleAIUsage(ctx, "test", "test", "test", 1, 1, 1, day, MonthStart(day), id); err == nil {
+		t.Fatal("late settlement counted twice")
+	}
+	if m := read(); m.PendingTokens != 0 {
+		t.Fatal(m)
+	}
+	var cost, tokens int
+	if err := s.DB.QueryRow(ctx, "SELECT reserved_cost_kopecks,cost_kopecks FROM ai_budget_reviews WHERE reservation_id=$1", id).Scan(&cost, &tokens); err != nil || cost != 200 || tokens != 75 {
+		t.Fatal("missing reconciliation record", err)
+	}
+	if err := s.DB.QueryRow(ctx, "SELECT cost_kopecks,prompt_tokens+completion_tokens FROM ai_usage_daily WHERE provider=$1", id.String()).Scan(&cost, &tokens); err != nil || cost != 75 || tokens != 30 {
+		t.Fatal(cost, tokens, err)
+	}
+}
