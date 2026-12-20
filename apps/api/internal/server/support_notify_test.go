@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dogovor-ai/api/internal/mail"
 	"github.com/dogovor-ai/api/internal/store"
 	"github.com/google/uuid"
 )
@@ -162,4 +163,49 @@ func TestMailHealthDetectsOverdueAndFailedJobs(t *testing.T) {
 	check(503)
 	query(`UPDATE mail_jobs SET run_at = now(), failed_at = now() WHERE queue = $1`)
 	check(503)
+}
+
+// Exercise both channels through the same persistent job without sleeping
+// through the backoff. No background workers or real transports are involved.
+func TestNotifyStaffRecoversAfterBothChannelsFail(t *testing.T) {
+	for _, via := range []string{"telegram", "email"} {
+		t.Run(via, func(t *testing.T) {
+			m := &failingMailer{}
+			s := mailServer(t, m)
+			s.Cfg.SupportNotifyEmail = "staff@example.test"
+			tgCalls := 0
+			s.NotifySupport = func(context.Context, string) error {
+				tgCalls++
+				if via == "telegram" && tgCalls == 2 {
+					return nil
+				}
+				return errors.New("unavailable")
+			}
+			id := guestRequest(t, s, "private fixture")
+			ctx := t.Context()
+			if err := s.Store.EnqueueRequestMail(ctx, s.mailQueue, store.MailStaffNotice, id); err != nil {
+				t.Fatal(err)
+			}
+			if !s.sendNextMail(ctx) || s.sendNextMail(ctx) || tgCalls != 1 || m.calls.Load() != 1 || queueRows(t, s, "failed_at IS NULL AND run_at > now() AND locked_until IS NULL") != 1 {
+				t.Fatal("failed notice not deferred exactly once")
+			}
+			if _, err := s.DB.Exec(ctx, "UPDATE mail_jobs SET run_at=now() WHERE queue=$1", s.mailQueue); err != nil {
+				t.Fatal(err)
+			}
+			if via == "email" {
+				s.Mailer = &mail.Memory{}
+			}
+			if !s.sendNextMail(ctx) || s.sendNextMail(ctx) || tgCalls != 2 || queueRows(t, s, "true") != 0 {
+				t.Fatal("successful retry must drain the queue")
+			}
+			if via == "email" {
+				msg, ok := s.Mailer.(*mail.Memory).Last(s.Cfg.SupportNotifyEmail)
+				if !ok || !strings.Contains(msg.Text, id.String()) || strings.Contains(msg.Text, "private fixture") {
+					t.Fatal("wrong fallback message")
+				}
+			} else if m.calls.Load() != 1 {
+				t.Fatal("email retried after Telegram succeeded")
+			}
+		})
+	}
 }
