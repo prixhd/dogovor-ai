@@ -1,0 +1,19 @@
+# Optional overlay. Connect only to an independently operated archive over a
+# private route with verified TLS. No PostgreSQL ports are published.
+services:
+  postgres:
+    environment:
+      PGSERVICEFILE: /run/erasure/pg_service.conf
+    volumes:
+      - type: bind
+        source: ${LEDGER_CONFIG_DIR:?provide absolute path to the archive client configuration}
+        target: /run/erasure
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [db, archive]
+  backup:
+    environment:
+      LEDGER_MODE: independent
+networks:
+  archive: {}

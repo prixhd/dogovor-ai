@@ -6,6 +6,11 @@ set -euo pipefail
 fail() { echo "backup failed: $1" >&2; /ops/notify.sh "🔴 Бэкап базы договор.ai не сделан: $1"; exit 1; }
 [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || fail "не задан BACKUP_AGE_RECIPIENT (публичный ключ age)"
 [[ ${BACKUP_KEEP_DAYS:-14} =~ ^[1-9][0-9]{0,3}$ ]] || fail "неверный BACKUP_KEEP_DAYS"
+case "${LEDGER_MODE:-local}" in
+  independent) psql -X -v ON_ERROR_STOP=1 -f /ops/ledger/check.sql || fail "не удалось сверить независимый журнал удалений" ;;
+  local) ;;
+  *) fail "неверный LEDGER_MODE" ;;
+esac
 dir=/backups
 name="dogovor-$(date +%Y%m%d-%H%M%S).dump.age"
 tmp="$dir/.partial-$name"

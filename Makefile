@@ -128,6 +128,7 @@ test-infra:
 	bash infra/tests/post_deploy_test.sh
 	bash infra/ops/tests/rotation.sh
 	bash infra/ops/tests/replay.sh
+	bash infra/ops/tests/independent.sh
 
 ## test-db: create the separate test database (idempotent)
 test-db: db

@@ -6,15 +6,24 @@ target=${1:?target}
 umask 077
 ledger=$(mktemp)
 trap 'rm -f "$ledger"' EXIT
-# Do not start replay if the source export fails, even after partial output.
-psql -X -v ON_ERROR_STOP=1 -c 'COPY (SELECT kind,target_id,deleted_at FROM public.deletion_ledger) TO STDOUT' > "$ledger"
-psql -X -v ON_ERROR_STOP=1 -d "$target" <<SQL
+cd "$(dirname "$0")"
+mirror=$(psql -XAt -v ON_ERROR_STOP=1 -d "$target" -c "SELECT to_regclass('erasure.binding') IS NOT NULL")
+if [[ "$mirror" != t ]]; then
+  [[ "$mirror" == f && "${LEDGER_MODE:-local}" == local ]] || { echo "missing independent ledger binding" >&2; exit 1; }
+  # Legacy snapshots require the original, frozen source database.
+  psql -X -v ON_ERROR_STOP=1 -c 'COPY (SELECT kind,target_id,deleted_at FROM public.deletion_ledger) TO STDOUT' > "$ledger"
+fi
+psql -X -v ON_ERROR_STOP=1 -v mirror="$mirror" -d "$target" <<SQL
 BEGIN;
 CREATE TEMP TABLE erased (
  kind text NOT NULL CHECK (kind IN ('users','documents','lawyer_requests','parties','ai_conversations')),
  target_id uuid NOT NULL, deleted_at timestamptz NOT NULL
 );
+\if :mirror
+\i ledger/recover.sql
+\else
 \copy erased FROM '$ledger'
+\endif
 DELETE FROM public.sessions;
 DELETE FROM public.guest_erasure;
 DELETE FROM public.usage_counters WHERE subject IN (SELECT 'user:'||target_id FROM erased WHERE kind='users');
@@ -33,5 +42,8 @@ INSERT INTO public.deletion_ledger(kind,target_id,deleted_at)
 SELECT e.* FROM erased e WHERE NOT EXISTS (
  SELECT 1 FROM public.deletion_ledger l WHERE l.kind=e.kind AND l.target_id=e.target_id
 ) ON CONFLICT DO NOTHING;
+\if :mirror
+\i ledger/finish.sql
+\endif
 COMMIT;
 SQL

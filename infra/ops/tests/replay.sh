@@ -16,6 +16,7 @@ done
 psql -d target_test -v ON_ERROR_STOP=1 -c 'CREATE TABLE usage_counters(subject text); ALTER TABLE users ADD COLUMN active_at timestamptz, ADD COLUMN inactive_stage int, ADD COLUMN inactive_sent_at timestamptz, ADD COLUMN inactive_failed_at timestamptz, ADD COLUMN inactive_delivery_verified boolean'
 psql -v ON_ERROR_STOP=1 -c "INSERT INTO deletion_ledger SELECT unnest(array['users','parties','documents','lawyer_requests','ai_conversations']), '00000000-0000-0000-0000-000000000001', now()"
 if bash /replay.sh source_test; then exit 1; fi
+if LEDGER_MODE=independent bash /replay.sh target_test; then exit 1; fi
 bash /replay.sh target_test
 bash /replay.sh target_test
 for table in users parties documents lawyer_requests ai_conversations; do

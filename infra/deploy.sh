@@ -4,8 +4,16 @@
 # not come up, goes back to the previous commit and reports to Telegram.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-compose() { docker compose --env-file .env -f infra/docker-compose.prod.yml "$@"; }
-# Only the two Telegram lines are read from .env (never sourced as a script:
+compose() {
+  local files=(-f infra/docker-compose.prod.yml)
+  case "$(envval LEDGER_MODE)" in
+    independent) files+=(-f infra/docker-compose.ledger.yml) ;;
+    local|"") ;;
+    *) echo "invalid LEDGER_MODE" >&2; return 2 ;;
+  esac
+  docker compose --env-file .env "${files[@]}" "$@"
+}
+# Read selected settings only (never source .env as a script:
 # values like "договор.ai <no-reply@…>" are not shell syntax).
 # envval NAME: a value from .env as compose reads it (cwd is the repo root).
 # shellcheck source=lib/envval.sh
@@ -16,6 +24,9 @@ notify() {
 
 # Keep the new checker available after resetting to a release that lacks it.
 post_deploy_checks() {
+  if [[ "$(envval LEDGER_MODE)" == independent ]]; then
+    compose exec -T backup psql -X -v ON_ERROR_STOP=1 -f /ops/ledger/check.sql || return 1
+  fi
   CONTACT_EMAIL=$(envval CONTACT_EMAIL) CONTACT_PHONE=$(envval CONTACT_PHONE) \
     CONTACT_TELEGRAM=$(envval CONTACT_TELEGRAM) \
     DEPLOY_CHECK_EMAIL=$(envval DEPLOY_CHECK_EMAIL) DEPLOY_CHECK_PASSWORD=$(envval DEPLOY_CHECK_PASSWORD) \

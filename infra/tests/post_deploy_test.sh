@@ -143,4 +143,9 @@ for contact in 'CONTACT_EMAIL=team@example.test' 'CONTACT_PHONE="+7 (999) 000-00
 done
 printf '%s\n' 'CONTACT_EMAIL=invalid' 'CONTACT_PHONE=12' 'CONTACT_TELEGRAM=https://t.me/addlist' >> .env
 check_contacts 404 pass
+! grep -q 'docker-compose.ledger.yml' docker-calls
+echo 'LEDGER_MODE=independent' >> .env
+check_contacts 404 pass
+grep -q -- '-f infra/docker-compose.prod.yml -f infra/docker-compose.ledger.yml up' docker-calls
+grep -q -- 'exec -T backup psql .* /ops/ledger/check.sql' docker-calls
 echo 'post-deploy checks: OK'
