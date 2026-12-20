@@ -71,11 +71,12 @@ func (p budgetProvider) Stream(ctx context.Context, req ai.Request, onDelta func
 
 	usage, err := p.LLMProvider.Stream(ctx, req, onDelta)
 	charged := usage
-	if err != nil && charged == (ai.Usage{}) {
-		if id == uuid.Nil {
-			return usage, err
-		}
-		// The provider may have processed a request even when no response arrived.
+	if err != nil && charged == (ai.Usage{}) && id == uuid.Nil {
+		return usage, err
+	}
+	// A completed stream can also lack counters. With a configured ceiling
+	// keep the estimate instead of releasing the entire reservation for free.
+	if id != uuid.Nil && charged == (ai.Usage{}) {
 		charged = reserve
 	}
 
