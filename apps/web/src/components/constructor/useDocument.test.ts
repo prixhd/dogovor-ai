@@ -157,3 +157,21 @@ describe("useDocument: autosave to the account", () => {
     }
   });
 });
+
+it("stops a pending draft in another tab and lets a fresh editor save", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(200, { document: doc, errors: {} }))));
+  const editor = renderHook(() => useDocument(t, null, { autosave: true, autosaveMs: 40 }));
+  await waitFor(() => expect(editor.result.current.ready).toBe(true));
+  act(() => editor.result.current.setField("city", "До очистки"));
+  localStorage.clear();
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: "drafts-cleared" })); });
+  act(() => editor.result.current.saveLocally());
+  expect(localStorage.getItem("draft:nda")).toBeNull();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+  expect(fetch).not.toHaveBeenCalledWith("/api/documents", expect.anything());
+  editor.unmount();
+  const next = renderHook(() => useDocument(t, null));
+  await waitFor(() => expect(next.result.current.ready).toBe(true));
+  act(() => next.result.current.setField("city", "После очистки"));
+  expect(localStorage.getItem("draft:nda")).toContain("После очистки");
+});

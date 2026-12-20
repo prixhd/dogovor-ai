@@ -204,6 +204,15 @@ export function Constructor({ template: t, docId, initialMode = "form", publishe
     }
   };
 
+  if (d.cleared) {
+    return <div className="mx-auto grid max-w-lg gap-4 px-4 py-24 text-center">
+      <h1 className="text-xl font-bold">Автосохранение остановлено</h1>
+      <p role="status">В этом браузере запустили очистку черновиков. Откройте сохранённый документ из кабинета или начните новую анкету.</p>
+      <a className="underline" href={`/c/${t.slug}`}>Начать новую анкету</a>
+      <LinkButton href="/account">В кабинет</LinkButton>
+    </div>;
+  }
+
   if (d.loadError) {
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-24 text-center">

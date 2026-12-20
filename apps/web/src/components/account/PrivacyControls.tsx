@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, throwApiError } from "@/lib/api";
-import { clearDrafts } from "@/lib/drafts";
+import { clearQuestionnaires } from "@/lib/drafts";
 import { Button } from "@/components/ui/Button";
 
 type Privacy = {
@@ -68,9 +68,11 @@ export function PrivacyControls() {
           }, "История ИИ удалена.");
         }}>Удалить историю ИИ</Button>
         <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
-          if (window.confirm("Удалить черновики анкет в аккаунте и все локальные копии анкет в этом браузере, включая несохранённые? Черновики с открытым обращением останутся на сервере.")) void run(async () => {
+          if (window.confirm("Удалить черновики анкет в аккаунте и все локальные копии анкет в этом браузере, включая несохранённые? Открытые анкеты потребуется открыть заново. Черновики с открытым обращением останутся на сервере.")) void run(async () => {
             await api("/privacy/drafts", { method: "DELETE" });
-            clearDrafts();
+            if (!clearQuestionnaires()) {
+              throw new Error("Сервер завершил очистку. Не удалось подтвердить удаление копий в браузере или уведомить другие вкладки. Закройте открытые анкеты и повторите очистку.");
+            }
           }, "Очистка выполнена. Черновики с открытым обращением сохранены в аккаунте.");
         }}>Очистить черновики</Button>
       </div>

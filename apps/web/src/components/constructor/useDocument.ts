@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { Data, Edits, RenderedDoc, Template } from "@/lib/template";
 import { withDefaults } from "@/lib/template";
-import { documentDraftKey, draftKey, loadDraft, onSignOut, saveDraft } from "@/lib/drafts";
+import { documentDraftKey, draftKey, loadDraft, onDraftsCleared, onSignOut, saveDraft } from "@/lib/drafts";
 
 export type SavedDoc = { id: string; title: string; templateSlug: string; templateVersion: number; data: Data; edits: Edits; updatedAt: string; draft?: boolean };
 
@@ -125,6 +125,12 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
 
   // After a sign-out (here or in another tab) the draft is not written back.
   const signedOut = useRef(false);
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => onDraftsCleared(() => {
+    generation.current++;
+    signedOut.current = true;
+    setCleared(true);
+  }), []);
   useEffect(() => onSignOut(() => (signedOut.current = true)), []);
 
   // Autosave the draft locally on every change. Not debounced: leaving the
@@ -214,6 +220,7 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
     const snap = snapshot(data, edits, title);
     if (snap === lastSaved.current) return;
     const h = setTimeout(async () => {
+      if (signedOut.current) return;
       setAutosaved("saving");
       try {
         await persist({ title, data, edits });
@@ -293,5 +300,5 @@ export function useDocument(t: Template, docId: string | null, { autosave = fals
     }
   }, [t, docId]);
 
-  return { data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, previewFailed, retryPreview, savedId, title, setTitle, save, reset, autosaved, localSaved, draftVersionMismatch, saveLocally, retryAutosave: () => setSaveTry((n) => n + 1), savedRevision: () => updatedAt.current };
+  return { cleared, data, setData, setField, edits, setEdits, doc, errors, missing, ready, loadError, previewFailed, retryPreview, savedId, title, setTitle, save, reset, autosaved, localSaved, draftVersionMismatch, saveLocally, retryAutosave: () => setSaveTry((n) => n + 1), savedRevision: () => updatedAt.current };
 }

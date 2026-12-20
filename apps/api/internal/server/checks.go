@@ -37,6 +37,12 @@ var severityRU = map[string]string{"high": "Высокий", "medium": "Сред
 // createCheck reviews an uploaded contract: extract text, ask the model for
 // risks, save the contract as a template-less document with the findings.
 func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
+	owner := sessionFrom(r).User.ID
+	generation, genErr := s.Store.HistoryGeneration(r.Context(), owner)
+	if genErr != nil {
+		s.fail(w, genErr)
+		return
+	}
 	// Parsing (zip, pdftotext) costs CPU before any AI quota is taken: cap the
 	// number of uploads per user and hour first.
 	if allowed, err := s.limiter().Hit(r.Context(), "check:"+sessionFrom(r).User.ID.String(), checkPerHour, time.Hour); err == nil && !allowed {
@@ -191,7 +197,6 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 		f.Verified = &verified
 	}
 
-	owner := sessionFrom(r).User.ID
 	body, _ := json.Marshal(blocks)
 	fj, _ := json.Marshal(findings)
 	ctxSave, cancelSave := detached(r)
@@ -206,7 +211,7 @@ func (s *Server) createCheck(w http.ResponseWriter, r *http.Request) {
 	if summary == "" {
 		summary = fmt.Sprintf("Найдено рисков: %d.", len(findings))
 	}
-	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "check", convTitle("Проверка: "+safeTitle), &doc.ID, store.AITurn{
+	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "check", convTitle("Проверка: "+safeTitle), &doc.ID, store.AITurn{Generation: generation,
 		Question: "Проверка договора «" + safeTitle + "»", Answer: ai.MaskPII(summary), Citations: cj,
 	})
 	if err != nil {

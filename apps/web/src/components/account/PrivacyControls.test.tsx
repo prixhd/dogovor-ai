@@ -47,3 +47,19 @@ it("blocks deletion when lookup fails", async () => {
   await screen.findByRole("alert");
   expect(screen.getByText("Удалить")).toBeDisabled();
 });
+
+it("reports partial success when local removal fails", async () => {
+  mockFetch(json(200, { historyDays: 90, sessions: [] }), new Response(null, { status: 204 }));
+  vi.stubGlobal("confirm", () => true);
+  localStorage.setItem("draft:nda", "{}");
+  const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("blocked"); });
+  try {
+    render(<PrivacyControls />);
+    fireEvent.click(await screen.findByText("Очистить черновики"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("в браузере");
+    expect(screen.queryByText(/Очистка выполнена/)).toBeNull();
+  } finally {
+    remove.mockRestore();
+    localStorage.clear();
+  }
+});

@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
 	"regexp"
 	"testing"
+
+	"github.com/dogovor-ai/api/internal/ai"
 )
 
 var convIDRe = regexp.MustCompile(`"conversationId":"([0-9a-f-]{36})"`)
@@ -93,5 +96,46 @@ func TestAIChatHistorySkipsGuestsAndDocuments(t *testing.T) {
 	r := chat(c, "Что важно в этом договоре?", map[string]any{"templateSlug": "trudovoy-dogovor", "data": map[string]any{}})
 	if r.Code != 200 || convIDRe.MatchString(r.Body) {
 		t.Fatalf("document chat must not be stored: %d %s", r.Code, r.Body)
+	}
+}
+
+type clearingProvider struct {
+	scripted
+	during func()
+}
+
+func (p *clearingProvider) Stream(ctx context.Context, req ai.Request, on func(string) error) (ai.Usage, error) {
+	if p.during != nil {
+		p.during()
+		p.during = nil
+	}
+	return p.scripted.Stream(ctx, req, on)
+}
+
+func TestHistoryClearDuringGeneration(t *testing.T) {
+	p := &clearingProvider{scripted: scripted{chunks: []string{"Ответ по ст. 70 ТК РФ."}}}
+	ts, _ := newTestServer(t, func(s *Server) { s.AI.Provider = p })
+	c := newClient(t, ts)
+	c.register()
+	first := convIDRe.FindStringSubmatch(chatIn(c, "Какой максимальный испытательный срок?", "").Body)
+	if first == nil {
+		t.Fatal("missing initial conversation")
+	}
+	p.during = func() {
+		if r := c.do("DELETE", "/privacy/history", nil); r.Code != 204 {
+			t.Fatalf("clear: %d", r.Code)
+		}
+	}
+	r := chatIn(c, "Какие условия трудового договора?", first[1])
+	if r.Code != 200 || convIDRe.MatchString(r.Body) {
+		t.Fatalf("late result recreated history: %d %s", r.Code, r.Body)
+	}
+	var list struct{ Conversations []struct{ ID string } }
+	c.do("GET", "/ai/conversations", nil).JSON(t, &list)
+	if len(list.Conversations) != 0 {
+		t.Fatal("history is not empty")
+	}
+	if !convIDRe.MatchString(chatIn(c, "Как оформить отпуск?", "").Body) {
+		t.Fatal("new turn not saved")
 	}
 }

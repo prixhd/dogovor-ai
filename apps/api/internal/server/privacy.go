@@ -70,11 +70,11 @@ func (s *Server) setPrivacy(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "bad_request", "Выберите срок хранения")
 		return
 	}
-	_, err := s.Store.DB.Exec(r.Context(), "UPDATE users SET previous_days=CASE WHEN history_days>0 THEN history_days ELSE previous_days END,history_days=$2 WHERE id=$1", sessionFrom(r).User.ID, *in.Days)
+	_, err := s.Store.DB.Exec(r.Context(), "UPDATE users SET history_generation=history_generation+CASE WHEN $2=0 THEN 1 ELSE 0 END,previous_days=CASE WHEN history_days>0 THEN history_days ELSE previous_days END,history_days=$2 WHERE id=$1", sessionFrom(r).User.ID, *in.Days)
 	s.privacyDone(w, err)
 }
 func (s *Server) clearHistory(w http.ResponseWriter, r *http.Request) {
-	_, err := s.Store.DB.Exec(r.Context(), "DELETE FROM ai_conversations WHERE owner_id=$1", sessionFrom(r).User.ID)
+	err := s.Store.ClearHistory(r.Context(), sessionFrom(r).User.ID)
 	s.privacyDone(w, err)
 }
 func (s *Server) clearDrafts(w http.ResponseWriter, r *http.Request) {

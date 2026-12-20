@@ -15,6 +15,12 @@ import (
 // aiDraft drafts a whole document from a description (signed-in users): the
 // result is saved as a template-less document and recorded in history.
 func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
+	owner := sessionFrom(r).User.ID
+	generation, genErr := s.Store.HistoryGeneration(r.Context(), owner)
+	if genErr != nil {
+		s.fail(w, genErr)
+		return
+	}
 	var req struct {
 		privacyInput
 		Description string `json:"description"`
@@ -96,7 +102,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadGateway, "ai_bad_output", "ИИ вернул ответ в неверном формате. Попробуйте описать документ иначе")
 		return
 	}
-	owner := sessionFrom(r).User.ID
+
 	body, _ := json.Marshal(blocks)
 	// The generation is paid for: save even if the client has gone away.
 	ctxSave, cancelSave := detached(r)
@@ -109,7 +115,7 @@ func (s *Server) aiDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	cites := s.AI.Knowledge.Citations(raw)
 	cj, _ := json.Marshal(cites)
-	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "draft", convTitle(title), &doc.ID, store.AITurn{
+	convID, err := s.Store.SaveAITurn(ctxSave, owner, nil, "draft", convTitle(title), &doc.ID, store.AITurn{Generation: generation,
 		Question:  desc,
 		Answer:    "Составил документ «" + title + "». Он сохранён в кабинете: проверьте условия и при необходимости доработайте их с ИИ.",
 		Citations: cj,
