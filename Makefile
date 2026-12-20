@@ -112,7 +112,7 @@ prod-local-reset:
 	$(PROD_LOCAL) down -v
 	rm -rf infra/.prod-local infra/prod-local.env
 
-## restore-test: backup → decrypt → restore into an empty database → decrypt every document (needs prod-local)
+## restore-test: backup → decrypt → restore into an empty database → verify exports and deletions (isolated Docker)
 restore-test:
 	@infra/restore-test.sh
 
